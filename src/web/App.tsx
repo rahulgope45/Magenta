@@ -1,20 +1,37 @@
-import { useCallback, useState } from 'react'
-import { useDesign } from './design.ts'
+import { Component, useCallback, useState, type ReactNode } from 'react'
+import { closeDesign, useDesign } from './design.ts'
 import { Editor } from './Editor.tsx'
 import { StartScreen } from './StartScreen.tsx'
 
+/** Without this, one error while drawing would leave an empty window. */
+class Boundary extends Component<{ children: ReactNode }, { error: unknown }> {
+  state = { error: null }
+  static getDerivedStateFromError(error: unknown) { return { error } }
+  render() {
+    if (!this.state.error) return this.props.children
+    return (
+      <div className="start" role="alert">
+        <h1>Magenta could not draw this</h1>
+        <p>Your work is saved. {String(this.state.error)}</p>
+        <button className="primary" onClick={() => void closeDesign().finally(() => location.reload())}>Back to all designs</button>
+      </div>
+    )
+  }
+}
+
 export function App() {
-  const shown = useDesign()
   const [error, setError] = useState<string | null>(null)
   const fail = useCallback((e: unknown) => setError(String(e)), [])
+  const shown = useDesign(fail)
   /** Shows why an action failed, until the next one that works. */
   const run = useCallback((action: Promise<void>) => { void action.then(() => setError(null), fail) }, [fail])
+  const design = shown?.design
   return (
     <>
       {error && <div className="error" role="alert"><p>{error}</p><button onClick={() => setError(null)}>Dismiss</button></div>}
-      {shown && (shown.design
-        ? <Editor key={shown.design.name} design={shown.design} run={run} />
-        : <StartScreen run={run} fail={fail} />)}
+      <Boundary key={design?.name}>
+        {shown && (design ? <Editor design={design} run={run} /> : <StartScreen run={run} />)}
+      </Boundary>
     </>
   )
 }

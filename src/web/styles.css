@@ -38,3 +38,5 @@ dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .start li button { display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 12px 8px; text-align: left; border-radius: 0; }
 .start li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start time { flex: none; color: var(--quiet); }
+.start .error { margin-bottom: 24px; padding: 8px 12px; border: 1px solid #f3b9ca; border-radius: 4px; }
+.start .error p { color: inherit; }

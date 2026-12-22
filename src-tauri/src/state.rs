@@ -70,6 +70,11 @@ impl State {
         self.revision += 1;
     }
 
+    /// Goes up with every change, and never down.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
     pub fn current(&self) -> Current {
         let design = |session: &Session| Design {
             name: session.name().clone(),
@@ -82,21 +87,22 @@ impl State {
     }
 
     pub fn edit(&mut self, ops: Value) -> Result<(), String> {
-        self.change(|session| session.edit(ops))
+        self.change(|session| session.edit(ops).map(|()| true))
     }
 
     pub fn undo(&mut self) -> Result<(), String> {
-        self.change(|session| session.undo().map(drop))
+        self.change(|session| session.undo())
     }
 
     pub fn redo(&mut self) -> Result<(), String> {
-        self.change(|session| session.redo().map(drop))
+        self.change(|session| session.redo())
     }
 
-    fn change(&mut self, run: impl FnOnce(&mut Session) -> Result<(), StoreError>) -> Result<(), String> {
+    /// `run` returns whether anything changed.
+    fn change(&mut self, run: impl FnOnce(&mut Session) -> Result<bool, StoreError>) -> Result<(), String> {
         let session = self.session.as_mut().ok_or("Open a design first.")?;
-        run(session).map_err(message)?;
-        self.revision += 1;
+        let changed = run(session).map_err(message)?;
+        self.revision += u64::from(changed);
         Ok(())
     }
 
@@ -197,6 +203,18 @@ mod tests {
         state.open("Brand").expect("opens again");
         after(state);
         assert!(seen.is_sorted_by(|a, b| a < b), "{seen:?}");
+    }
+
+    /// The window fetches the whole design again whenever the revision changes.
+    #[test]
+    fn nothing_to_undo_or_redo_is_not_a_change() {
+        let mut scratch = Scratch::new("nothing");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        let before = state.current().revision;
+        state.undo().expect("nothing to undo");
+        state.redo().expect("nothing to redo");
+        assert_eq!(state.current().revision, before);
     }
 
     #[test]

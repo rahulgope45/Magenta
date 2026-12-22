@@ -82,30 +82,46 @@ fn design_info(path: &Path) -> Option<DesignInfo> {
 }
 
 /// Replaces the file in one step. After a crash or on a full disk, the old file is still whole.
+///
+/// # Errors
+/// Then the file has not changed.
 pub(crate) fn save(path: &Path, text: &str) -> Result<(), StoreError> {
     let failed = || StoreError::io(format!("save {}", path.display()));
     let (Some(folder), Some(file_name)) = (path.parent(), path.file_name()) else {
         return Err(failed()(io::ErrorKind::InvalidFilename.into()));
     };
+    // The new file takes the place of the old one, so it also needs its permissions.
+    let permissions = fs::metadata(path).ok().map(|old| old.permissions());
+    if permissions.as_ref().is_some_and(fs::Permissions::readonly) {
+        return Err(failed()(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the file is read-only",
+        )));
+    }
     let temporary = folder.join(format!(".{}.tmp", file_name.display()));
     let write = || {
         let mut file = File::create(&temporary)?;
+        if let Some(permissions) = permissions {
+            file.set_permissions(permissions)?;
+        }
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
-        fs::rename(&temporary, path)?;
-        // Without this, a power cut could undo the rename.
-        File::open(folder)?.sync_all()
+        fs::rename(&temporary, path)
     };
     write().map_err(|error| {
         // Frees the space on a full disk. The first error is the one worth showing.
         let _ = fs::remove_file(&temporary);
         failed()(error)
-    })
+    })?;
+    // Without this, a power cut could undo the rename. The file is saved by now, so failing here is not an error.
+    let _ = File::open(folder).and_then(|folder| folder.sync_all());
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{fs::Permissions, os::unix::fs::PermissionsExt};
 
     #[test]
     fn a_failed_save_leaves_the_old_file_whole() {
@@ -126,6 +142,42 @@ mod tests {
         save(&path, "new").expect("saves");
         assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
         assert!(!folder.join(".Brand.json.tmp").exists());
+        fs::remove_dir_all(folder).expect("cleans up");
+    }
+
+    /// A folder of its own for one test.
+    fn scratch(test: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("magenta-test-{}-{test}", std::process::id()));
+        fs::create_dir_all(&folder).expect("creates");
+        folder
+    }
+
+    /// The new file is in place by then, so an error would say something false.
+    #[test]
+    fn a_folder_that_cannot_be_flushed_is_not_a_failed_save() {
+        let folder = scratch("flush");
+        let path = folder.join("Brand.json");
+        fs::write(&path, "old").expect("writes");
+        fs::set_permissions(&folder, Permissions::from_mode(0o300)).expect("files can be written, not listed");
+        let saved = save(&path, "new");
+        fs::set_permissions(&folder, Permissions::from_mode(0o700)).expect("restores");
+        assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
+        saved.expect("the file is saved");
+        fs::remove_dir_all(folder).expect("cleans up");
+    }
+
+    #[test]
+    fn saving_keeps_the_permissions_and_refuses_a_read_only_file() {
+        let folder = scratch("permissions");
+        let path = folder.join("Brand.json");
+        fs::write(&path, "old").expect("writes");
+        fs::set_permissions(&path, Permissions::from_mode(0o600)).expect("private");
+        save(&path, "new").expect("saves");
+        assert_eq!(fs::metadata(&path).expect("exists").permissions().mode() & 0o777, 0o600);
+
+        fs::set_permissions(&path, Permissions::from_mode(0o444)).expect("read only");
+        assert!(save(&path, "newer").is_err());
+        assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
         fs::remove_dir_all(folder).expect("cleans up");
     }
 }
