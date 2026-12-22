@@ -1,0 +1,388 @@
+//! The document: a flat map of nodes, the tokens they use, and the order of the top level.
+
+use crate::{
+    error::EditError,
+    node::{Node, located, name},
+    value::{Color, Id, Measure, TokenName, TokenValue},
+};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+
+/// The format's version. There is only one so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Version;
+
+const VERSION: u64 = 1;
+
+impl Serialize for Version {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u64(VERSION)
+    }
+}
+
+impl<'de> Deserialize<'de> for Version {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        match value.as_u64() {
+            Some(VERSION) => Ok(Self),
+            Some(newer) if newer > VERSION => Err(D::Error::custom(format!(
+                "version {newer} needs a newer version of Magenta"
+            ))),
+            _ => Err(D::Error::custom(format!(
+                "{value} is not a version; it should be {VERSION}"
+            ))),
+        }
+    }
+}
+
+/// One design. Maps are sorted, so a saved file only changes where the design did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Doc {
+    pub version: Version,
+    #[serde(deserialize_with = "name")]
+    pub name: String,
+    pub tokens: BTreeMap<TokenName, TokenValue>,
+    /// Top-level nodes, back to front.
+    pub roots: Vec<Id>,
+    /// Shared, so that each undo step only stores the nodes that changed.
+    pub nodes: BTreeMap<Id, Arc<Node>>,
+}
+
+impl Doc {
+    pub fn empty(name: &str) -> Self {
+        Self {
+            version: Version,
+            name: name.to_owned(),
+            tokens: BTreeMap::new(),
+            roots: Vec::new(),
+            nodes: BTreeMap::new(),
+        }
+    }
+
+    /// Reads a saved document.
+    ///
+    /// # Errors
+    /// Refuses anything that is not a complete, undamaged document, and says what is wrong and where.
+    pub fn from_json(text: &str) -> Result<Self, EditError> {
+        let document = |e: serde_json::Error| EditError::Document(e.to_string());
+        let json: Value = serde_json::from_str(text).map_err(document)?;
+        let doc: Self = located(json).map_err(document)?;
+        doc.check_tree().map_err(EditError::Document)?;
+        doc.check_tokens()?;
+        Ok(doc)
+    }
+
+    /// The document as it is saved: two spaces, one property per line.
+    pub fn to_json(&self) -> String {
+        let mut text = serde_json::to_string_pretty(self).expect("a document has only string keys and finite numbers");
+        text.push('\n');
+        text
+    }
+
+    /// Every node must be in the tree exactly once, under its own id.
+    fn check_tree(&self) -> Result<(), String> {
+        for (key, node) in &self.nodes {
+            if key != node.id() {
+                return Err(format!("the node stored as \"{key}\" has the id \"{}\"", node.id()));
+            }
+        }
+        // A list of what is left to visit instead of recursion, so a very deep tree cannot overflow the stack.
+        let mut left: Vec<&Id> = self.roots.iter().collect();
+        let mut seen = BTreeSet::new();
+        while let Some(id) = left.pop() {
+            if !seen.insert(id) {
+                return Err(format!("\"{id}\" is in two places, or inside itself"));
+            }
+            let node = self
+                .nodes
+                .get(id)
+                .ok_or_else(|| format!("\"{id}\" is listed, but there is no such node"))?;
+            left.extend(node.children());
+        }
+        match self.nodes.keys().find(|id| !seen.contains(id)) {
+            Some(id) => Err(format!("\"{id}\" is not at the top level or in any frame there")),
+            None => Ok(()),
+        }
+    }
+
+    /// Every "$token" must exist and hold the kind of value its property needs.
+    pub(crate) fn check_tokens(&self) -> Result<(), EditError> {
+        for node in self.nodes.values() {
+            for token_use in token_uses(node) {
+                let TokenUse { property, wants, name } = token_use;
+                let id = node.id();
+                let (fits, wanted) = match (wants, self.tokens.get(name)) {
+                    (_, None) => {
+                        return Err(EditError::Token(format!("{id}.{property} uses missing token ${name}")));
+                    }
+                    (Wants::Color, Some(value)) => (matches!(value, TokenValue::Color(_)), "color"),
+                    (Wants::Number, Some(value)) => (matches!(value, TokenValue::Number(_)), "number"),
+                };
+                if !fits {
+                    return Err(EditError::Token(format!(
+                        "{id}.{property} needs a {wanted}, but ${name} is not one"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+enum Wants {
+    Color,
+    Number,
+}
+
+struct TokenUse<'a> {
+    property: String,
+    wants: Wants,
+    name: &'a TokenName,
+}
+
+impl<'a> TokenUse<'a> {
+    fn color(property: impl Into<String>, color: &'a Color) -> Option<Self> {
+        match color {
+            Color::Token(name) => Some(Self {
+                property: property.into(),
+                wants: Wants::Color,
+                name,
+            }),
+            Color::Hex(_) => None,
+        }
+    }
+
+    fn number(property: impl Into<String>, measure: &'a Measure) -> Option<Self> {
+        match measure {
+            Measure::Token(name) => Some(Self {
+                property: property.into(),
+                wants: Wants::Number,
+                name,
+            }),
+            Measure::Px(_) => None,
+        }
+    }
+}
+
+/// Every property that refers to a token. A new property that accepts tokens must be added here.
+fn token_uses(node: &Node) -> Vec<TokenUse<'_>> {
+    let fill = |color| TokenUse::color("fill", color);
+    let stroke = |color| TokenUse::color("stroke", color);
+    let mut uses = match node {
+        Node::Frame(n) => vec![
+            n.fill.as_ref().and_then(fill),
+            n.stroke.as_ref().and_then(stroke),
+            TokenUse::number("strokeWidth", &n.stroke_width),
+            TokenUse::number("radius", &n.radius),
+            TokenUse::number("gap", &n.gap),
+            TokenUse::number("padding", &n.padding),
+        ],
+        Node::Text(n) => vec![TokenUse::color("color", &n.color), TokenUse::number("size", &n.size)],
+        Node::Vector(n) => vec![
+            n.fill.as_ref().and_then(fill),
+            n.stroke.as_ref().and_then(stroke),
+            TokenUse::number("strokeWidth", &n.stroke_width),
+        ],
+    };
+    if let Node::Frame(n) = node {
+        let shadows = n.shadows.iter().enumerate();
+        uses.extend(shadows.map(|(i, shadow)| TokenUse::color(format!("shadows[{i}].color"), &shadow.color)));
+    }
+    uses.into_iter().flatten().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn frame(id: &str, children: &[&str]) -> Value {
+        json!({ "id": id, "name": id, "type": "frame", "children": children })
+    }
+
+    fn doc(roots: &[&str], nodes: Value) -> Value {
+        json!({ "version": 1, "name": "Test", "tokens": { "brand": "#D6006C", "space": 16 }, "roots": roots, "nodes": nodes })
+    }
+
+    fn load(json: &Value) -> Result<Doc, String> {
+        Doc::from_json(&json.to_string()).map_err(|e| e.to_string())
+    }
+
+    fn refused(json: &Value) -> String {
+        load(json).expect_err("should be refused")
+    }
+
+    #[test]
+    fn an_empty_document_survives_a_round_trip() {
+        let doc = Doc::empty("Untitled");
+        let text = doc.to_json();
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).expect("json"),
+            json!({ "version": 1, "name": "Untitled", "tokens": {}, "roots": [], "nodes": {} })
+        );
+        assert!(
+            text.ends_with("}\n") && text.contains("\n  \"version\": 1"),
+            "readable, one property per line: {text}"
+        );
+        assert_eq!(Doc::from_json(&text).expect("loads"), doc);
+    }
+
+    /// Written the way the TypeScript version saves: every default present, no shadows.
+    #[test]
+    fn opens_a_file_from_the_typescript_version() {
+        let mut card = frame("card", &["title"]);
+        for (key, value) in [
+            ("gap", json!(16)),
+            ("w", json!(360)),
+            ("h", json!("hug")),
+            ("opacity", json!(1)),
+            ("fill", json!("$brand")),
+        ] {
+            card[key] = value;
+        }
+        let title =
+            json!({ "id": "title", "name": "Title", "type": "text", "text": "Hi", "lineHeight": 1.4, "size": 16 });
+        let doc = load(&doc(&["card"], json!({ "title": title, "card": card }))).expect("opens");
+        let saved = doc.to_json();
+        assert!(saved.contains("\"gap\": 16,"), "whole numbers stay whole: {saved}");
+        assert!(saved.contains("\"lineHeight\": 1.4"));
+        assert_eq!(Doc::from_json(&saved).expect("opens again"), doc);
+    }
+
+    #[test]
+    fn refuses_damaged_json_and_other_versions() {
+        let error = Doc::from_json(r#"{ "version": 1"#).expect_err("cut off").to_string();
+        assert!(error.starts_with("This is not a valid Magenta document"), "{error}");
+        let mut newer = doc(&[], json!({}));
+        newer["version"] = json!(2);
+        assert!(refused(&newer).contains("newer version of Magenta"));
+    }
+
+    #[test]
+    fn refuses_unknown_properties_and_says_where() {
+        let mut extra = doc(&[], json!({}));
+        extra["pages"] = json!([]);
+        assert!(refused(&extra).contains("pages"));
+        let mut card = frame("card", &[]);
+        card["colour"] = json!("red");
+        let error = refused(&doc(&["card"], json!({ "card": card })));
+        assert!(error.contains("nodes.card") && error.contains("colour"), "{error}");
+    }
+
+    #[test]
+    fn refuses_a_damaged_tree_and_names_the_node() {
+        let cases = [
+            (
+                "a key that is not the node's id",
+                doc(&["a"], json!({ "a": frame("b", &[]) })),
+                "\"b\"",
+            ),
+            ("a missing top-level node", doc(&["gone"], json!({})), "\"gone\""),
+            (
+                "a missing child",
+                doc(&["a"], json!({ "a": frame("a", &["gone"]) })),
+                "\"gone\"",
+            ),
+            (
+                "a node with two parents",
+                doc(
+                    &["a", "b"],
+                    json!({ "a": frame("a", &["c"]), "b": frame("b", &["c"]), "c": frame("c", &[]) }),
+                ),
+                "\"c\"",
+            ),
+            (
+                "a frame inside itself",
+                doc(&["a"], json!({ "a": frame("a", &["a"]) })),
+                "\"a\"",
+            ),
+            (
+                "a loop nothing refers to",
+                doc(&[], json!({ "a": frame("a", &["b"]), "b": frame("b", &["a"]) })),
+                "\"a\"",
+            ),
+            (
+                "a node nothing refers to",
+                doc(&["a"], json!({ "a": frame("a", &[]), "lost": frame("lost", &[]) })),
+                "\"lost\"",
+            ),
+        ];
+        for (what, json, id) in cases {
+            let error = refused(&json);
+            assert!(error.contains(id), "{what}: {error:?} should name {id}");
+        }
+    }
+
+    #[test]
+    fn a_very_deep_tree_does_not_crash() {
+        let id = |i: usize| format!("n{i}");
+        let nodes: serde_json::Map<String, Value> = (0..50_000)
+            .map(|i| {
+                (
+                    id(i),
+                    if i < 49_999 {
+                        frame(&id(i), &[&id(i + 1)])
+                    } else {
+                        frame(&id(i), &[])
+                    },
+                )
+            })
+            .collect();
+        assert!(load(&doc(&["n0"], Value::Object(nodes))).is_ok());
+    }
+
+    #[test]
+    fn tokens_must_exist_and_fit() {
+        let with = |props: Value| {
+            let mut card = frame("card", &[]);
+            for (key, value) in props.as_object().expect("object") {
+                card[key] = value.clone();
+            }
+            doc(&["card"], json!({ "card": card }))
+        };
+        let cases = [
+            (json!({ "fill": "$nope" }), "card.fill uses missing token $nope"),
+            (
+                json!({ "shadows": [{ "color": "$nope" }] }),
+                "card.shadows[0].color uses missing token $nope",
+            ),
+            (
+                json!({ "strokeWidth": "$nope" }),
+                "card.strokeWidth uses missing token $nope",
+            ),
+            (
+                json!({ "gap": "$brand" }),
+                "card.gap needs a number, but $brand is not one",
+            ),
+            (
+                json!({ "stroke": "$space" }),
+                "card.stroke needs a color, but $space is not one",
+            ),
+        ];
+        for (props, wanted) in cases {
+            assert!(refused(&with(props)).ends_with(wanted), "{wanted}");
+        }
+        assert!(
+            load(&with(
+                json!({ "fill": "$brand", "gap": "$space", "radius": "$space", "padding": "$space" })
+            ))
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn text_and_vector_tokens_are_checked_too() {
+        let text = json!({ "id": "t", "name": "T", "type": "text", "text": "", "color": "$space" });
+        assert!(refused(&doc(&["t"], json!({ "t": text }))).contains("t.color needs a color"));
+        let text = json!({ "id": "t", "name": "T", "type": "text", "text": "", "size": "$nope" });
+        assert!(refused(&doc(&["t"], json!({ "t": text }))).contains("t.size uses missing token $nope"));
+        let vector =
+            json!({ "id": "v", "name": "V", "type": "vector", "viewBox": [0, 0, 1, 1], "path": "", "fill": "$nope" });
+        assert!(refused(&doc(&["v"], json!({ "v": vector }))).contains("v.fill uses missing token $nope"));
+    }
+}

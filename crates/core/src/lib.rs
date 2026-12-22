@@ -2,8 +2,12 @@
 //!
 //! Pure on purpose. Nothing here opens files, talks to a network or draws.
 
+mod doc;
+mod error;
 mod node;
 mod value;
 
+pub use doc::{Doc, Version};
+pub use error::EditError;
 pub use node::{Align, FillRule, FrameNode, Justify, Layout, Node, Shadow, TextAlign, TextNode, VectorNode};
 pub use value::{Color, Id, Measure, Number, Size, SizeWord, TokenName, TokenValue};

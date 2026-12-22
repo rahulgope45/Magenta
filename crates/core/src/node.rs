@@ -288,7 +288,7 @@ fn body_line_height() -> Number {
     Number::new(1.4)
 }
 
-fn name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+pub(crate) fn name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let name = String::deserialize(deserializer)?;
     if name.is_empty() {
         Err(D::Error::custom("a name cannot be empty"))
