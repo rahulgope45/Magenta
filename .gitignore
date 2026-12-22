@@ -1,0 +1,9 @@
+node_modules/
+dist/
+# Designs stay private by default. Remove this line to version them here.
+designs/
+.env*
+# Rust build output
+target/
+# Agent working notes
+.superpowers/
