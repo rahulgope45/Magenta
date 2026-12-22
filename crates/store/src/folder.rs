@@ -104,9 +104,6 @@ fn design_info(path: &Path) -> Option<DesignInfo> {
 /// Then the file has not changed.
 pub(crate) fn save(path: &Path, text: &str, check: impl FnOnce() -> Result<(), StoreError>) -> Result<(), StoreError> {
     let failed = || StoreError::io(format!("save {}", path.display()));
-    let (Some(folder), Some(file_name)) = (path.parent(), path.file_name()) else {
-        return Err(failed()(io::ErrorKind::InvalidFilename.into()));
-    };
     // The new file takes the place of the old one, so it also needs its permissions.
     let permissions = fs::metadata(path).ok().map(|old| old.permissions());
     if permissions.as_ref().is_some_and(fs::Permissions::readonly) {
@@ -115,27 +112,63 @@ pub(crate) fn save(path: &Path, text: &str, check: impl FnOnce() -> Result<(), S
             "the file is read-only",
         )));
     }
-    let temporary = folder.join(format!(".{}.tmp", file_name.display()));
-    let write = || {
-        let mut file = File::create(&temporary)?;
+    let temporary = Temporary::write(path, text, permissions).map_err(failed())?;
+    check()?;
+    fs::rename(&temporary.0, path).map_err(failed())?;
+    flush_folder(path);
+    Ok(())
+}
+
+/// Makes a new file in one step: it is either whole or not there.
+///
+/// # Errors
+/// Fails with `AlreadyExists` when the name is taken, also by a link that leads nowhere.
+pub(crate) fn save_new(path: &Path, text: &str) -> io::Result<()> {
+    let temporary = Temporary::write(path, text, None)?;
+    // Unlike a rename, a second name for the same file never replaces anything.
+    match fs::hard_link(&temporary.0, path) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
+            // Some file systems, such as those on USB sticks, have no second names. Looking first is the best left.
+            if fs::symlink_metadata(path).is_ok() {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            fs::rename(&temporary.0, path)?;
+        }
+        linked => linked?,
+    }
+    flush_folder(path);
+    Ok(())
+}
+
+/// The new text, on the disk under a hidden name. Removed when dropped, which also frees the space on a full disk.
+struct Temporary(PathBuf);
+
+impl Temporary {
+    fn write(path: &Path, text: &str, permissions: Option<fs::Permissions>) -> io::Result<Self> {
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidFilename)?;
+        let temporary = Self(path.with_file_name(format!(".{}.tmp", name.display())));
+        let mut file = File::create(&temporary.0)?;
         if let Some(permissions) = permissions {
             file.set_permissions(permissions)?;
         }
         file.write_all(text.as_bytes())?;
-        file.sync_all()
-    };
-    let swap = || fs::rename(&temporary, path).map_err(failed());
-    write()
-        .map_err(failed())
-        .and_then(|()| check())
-        .and_then(|()| swap())
-        .inspect_err(|_| {
-            // Frees the space on a full disk. The first error is the one worth showing.
-            let _ = fs::remove_file(&temporary);
-        })?;
-    // Without this, a power cut could undo the rename. The file is saved by now, so failing here is not an error.
-    let _ = File::open(folder).and_then(|folder| folder.sync_all());
-    Ok(())
+        file.sync_all()?;
+        Ok(temporary)
+    }
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        // Already gone after a rename.
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Without this, a power cut could undo the last step. The file is saved by now, so failing here is not an error.
+fn flush_folder(path: &Path) {
+    let _ = path
+        .parent()
+        .map(|folder| File::open(folder).and_then(|folder| folder.sync_all()));
 }
 
 #[cfg(test)]

@@ -6,7 +6,13 @@ use common::Scratch;
 use magenta_core::Doc;
 use magenta_store::{DesignName, Folder, Session, StoreError};
 use serde_json::{Value, json};
-use std::{fs, os::unix::fs::symlink, path::PathBuf};
+use std::{
+    fs,
+    os::unix::fs::symlink,
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+};
 
 fn name(text: &str) -> DesignName {
     DesignName::try_from(text.to_owned()).expect("a valid name")
@@ -49,6 +55,36 @@ fn a_new_design_is_on_disk_at_once() {
     assert_eq!(brand.session.doc().name(), "Brand");
     assert_eq!(brand.session.name().as_str(), "Brand");
     assert_eq!(brand.folder.list().expect("lists").len(), 1);
+}
+
+/// A crash can come at any moment, so nobody may ever see an unfinished file.
+#[test]
+fn a_new_design_is_never_visible_half_made() {
+    let brand = brand("half");
+    let done = AtomicBool::new(false);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            for i in 0..300 {
+                brand.folder.create_design(name(&format!("New {i}"))).expect("creates");
+            }
+            done.store(true, Ordering::Release);
+        });
+        let mut next = 0;
+        while !done.load(Ordering::Acquire) {
+            if let Ok(text) = fs::read_to_string(brand.scratch.0.join(format!("New {next}.json"))) {
+                next += 1;
+                if let Err(error) = Doc::from_json(&text) {
+                    done.store(true, Ordering::Release);
+                    panic!("{error} in {text:?}");
+                }
+            }
+        }
+    });
+    let left = fs::read_dir(&brand.scratch.0).expect("reads").flatten();
+    assert!(
+        left.into_iter()
+            .all(|file| !file.file_name().to_string_lossy().ends_with(".tmp"))
+    );
 }
 
 #[test]

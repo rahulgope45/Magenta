@@ -2,16 +2,12 @@
 
 use crate::{
     error::StoreError,
-    folder::{Folder, save},
+    folder::{Folder, save, save_new},
     name::DesignName,
 };
 use magenta_core::{Doc, History, parse_ops};
 use serde_json::Value;
-use std::{
-    fs::{self, File},
-    io,
-    path::PathBuf,
-};
+use std::{fs, io, path::PathBuf};
 
 /// One open design with its undo history.
 #[derive(Debug)]
@@ -36,25 +32,15 @@ impl Folder {
     pub fn create_design(&self, name: DesignName) -> Result<Session, StoreError> {
         let doc = Doc::empty(name.as_str())?;
         let path = self.path_of(&name);
-        // Takes the name first, in one step, so that nothing made at the same moment is replaced. Also refuses a link.
-        File::create_new(&path).map_err(|source| match source.kind() {
+        let text = doc.to_json();
+        save_new(&path, &text).map_err(|source| match source.kind() {
             io::ErrorKind::AlreadyExists => StoreError::Exists(name.clone()),
             _ => StoreError::Io {
                 doing: format!("create \"{name}\""),
                 source,
             },
         })?;
-        let mut file = DesignFile {
-            path,
-            text: String::new(),
-        };
-        if let Err(error) = file.write(&name, &doc) {
-            // Only if it is still the empty file from above.
-            if file.check(&name).is_ok() {
-                let _ = fs::remove_file(&file.path);
-            }
-            return Err(error);
-        }
+        let file = DesignFile { path, text };
         Ok(Session::new(name, doc, file))
     }
 

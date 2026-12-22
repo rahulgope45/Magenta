@@ -3,7 +3,10 @@
 use crate::state::{Current, State};
 use magenta_store::DesignInfo;
 use serde_json::Value;
-use std::sync::{Mutex, MutexGuard};
+use std::{
+    panic::{self, AssertUnwindSafe},
+    sync::Mutex,
+};
 use tauri::{AppHandle, Emitter, Manager, State as Managed};
 
 /// Tells the window to ask for the design again. Carries no data: Tauri's events are for small messages.
@@ -11,11 +14,15 @@ const CHANGED: &str = "design-changed";
 
 type Shared<'a> = Managed<'a, Mutex<State>>;
 
-/// Fails only after a panic in another command. Every saved change is on disk by then.
-fn lock(state: &Mutex<State>) -> Result<MutexGuard<'_, State>, String> {
-    state
-        .lock()
-        .map_err(|_| "Something went wrong in Magenta. Close it and start it again; your work is saved.".to_owned())
+/// Runs something on the state, and always gives an answer. The window sends its next action only after one,
+/// and Tauri sends nothing back when a command panics.
+///
+/// After a panic the lock stays unusable, so everything later is refused too. Every saved change is on disk by then.
+fn with<T>(state: &Mutex<State>, run: impl FnOnce(&mut State) -> Result<T, String>) -> Result<T, String> {
+    let answer = panic::catch_unwind(AssertUnwindSafe(|| state.lock().ok().map(|mut state| run(&mut state))));
+    answer.ok().flatten().unwrap_or_else(|| {
+        Err("Something went wrong in Magenta. Close it and start it again; your work is saved.".to_owned())
+    })
 }
 
 /// Runs an action. If it changed anything, tells the window and updates the title.
@@ -24,14 +31,13 @@ fn change(
     state: &Mutex<State>,
     run: impl FnOnce(&mut State) -> Result<(), String>,
 ) -> Result<(), String> {
-    let title = {
-        let mut state = lock(state)?;
+    let changed = with(state, |state| {
         let before = state.revision();
-        run(&mut state)?;
-        if state.revision() == before {
-            return Ok(());
-        }
-        state.title()
+        run(state)?;
+        Ok((state.revision() != before).then(|| state.title()))
+    })?;
+    let Some(title) = changed else {
+        return Ok(());
     };
     app.emit(CHANGED, ()).map_err(|e| e.to_string())?;
     if let Some(window) = app.get_webview_window("main") {
@@ -43,7 +49,7 @@ fn change(
 
 #[tauri::command(async)]
 pub fn designs(state: Shared<'_>) -> Result<Vec<DesignInfo>, String> {
-    lock(&state)?.designs()
+    with(&state, State::designs)
 }
 
 #[tauri::command(async)]
@@ -66,7 +72,7 @@ pub fn close_design(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn current(state: Shared<'_>) -> Result<Current, String> {
-    Ok(lock(&state)?.current())
+    with(&state, |state| Ok(state.current()))
 }
 
 #[tauri::command(async)]
@@ -87,20 +93,18 @@ pub fn redo(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{panic, path::PathBuf};
+    use std::path::PathBuf;
 
+    /// The window sends the next action only after an answer to the last one.
     #[test]
-    fn after_a_panic_commands_answer_with_an_error() {
+    fn a_panic_is_answered_with_an_error_and_so_is_everything_after_it() {
         let state = Mutex::new(State::new(PathBuf::new()));
-        let _ = panic::catch_unwind(panic::AssertUnwindSafe(|| {
-            let _held = state.lock();
-            panic!("on purpose, for this test");
-        }));
-        assert!(
-            lock(&state)
-                .err()
-                .expect("no answer would freeze the window")
-                .contains("start it again")
-        );
+        let answers: [Result<(), String>; 2] = [
+            with(&state, |_| panic!("on purpose, for this test")),
+            with(&state, |_| Ok(())),
+        ];
+        for answer in answers {
+            assert!(answer.expect_err("the state may be broken").contains("start it again"));
+        }
     }
 }
