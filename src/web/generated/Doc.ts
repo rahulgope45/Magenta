@@ -3,6 +3,13 @@ import type { Node } from "./Node.ts";
 
 /**
  * One design. Maps are sorted, so a saved file only changes where the design did.
+ *
+ * [`Doc::from_json`] is the only way to read one, because it also checks the tree and the tokens:
+ *
+ * ```compile_fail,E0277
+ * let doc: magenta_core::Doc = serde_json::from_str("{}")?;
+ * # Ok::<(), serde_json::Error>(())
+ * ```
  */
 export type Doc = { version: 1, name: string, tokens: { [key in string]: number | string }, 
 /**
@@ -10,6 +17,6 @@ export type Doc = { version: 1, name: string, tokens: { [key in string]: number 
  */
 roots: Array<string>, 
 /**
- * Shared, so that each undo step only stores the nodes that changed.
+ * Shared between undo steps. Each step still has a map of its own.
  */
 nodes: { [key in string]: Node }, };

@@ -15,6 +15,10 @@ impl From<EditError> for Failure {
     }
 }
 
+fn untitled() -> Doc {
+    Doc::empty("Untitled").expect("has a name")
+}
+
 fn saved(_: &Doc) -> Result<(), Failure> {
     Ok(())
 }
@@ -29,7 +33,7 @@ fn set_space(value: usize) -> Vec<Op> {
 
 /// A history in which "space" was set to 0, 1, 2 and so on.
 fn after(changes: usize) -> History {
-    let mut history = History::new(Doc::empty("Untitled"));
+    let mut history = History::new(untitled());
     for value in 0..changes {
         history.apply(&set_space(value), saved).expect("applies");
     }

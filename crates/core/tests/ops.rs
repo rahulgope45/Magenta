@@ -4,6 +4,10 @@
 use magenta_core::{Doc, apply_ops, parse_ops};
 use serde_json::{Value, json};
 
+fn untitled() -> Doc {
+    Doc::empty("Untitled").expect("has a name")
+}
+
 fn run(doc: &Doc, ops: Value) -> Result<Doc, String> {
     parse_ops(ops)
         .and_then(|ops| apply_ops(doc, &ops))
@@ -20,7 +24,7 @@ fn frame(id: &str) -> Value {
 
 fn card() -> Doc {
     run(
-        &Doc::empty("Untitled"),
+        &untitled(),
         json!([
             { "op": "set_token", "name": "brand", "value": "#D6006C" },
             { "op": "create", "node": { "id": "card", "name": "Card", "type": "frame", "layout": "column", "fill": "$brand" } },
@@ -34,7 +38,7 @@ fn card() -> Doc {
 fn list() -> Doc {
     let mut ops = vec![json!({ "op": "create", "node": frame("list") })];
     ops.extend(["a", "b", "c"].map(|id| json!({ "op": "create", "parent": "list", "node": frame(id) })));
-    run(&Doc::empty("Untitled"), Value::Array(ops)).expect("valid")
+    run(&untitled(), Value::Array(ops)).expect("valid")
 }
 
 fn to_value(doc: &Doc) -> Value {
@@ -76,7 +80,7 @@ fn rejects_unknown_properties_instead_of_ignoring_them() {
         "{error}"
     );
     let node = json!({ "id": "a", "name": "A", "type": "frame", "colour": "red" });
-    let error = refused(&Doc::empty("Untitled"), json!([{ "op": "create", "node": node }]));
+    let error = refused(&untitled(), json!([{ "op": "create", "node": node }]));
     assert!(error.contains("colour"), "{error}");
 }
 
@@ -199,7 +203,7 @@ fn a_batch_has_1_to_500_operations() {
                 .collect(),
         )
     };
-    let empty = Doc::empty("Untitled");
+    let empty = untitled();
     assert!(refused(&empty, ops(0)).contains("at least one operation"));
     assert!(run(&empty, ops(500)).is_ok());
     assert_eq!(
@@ -252,7 +256,14 @@ fn malformed_operations_say_which_and_why() {
         ),
         (
             json!({ "op": "move", "id": "card", "parent": null, "index": -1 }),
-            vec!["Operation 1 (move)", "index"],
+            vec![
+                "Operation 1 (move)",
+                "index: -1 is not a place in a list; use a whole number from 0",
+            ],
+        ),
+        (
+            json!({ "op": "move", "id": "card", "parent": null, "index": null }),
+            vec!["Operation 1 (move)", "index: null is not a place"],
         ),
         (
             json!({ "op": "create", "node": { "id": "a", "name": "A", "type": "frame", "w": "big" } }),
@@ -265,6 +276,12 @@ fn malformed_operations_say_which_and_why() {
             assert!(error.contains(text), "{op}: {error:?} should contain {text:?}");
         }
     }
+}
+
+#[test]
+fn a_huge_unknown_operation_gets_a_short_error() {
+    let error = refused(&card(), json!([{ "op": "x".repeat(100_000) }]));
+    assert!(error.len() < 250, "{} characters", error.len());
 }
 
 #[test]

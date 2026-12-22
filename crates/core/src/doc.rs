@@ -3,7 +3,7 @@
 use crate::{
     error::EditError,
     node::{Node, located, name},
-    value::{Color, Id, Measure, TokenName, TokenValue},
+    value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use serde_json::Value;
@@ -33,36 +33,65 @@ impl<'de> Deserialize<'de> for Version {
                 "version {newer} needs a newer version of Magenta"
             ))),
             _ => Err(D::Error::custom(format!(
-                "{value} is not a version; it should be {VERSION}"
+                "{} is not a version; it should be {VERSION}",
+                shown(&value)
             ))),
         }
     }
 }
 
 /// One design. Maps are sorted, so a saved file only changes where the design did.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+///
+/// [`Doc::from_json`] is the only way to read one, because it also checks the tree and the tokens:
+///
+/// ```compile_fail,E0277
+/// let doc: magenta_core::Doc = serde_json::from_str("{}")?;
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
-#[serde(deny_unknown_fields)]
 pub struct Doc {
-    pub version: Version,
-    #[serde(deserialize_with = "name")]
-    pub name: String,
-    pub tokens: BTreeMap<TokenName, TokenValue>,
+    pub(crate) version: Version,
+    pub(crate) name: String,
+    pub(crate) tokens: BTreeMap<TokenName, TokenValue>,
     /// Top-level nodes, back to front.
-    pub roots: Vec<Id>,
-    /// Shared, so that each undo step only stores the nodes that changed.
-    pub nodes: BTreeMap<Id, Arc<Node>>,
+    pub(crate) roots: Vec<Id>,
+    /// Shared between undo steps. Each step still has a map of its own.
+    pub(crate) nodes: BTreeMap<Id, Arc<Node>>,
+}
+
+/// A document as it was read, before its tree and tokens are checked.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Unchecked {
+    version: Version,
+    #[serde(deserialize_with = "name")]
+    name: String,
+    tokens: BTreeMap<TokenName, TokenValue>,
+    roots: Vec<Id>,
+    nodes: BTreeMap<Id, Arc<Node>>,
 }
 
 impl Doc {
-    pub fn empty(name: &str) -> Self {
-        Self {
+    /// A new design with nothing in it.
+    ///
+    /// # Errors
+    /// Refuses an empty name, because the saved file could not be opened again.
+    pub fn empty(name: &str) -> Result<Self, EditError> {
+        if name.is_empty() {
+            return Err(EditError::Document("the name cannot be empty".to_owned()));
+        }
+        Ok(Self {
             version: Version,
             name: name.to_owned(),
             tokens: BTreeMap::new(),
             roots: Vec::new(),
             nodes: BTreeMap::new(),
-        }
+        })
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     /// Reads a saved document.
@@ -72,7 +101,24 @@ impl Doc {
     pub fn from_json(text: &str) -> Result<Self, EditError> {
         let document = |e: serde_json::Error| EditError::Document(e.to_string());
         let json: Value = serde_json::from_str(text).map_err(document)?;
-        let doc: Self = located(json).map_err(document)?;
+        // First, because a newer file can have anything else in it.
+        if let Some(version) = json.get("version") {
+            Version::deserialize(version).map_err(document)?;
+        }
+        let Unchecked {
+            version,
+            name,
+            tokens,
+            roots,
+            nodes,
+        } = located(json).map_err(document)?;
+        let doc = Self {
+            version,
+            name,
+            tokens,
+            roots,
+            nodes,
+        };
         doc.check_tree().map_err(EditError::Document)?;
         doc.check_tokens()?;
         Ok(doc)
@@ -220,7 +266,7 @@ mod tests {
 
     #[test]
     fn an_empty_document_survives_a_round_trip() {
-        let doc = Doc::empty("Untitled");
+        let doc = Doc::empty("Untitled").expect("has a name");
         let text = doc.to_json();
         assert_eq!(
             serde_json::from_str::<Value>(&text).expect("json"),
@@ -231,6 +277,12 @@ mod tests {
             "readable, one property per line: {text}"
         );
         assert_eq!(Doc::from_json(&text).expect("loads"), doc);
+    }
+
+    #[test]
+    fn a_design_needs_a_name() {
+        assert!(Doc::empty("").is_err());
+        assert_eq!(Doc::empty("Brand").expect("has a name").name(), "Brand");
     }
 
     /// Written the way the TypeScript version saves: every default present, no shadows.
@@ -262,6 +314,28 @@ mod tests {
         let mut newer = doc(&[], json!({}));
         newer["version"] = json!(2);
         assert!(refused(&newer).contains("newer version of Magenta"));
+    }
+
+    /// A newer file has things this version does not know. The version is the reason, so it comes first.
+    #[test]
+    fn a_newer_file_says_so_before_anything_else() {
+        let mut newer = doc(&["a"], json!({ "a": { "id": "a", "name": "A", "type": "ellipse" } }));
+        newer["version"] = json!(2);
+        newer["components"] = json!({});
+        assert!(
+            refused(&newer).contains("version 2 needs a newer version of Magenta"),
+            "{}",
+            refused(&newer)
+        );
+    }
+
+    #[test]
+    fn long_decimals_do_not_change_on_reopening() {
+        let mut a = frame("a", &[]);
+        a["x"] = json!(0.010030090270812437);
+        let saved = load(&doc(&["a"], json!({ "a": a }))).expect("opens").to_json();
+        assert!(saved.contains("0.010030090270812437"));
+        assert_eq!(Doc::from_json(&saved).expect("opens again").to_json(), saved);
     }
 
     #[test]

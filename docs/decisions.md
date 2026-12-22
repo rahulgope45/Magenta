@@ -43,8 +43,11 @@ Tauri has no screenshot function, so we call WebKit's `snapshot` (`webkit2gtk` 3
 ## 14. The document format in Rust (2026-12-22)
 Same format and version as the TypeScript one, so its files open. Differences:
 - Frames have `shadows`, a list of up to 8: `x`, `y`, `blur`, `spread` and `color`. The first is on top, as in CSS. Text and vectors have none yet, because CSS draws those differently.
-- A file whose tree is damaged is refused: a missing child, a node in two places, or a node nothing refers to.
+- A file whose tree is damaged is refused: a missing child, a node in two places, a node nothing refers to, or a node stored under another id.
+- Text holding half an emoji is refused, because Rust text cannot hold it.
+- The version is checked first, so a file from a newer Magenta says so.
 - A misspelled property is refused even when it is set to `null`.
+- A document can only be made by `Doc::empty`, `Doc::from_json` or operations, so one in memory is always valid.
 - A change is saved before it takes effect. If saving fails, the design and its undo history stay as they were.
 
 ## Stage 2 results (2026-12-22)

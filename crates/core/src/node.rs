@@ -1,7 +1,7 @@
 //! The three kinds of node. Shared properties are written out in each kind on purpose:
 //! serde's `flatten` would drop the list of valid names from its errors.
 
-use crate::value::{Color, Id, Measure, Number, Size};
+use crate::value::{Color, HexColor, Id, Measure, Number, Size, shown};
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{DeserializeOwned, Error},
@@ -25,47 +25,47 @@ pub enum Node {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FrameNode {
-    pub id: Id,
+    pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
-    pub name: String,
+    pub(crate) name: String,
     /// Used at the top level, or inside a frame whose layout is "none".
     #[serde(default)]
-    pub x: Number,
+    pub(crate) x: Number,
     #[serde(default)]
-    pub y: Number,
+    pub(crate) y: Number,
     #[serde(default)]
-    pub w: Size,
+    pub(crate) w: Size,
     #[serde(default)]
-    pub h: Size,
+    pub(crate) h: Size,
     #[serde(default = "one", deserialize_with = "opacity")]
-    pub opacity: Number,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) opacity: Number,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub fill: Option<Color>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) fill: Option<Color>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub stroke: Option<Color>,
+    pub(crate) stroke: Option<Color>,
     #[serde(default = "one_px")]
-    pub stroke_width: Measure,
+    pub(crate) stroke_width: Measure,
     #[serde(default)]
-    pub radius: Measure,
+    pub(crate) radius: Measure,
     #[serde(default)]
-    pub layout: Layout,
+    pub(crate) layout: Layout,
     #[serde(default)]
-    pub gap: Measure,
+    pub(crate) gap: Measure,
     #[serde(default)]
-    pub padding: Measure,
+    pub(crate) padding: Measure,
     #[serde(default)]
-    pub align: Align,
+    pub(crate) align: Align,
     #[serde(default)]
-    pub justify: Justify,
+    pub(crate) justify: Justify,
     #[serde(default)]
-    pub clip: bool,
+    pub(crate) clip: bool,
     /// Drawn first to last, the first on top.
     #[serde(default, deserialize_with = "shadows")]
-    pub shadows: Vec<Shadow>,
+    pub(crate) shadows: Vec<Shadow>,
     #[serde(default)]
-    pub children: Vec<Id>,
+    pub(crate) children: Vec<Id>,
 }
 
 /// A piece of text in one style.
@@ -73,33 +73,33 @@ pub struct FrameNode {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TextNode {
-    pub id: Id,
+    pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
-    pub name: String,
+    pub(crate) name: String,
     #[serde(default)]
-    pub x: Number,
+    pub(crate) x: Number,
     #[serde(default)]
-    pub y: Number,
+    pub(crate) y: Number,
     #[serde(default)]
-    pub w: Size,
+    pub(crate) w: Size,
     #[serde(default)]
-    pub h: Size,
+    pub(crate) h: Size,
     #[serde(default = "one", deserialize_with = "opacity")]
-    pub opacity: Number,
-    pub text: String,
+    pub(crate) opacity: Number,
+    pub(crate) text: String,
     #[serde(default = "ink")]
-    pub color: Color,
+    pub(crate) color: Color,
     #[serde(default = "inter", deserialize_with = "font")]
-    pub font: String,
+    pub(crate) font: String,
     #[serde(default = "body_size")]
-    pub size: Measure,
+    pub(crate) size: Measure,
     #[serde(default = "regular", deserialize_with = "weight")]
-    pub weight: u16,
+    pub(crate) weight: u16,
     /// A multiple of the font size.
     #[serde(default = "body_line_height", deserialize_with = "line_height")]
-    pub line_height: Number,
+    pub(crate) line_height: Number,
     #[serde(default)]
-    pub text_align: TextAlign,
+    pub(crate) text_align: TextAlign,
 }
 
 /// One SVG path, such as an icon.
@@ -107,34 +107,34 @@ pub struct TextNode {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VectorNode {
-    pub id: Id,
+    pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
-    pub name: String,
+    pub(crate) name: String,
     #[serde(default)]
-    pub x: Number,
+    pub(crate) x: Number,
     #[serde(default)]
-    pub y: Number,
+    pub(crate) y: Number,
     #[serde(default)]
-    pub w: Size,
+    pub(crate) w: Size,
     #[serde(default)]
-    pub h: Size,
+    pub(crate) h: Size,
     #[serde(default = "one", deserialize_with = "opacity")]
-    pub opacity: Number,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) opacity: Number,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub fill: Option<Color>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) fill: Option<Color>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub stroke: Option<Color>,
+    pub(crate) stroke: Option<Color>,
     #[serde(default = "one_px")]
-    pub stroke_width: Measure,
+    pub(crate) stroke_width: Measure,
     /// Left, top, width and height.
     #[serde(deserialize_with = "view_box")]
-    pub view_box: [Number; 4],
+    pub(crate) view_box: [Number; 4],
     /// SVG path data.
-    pub path: String,
+    pub(crate) path: String,
     #[serde(default)]
-    pub fill_rule: FillRule,
+    pub(crate) fill_rule: FillRule,
 }
 
 /// A shadow behind a frame.
@@ -143,14 +143,14 @@ pub struct VectorNode {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Shadow {
     #[serde(default)]
-    pub x: Number,
+    pub(crate) x: Number,
     #[serde(default)]
-    pub y: Number,
+    pub(crate) y: Number,
     #[serde(default, deserialize_with = "blur")]
-    pub blur: Number,
+    pub(crate) blur: Number,
     #[serde(default)]
-    pub spread: Number,
-    pub color: Color,
+    pub(crate) spread: Number,
+    pub(crate) color: Color,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -260,7 +260,8 @@ impl<'de> Deserialize<'de> for Node {
             Some("text") => located(rest).map(Self::Text),
             Some("vector") => located(rest).map(Self::Vector),
             _ => Err(D::Error::custom(format!(
-                "{kind} is not a type of node; use frame, text or vector"
+                "{} is not a type of node; use frame, text or vector",
+                shown(&kind)
             ))),
         }
     }
@@ -280,6 +281,11 @@ pub(crate) fn located<T: DeserializeOwned, E: Error>(json: Value) -> Result<T, E
     })
 }
 
+/// The property can be left out, but not set to null.
+pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
 fn one() -> Number {
     Number::new(1.0)
 }
@@ -287,7 +293,7 @@ fn one_px() -> Measure {
     Measure::Px(one())
 }
 fn ink() -> Color {
-    Color::Hex("#1A1A1A".to_owned())
+    Color::Hex(HexColor::ink())
 }
 fn inter() -> String {
     "Inter".to_owned()
@@ -322,7 +328,8 @@ fn font<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> 
         Ok(font)
     } else {
         Err(D::Error::custom(format!(
-            "{font:?} is not a font name; use letters, digits, spaces, _ or -"
+            "{} is not a font name; use letters, digits, spaces, _ or -",
+            shown(format_args!("{font:?}"))
         )))
     }
 }
@@ -496,6 +503,12 @@ mod tests {
             ("text", json!({ "weight": 400.5 }), vec!["weight", "100 to 900"]),
             ("text", json!({ "lineHeight": 0 }), vec!["lineHeight", "above 0"]),
             ("text", json!({ "font": "Inter; color: red" }), vec!["font"]),
+            ("frame", json!({ "fill": null }), vec!["fill", "null is not a color"]),
+            (
+                "vector",
+                json!({ "stroke": null }),
+                vec!["stroke", "null is not a color"],
+            ),
             ("frame", json!({ "gap": -1 }), vec!["gap", "from 0"]),
             ("frame", json!({ "name": "" }), vec!["name", "empty"]),
             ("frame", json!({ "id": "a b" }), vec!["id", "letters, digits"]),
@@ -514,6 +527,27 @@ mod tests {
                     "{kind} {props}: {error:?} should mention {text:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_huge_wrong_value_gets_a_short_error() {
+        let huge = "é".repeat(100_000);
+        for (kind, property) in [
+            ("frame", "fill"),
+            ("frame", "w"),
+            ("frame", "gap"),
+            ("frame", "id"),
+            ("text", "font"),
+        ] {
+            let mut props = json!({});
+            props[property] = json!(huge);
+            let error = parse(with(kind, props)).expect_err("invalid");
+            assert!(
+                error.chars().count() < 250,
+                "{property}: {} characters",
+                error.chars().count()
+            );
         }
     }
 

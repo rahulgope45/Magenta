@@ -1,7 +1,7 @@
 //! How small values look in the generated TypeScript types: as plain numbers and strings.
 //! Only built for tests; `cargo test` writes the types to `src/web/generated`.
 
-use crate::{Color, Id, Measure, Number, Size, TokenName, TokenValue, Version};
+use crate::{Color, HexColor, Id, Measure, Number, Size, TokenName, TokenValue, Version};
 use ts_rs::{Config, TS};
 
 macro_rules! written_as {
@@ -19,6 +19,7 @@ written_as! {
     Number => "number",
     Id => "string",
     TokenName => "string",
+    HexColor => "string",
     Color => "string",
     Measure => "number | string",
     Size => "number | \"hug\" | \"fill\"",

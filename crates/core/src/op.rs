@@ -4,9 +4,12 @@ use crate::{
     doc::Doc,
     error::EditError,
     node::{Node, located},
-    value::{Id, TokenName, TokenValue},
+    value::{Id, TokenName, TokenValue, shown},
 };
-use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+use serde::{
+    Deserialize, Deserializer,
+    de::{DeserializeOwned, Error},
+};
 use serde_json::{Map, Value};
 use std::{collections::BTreeSet, sync::Arc};
 
@@ -34,12 +37,12 @@ pub struct Create {
     /// A frame, or null for the top level.
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
-    pub parent: Option<Id>,
+    pub(crate) parent: Option<Id>,
     /// The place among its siblings; last when left out.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "place")]
     #[cfg_attr(test, ts(optional))]
-    pub index: Option<usize>,
-    pub node: Arc<Node>,
+    pub(crate) index: Option<usize>,
+    pub(crate) node: Arc<Node>,
 }
 
 /// Changes properties. Null clears an optional one and resets the others.
@@ -47,9 +50,9 @@ pub struct Create {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Update {
-    pub id: Id,
+    pub(crate) id: Id,
     #[cfg_attr(test, ts(type = "Record<string, unknown>"))]
-    pub props: Map<String, Value>,
+    pub(crate) props: Map<String, Value>,
 }
 
 /// Moves a node, with everything inside it.
@@ -57,14 +60,14 @@ pub struct Update {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Move {
-    pub id: Id,
+    pub(crate) id: Id,
     /// A frame, or null for the top level.
     #[serde(deserialize_with = "required")]
-    pub parent: Option<Id>,
+    pub(crate) parent: Option<Id>,
     /// The place among its new siblings, not counting itself; last when left out.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "place")]
     #[cfg_attr(test, ts(optional))]
-    pub index: Option<usize>,
+    pub(crate) index: Option<usize>,
 }
 
 /// Deletes a node and everything inside it.
@@ -72,7 +75,7 @@ pub struct Move {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Delete {
-    pub id: Id,
+    pub(crate) id: Id,
 }
 
 /// Creates or changes a token. Null deletes it.
@@ -80,9 +83,21 @@ pub struct Delete {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct SetToken {
-    pub name: TokenName,
+    pub(crate) name: TokenName,
     #[serde(deserialize_with = "required")]
-    pub value: Option<TokenValue>,
+    pub(crate) value: Option<TokenValue>,
+}
+
+/// A place in a list of siblings.
+fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<usize>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    let index = value.as_u64().and_then(|index| usize::try_from(index).ok());
+    index.map(Some).ok_or_else(|| {
+        D::Error::custom(format!(
+            "{} is not a place in a list; use a whole number from 0",
+            shown(&value)
+        ))
+    })
 }
 
 /// Null is allowed, but leaving the property out is not.
@@ -148,7 +163,8 @@ fn parse_op(index: usize, json: Value) -> Result<Op, EditError> {
 
 fn unknown_op(index: usize, got: &Value) -> EditError {
     EditError::Batch(format!(
-        "Operation {index}: {got} is not an operation; set \"op\" to create, update, move, delete or set_token"
+        "Operation {index}: {} is not an operation; set \"op\" to create, update, move, delete or set_token",
+        shown(got)
     ))
 }
 
