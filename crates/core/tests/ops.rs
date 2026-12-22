@@ -1,5 +1,5 @@
 //! Operations, through the public API: JSON in, a new document or a clear error out.
-//! The first group is `src/core/ops.test.ts` rewritten.
+//! The first group comes from the first version, which was in TypeScript.
 
 use magenta_core::{Doc, apply_ops, parse_ops};
 use serde_json::{Value, json};

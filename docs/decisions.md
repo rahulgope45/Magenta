@@ -17,11 +17,11 @@ Aim for about ten tools that accept large batches. OpenPencil offered 127, which
 ## 5. Plain JSON files, saved on every change (2026-12-22)
 We lost track of unsaved work in another tool. Files are readable and work with git. `designs/` is ignored by git so private work is not published by accident. Location replaced by 10.
 
-## 6. Local only (2026-12-22, the port goes away: see 9)
-The server listens on 127.0.0.1 and refuses requests from other websites. No accounts or hosting.
+## 6. Local only (2026-12-22)
+No accounts, hosting or network port. Only `npm run dev` opens one, on 127.0.0.1, for live reload.
 
-## 7. Node runs the source directly (2026-12-22, until the Rust version replaces it)
-Node 24 strips types itself, and its test runner is enough. Only the web app is built, with Vite.
+## 7. Node runs the scripts and interface tests directly (2026-12-22)
+Node 24 strips types itself, and its test runner is enough. Only the interface is built, with Vite.
 
 ## 8. A desktop app: Tauri 2, Rust and React (2026-12-22)
 Magenta should be an app you open, not a server and a browser tab. Tauri shows the existing HTML canvas (decision 2) in a small native window. Rust holds the document rules, saving, undo and agent tools; TypeScript types are generated from Rust so the two cannot drift. Cost: on Linux the window is WebKitGTK, not Chrome, so canvas work must be tried in the real app.
@@ -34,8 +34,8 @@ One file per design, outside the source code. The app opens on a list of recent 
 
 ## 11. MIT license (2026-12-22)
 
-## 12. The old TypeScript parts go in stage 4 (2026-12-22)
-Rust replaces `src/core`, `src/server` and `src/mcp`. They get no new features, and are deleted when the desktop window can open and save designs; until then they are the only way to run Magenta. Their tests are rewritten in Rust. `src/web` stays: it is the interface inside the window.
+## 12. The old TypeScript parts are removed (2026-12-22, done in stage 4)
+Rust replaces `src/core`, `src/server` and `src/mcp`. They were deleted once the desktop window could open and save designs, with their tests rewritten in Rust. Agents cannot draw until stage 5. `src/web` stays: it is the interface inside the window.
 
 ## 13. Screenshots come from a second, hidden window (2026-12-22)
 Tauri has no screenshot function, so we call WebKit's `snapshot` (`webkit2gtk` 3) through `with_webview`. The hidden window draws one node alone on a transparent page and captures the full document. This works for nodes that are off-screen or larger than the window, at 2x, and while the main window is minimised, and it never disturbs what the user sees. In the hidden window, do not wait for `requestAnimationFrame`: it does not appear to fire there.
@@ -53,6 +53,15 @@ Same format and version as the TypeScript one, so its files open. Differences:
 
 ## 15. Light on memory (2026-12-22)
 Magenta runs next to other heavy programs, with 3 to 4 GB free. The limit is 350 MB for the whole app with a 500-node design. WebKit takes most of that, so features are judged by what they make WebKit do. The hidden window from decision 13 is opened for a picture and closed after, because it can add 175 MB.
+
+## 16. One copy of Magenta at a time (2026-12-22)
+The app holds a lock on `.lock` in the designs folder. A second copy says Magenta is already open. Two copies would each hold their own version of a design and overwrite the other's. The system frees the lock when the app stops, even after a crash.
+
+## 17. Never save over a change made outside (2026-12-22)
+Before each save, the file is compared with what Magenta last read or wrote. If it differs, for example after `git checkout`, the change is refused and the file stays. A deleted file is written again, because the open design may be the only copy.
+
+## 18. The app brings its own Inter font (2026-12-22)
+`@fontsource-variable/inter`, all weights in one file. Inter is the default font of the format but is not installed on most computers, and the substitute breaks lines elsewhere. Other fonts still have to be installed.
 
 ## Stage 4 results (2026-12-22)
 Measured with the finished app (`npm start`) on the same laptop. Memory is the whole app: the window, WebKit's processes and shared parts counted once.
