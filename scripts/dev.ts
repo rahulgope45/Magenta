@@ -1,11 +1,13 @@
-// Starts the document server and the canvas together, and stops both together.
+// Runs the app with live reload: changes to the interface show at once, changes to Rust need a restart.
 import { spawn } from 'node:child_process'
+import { createServer } from 'vite'
 
-const children = [
-  spawn(process.execPath, ['--watch', 'src/server/index.ts'], { stdio: 'inherit' }),
-  spawn(process.execPath, ['node_modules/vite/bin/vite.js'], { stdio: 'inherit' }),
-]
-const stop = () => children.forEach((c) => c.kill())
-for (const c of children) c.on('exit', (code) => { stop(); process.exitCode ||= code ?? 0 })
+// The app shows an error page if it starts first.
+const server = await createServer()
+await server.listen()
+const app = spawn('cargo', ['run', '-p', 'magenta'], { stdio: 'inherit' })
+const stop = () => { app.kill() }
 process.on('SIGINT', stop)
 process.on('SIGTERM', stop)
+app.on('error', async (error) => { console.error(`Could not start cargo: ${error.message}`); await server.close(); process.exitCode = 1 })
+app.on('exit', async (code) => { await server.close(); process.exitCode ||= code ?? 0 })

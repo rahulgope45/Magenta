@@ -89,27 +89,20 @@ fn every_change_is_saved_and_survives_closing() {
 }
 
 #[test]
-fn the_revision_counts_changes() {
-    let mut brand = brand("revision");
-    let start = brand.session.revision();
+fn nothing_to_undo_or_redo_is_not_an_error() {
+    let mut brand = brand("nothing");
     assert!(!brand.session.undo().expect("nothing to undo"));
     assert!(!brand.session.redo().expect("nothing to redo"));
-    assert_eq!(brand.session.revision(), start);
-    brand.session.edit(frame("a")).expect("edits");
-    brand.session.undo().expect("undoes");
-    brand.session.redo().expect("redoes");
-    assert_eq!(brand.session.revision(), start + 3);
 }
 
 #[test]
 fn a_refused_edit_changes_nothing() {
     let mut brand = brand("refused");
-    let (before, revision) = (fs::read(&brand.file).expect("reads"), brand.session.revision());
+    let before = fs::read(&brand.file).expect("reads");
     for ops in [json!([{ "op": "delete", "id": "nope" }]), json!([]), json!("delete")] {
         assert!(matches!(brand.session.edit(ops), Err(StoreError::Edit(_))));
     }
     assert_eq!(fs::read(&brand.file).expect("reads"), before);
-    assert_eq!(brand.session.revision(), revision);
 }
 
 #[test]
@@ -141,7 +134,7 @@ fn a_damaged_design_keeps_its_exact_bytes_and_the_others_still_open() {
 fn never_saves_over_a_change_made_outside() {
     let mut brand = brand("outside");
     brand.session.edit(frame("a")).expect("edits");
-    let (shown, revision) = (brand.session.doc().clone(), brand.session.revision());
+    let shown = brand.session.doc().clone();
     let outside = fs::read_to_string(&brand.file)
         .expect("reads")
         .replace("\"Brand\"", "\"Edited elsewhere\"");
@@ -153,7 +146,7 @@ fn never_saves_over_a_change_made_outside() {
     ));
     assert!(matches!(brand.session.undo(), Err(StoreError::ChangedOutside(_))));
     assert_eq!(fs::read_to_string(&brand.file).expect("reads"), outside);
-    assert_eq!((brand.session.doc(), brand.session.revision()), (&shown, revision));
+    assert_eq!(brand.session.doc(), &shown);
 
     let mut reopened = brand.folder.open_design(name("Brand")).expect("opens");
     reopened.edit(frame("b")).expect("edits after opening again");

@@ -15,7 +15,6 @@ pub struct Session {
     name: DesignName,
     history: History,
     file: DesignFile,
-    revision: u64,
 }
 
 /// The design's file, and what it held when we last read or wrote it.
@@ -90,7 +89,6 @@ impl Session {
             name,
             history: History::new(doc),
             file,
-            revision: 0,
         }
     }
 
@@ -102,11 +100,6 @@ impl Session {
         self.history.doc()
     }
 
-    /// Goes up by one with every change, so that an older answer can be told from a newer one.
-    pub fn revision(&self) -> u64 {
-        self.revision
-    }
-
     /// Applies a batch of operations and saves it, as one undo step.
     ///
     /// # Errors
@@ -114,7 +107,6 @@ impl Session {
     pub fn edit(&mut self, ops: Value) -> Result<(), StoreError> {
         let ops = parse_ops(ops)?;
         self.history.apply(&ops, |doc| self.file.write(&self.name, doc))?;
-        self.revision += 1;
         Ok(())
     }
 
@@ -123,9 +115,7 @@ impl Session {
     /// # Errors
     /// Fails when the result cannot be saved. Then nothing has changed.
     pub fn undo(&mut self) -> Result<bool, StoreError> {
-        let changed = self.history.undo(|doc| self.file.write(&self.name, doc))?;
-        self.revision += u64::from(changed);
-        Ok(changed)
+        self.history.undo(|doc| self.file.write(&self.name, doc))
     }
 
     /// Redoes the latest undone change. Returns false when there is none.
@@ -133,8 +123,6 @@ impl Session {
     /// # Errors
     /// Fails when the result cannot be saved. Then nothing has changed.
     pub fn redo(&mut self) -> Result<bool, StoreError> {
-        let changed = self.history.redo(|doc| self.file.write(&self.name, doc))?;
-        self.revision += u64::from(changed);
-        Ok(changed)
+        self.history.redo(|doc| self.file.write(&self.name, doc))
     }
 }
