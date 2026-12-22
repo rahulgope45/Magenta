@@ -19,6 +19,9 @@ pub struct Version;
 
 const VERSION: u64 = 1;
 
+/// Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take over 4 s, and 6,000 freeze the window.
+const MAX_DEPTH: usize = 500;
+
 impl Serialize for Version {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_u64(VERSION)
@@ -121,6 +124,7 @@ impl Doc {
             nodes,
         };
         doc.check_tree().map_err(EditError::Document)?;
+        doc.check_depth().map_err(EditError::Document)?;
         doc.check_tokens()?;
         Ok(doc)
     }
@@ -156,6 +160,21 @@ impl Doc {
             Some(id) => Err(format!("\"{id}\" is not at the top level or in any frame there")),
             None => Ok(()),
         }
+    }
+
+    /// Only for a tree that is whole: a node inside itself would never end.
+    pub(crate) fn check_depth(&self) -> Result<(), String> {
+        let mut left: Vec<(&Id, usize)> = self.roots.iter().map(|id| (id, 1)).collect();
+        while let Some((id, depth)) = left.pop() {
+            if depth > MAX_DEPTH {
+                return Err(format!(
+                    "\"{id}\" is more than {MAX_DEPTH} levels deep, which is too deep to draw"
+                ));
+            }
+            let children = self.nodes.get(id).map_or(&[][..], |node| node.children());
+            left.extend(children.iter().map(|child| (child, depth + 1)));
+        }
+        Ok(())
     }
 
     /// Every "$token" must exist and hold the kind of value its property needs.
@@ -436,21 +455,27 @@ mod tests {
     }
 
     #[test]
-    fn a_very_deep_tree_does_not_crash() {
+    fn a_tree_too_deep_to_draw_is_refused_without_a_crash() {
         let id = |i: usize| format!("n{i}");
-        let nodes: serde_json::Map<String, Value> = (0..50_000)
-            .map(|i| {
+        let nested = |levels: usize| {
+            let node = |i: usize| {
                 (
                     id(i),
-                    if i < 49_999 {
+                    if i + 1 < levels {
                         frame(&id(i), &[&id(i + 1)])
                     } else {
                         frame(&id(i), &[])
                     },
                 )
-            })
-            .collect();
-        assert!(load(&doc(&["n0"], Value::Object(nodes))).is_ok());
+            };
+            let nodes: serde_json::Map<String, Value> = (0..levels).map(node).collect();
+            load(&doc(&["n0"], Value::Object(nodes)))
+        };
+        assert!(nested(500).is_ok());
+        for levels in [501, 50_000] {
+            let error = nested(levels).expect_err("too deep").to_string();
+            assert!(error.contains("500"), "{error}");
+        }
     }
 
     #[test]

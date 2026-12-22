@@ -5,9 +5,16 @@ use serde::Serialize;
 use std::{
     fs::{self, File, TryLockError},
     io::{self, Write},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     time::SystemTime,
 };
+
+/// Hidden, and so never listed as a design.
+const LOCK: &str = ".lock";
+
+/// The latest date JavaScript can show. It throws an error for a later one.
+const LAST_DATE: u128 = 8_640_000_000_000_000;
 
 /// A design in the list, without opening it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -22,7 +29,7 @@ pub struct DesignInfo {
 pub struct Folder {
     path: PathBuf,
     /// The system lets go of the lock when this file closes, even after a crash.
-    _lock: File,
+    lock: File,
 }
 
 impl Folder {
@@ -37,12 +44,21 @@ impl Folder {
             .create(true)
             .write(true)
             .truncate(false)
-            .open(path.join(".lock"));
+            .open(path.join(LOCK));
         let lock = lock.map_err(StoreError::io(doing()))?;
         match lock.try_lock() {
-            Ok(()) => Ok(Self { path, _lock: lock }),
+            Ok(()) => Ok(Self { path, lock }),
             Err(TryLockError::WouldBlock) => Err(StoreError::AlreadyOpen),
             Err(TryLockError::Error(source)) => Err(StoreError::Io { doing: doing(), source }),
+        }
+    }
+
+    /// False once the folder or its lock file was moved or deleted. Then another copy of Magenta could take it.
+    pub fn is_current(&self) -> bool {
+        let same = |held: fs::Metadata, now: fs::Metadata| (held.dev(), held.ino()) == (now.dev(), now.ino());
+        match (self.lock.metadata(), fs::metadata(self.path.join(LOCK))) {
+            (Ok(held), Ok(now)) => same(held, now),
+            _ => false,
         }
     }
 
@@ -77,7 +93,7 @@ fn design_info(path: &Path) -> Option<DesignInfo> {
         .unwrap_or_default();
     Some(DesignInfo {
         name,
-        modified: u64::try_from(modified.as_millis()).unwrap_or(u64::MAX),
+        modified: modified.as_millis().min(LAST_DATE) as u64,
     })
 }
 

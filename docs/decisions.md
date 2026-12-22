@@ -48,6 +48,7 @@ Same format and version as the TypeScript one, so its files open. Differences:
 - Text holding half an emoji is refused, because Rust text cannot hold it.
 - The version is checked first, so a file from a newer Magenta says so.
 - A misspelled property is refused even when it is set to `null`.
+- At most 500 levels of nesting (added in stage 4). Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take 4.4 s, and 6,000 froze the window.
 - A document can only be made by `Doc::empty`, `Doc::from_json` or operations, so one in memory is always valid.
 - A change is saved before it takes effect. If saving fails, the design and its undo history stay as they were.
 
@@ -55,7 +56,7 @@ Same format and version as the TypeScript one, so its files open. Differences:
 Magenta runs next to other heavy programs, with 3 to 4 GB free. The limit is 350 MB for the whole app with a 500-node design. WebKit takes most of that, so features are judged by what they make WebKit do. The hidden window from decision 13 is opened for a picture and closed after, because it can add 175 MB.
 
 ## 16. One copy of Magenta at a time (2026-12-22)
-The app holds a lock on `.lock` in the designs folder. A second copy says Magenta is already open. Two copies would each hold their own version of a design and overwrite the other's. The system frees the lock when the app stops, even after a crash.
+The app holds a lock on `.lock` in the designs folder. A second copy says Magenta is already open. Two copies would each hold their own version of a design and overwrite the other's. The system frees the lock when the app stops, even after a crash. If the folder or its lock file is moved or deleted, the next action makes the folder and takes the lock again.
 
 ## 17. Never save over a change made outside (2026-12-22)
 Before each save, the file is compared with what Magenta last read or wrote. If it differs, for example after `git checkout`, the change is refused and the file stays. A deleted file is written again, because the open design may be the only copy.
@@ -68,8 +69,8 @@ Measured with the finished app (`npm start`) on the same laptop. Memory is the w
 
 | Limit | Result |
 |---|---|
-| At most 350 MB with 500 nodes | 303 to 320 MB in two runs (267 to 285 MB on the start screen) |
-| At most 100 MB more after 200 changes to 5,000 nodes | 98 to 100 MB right after, 72 to 79 MB ten seconds later |
+| At most 350 MB with 500 nodes | 303 to 320 MB in three runs (267 to 285 MB on the start screen) |
+| At most 100 MB more after 200 changes to 5,000 nodes | 98 to 105 MB right after, so slightly over in one of three runs; 72 to 83 MB ten seconds later |
 | Less than 1% of a core when idle | 0.07% |
 | 500 nodes on screen within 1 s of starting | 0.45 s: 0.36 s to the list, 0.09 s to open the design |
 | 60 frames a second | Median 17 ms, worst 19 ms, for both pan and zoom |
@@ -77,7 +78,6 @@ Measured with the finished app (`npm start`) on the same laptop. Memory is the w
 - 5,000 nodes open in 0.4 s and take 421 to 446 MB. A change there is saved and drawn in 50 ms.
 - A card with a stroke and two shadows matches Chrome, apart from the paragraph that sits 1 px lower.
 - Building needs up to 2.4 GB of memory for `npm run dev` and 2.3 GB for `npm start`, with the 4 jobs set in `.cargo/config.toml`. With 2 jobs `npm start` needs 1.7 GB but takes 135 s instead of 78. The app file is 9 MB.
-- The window refuses a design with more than 500 frames inside each other. Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take 4.4 s, and 6,000 froze the window.
 - Not tried: WebKit's cache model for one-page apps. It needs another direct dependency, and the limit is met without it.
 
 ## Stage 2 results (2026-12-22)

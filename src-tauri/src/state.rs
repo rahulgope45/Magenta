@@ -100,6 +100,7 @@ impl State {
 
     /// `run` returns whether anything changed.
     fn change(&mut self, run: impl FnOnce(&mut Session) -> Result<bool, StoreError>) -> Result<(), String> {
+        self.folder()?;
         let session = self.session.as_mut().ok_or("Open a design first.")?;
         let changed = run(session).map_err(message)?;
         self.revision += u64::from(changed);
@@ -114,8 +115,9 @@ impl State {
         }
     }
 
+    /// Holds the folder, and takes it again if it was moved or deleted while Magenta was open.
     fn folder(&mut self) -> Result<&Folder, String> {
-        let folder = match self.folder.take() {
+        let folder = match self.folder.take().filter(Folder::is_current) {
             Some(folder) => folder,
             None => Folder::open(self.path.clone()).map_err(message)?,
         };
@@ -246,5 +248,41 @@ mod tests {
         }
         first.1 = State::new(first.0.clone());
         assert!(second.designs().is_ok(), "no restart needed");
+    }
+
+    /// The open design may be the only copy, as with a deleted file.
+    #[test]
+    fn work_goes_on_after_the_folder_is_moved_away() {
+        let mut scratch = Scratch::new("moved");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        let old = scratch.0.with_extension("old");
+        fs::rename(&scratch.0, &old).expect("moves the folder");
+        let edited = state.edit(frame());
+        let listed = state.designs().map(|designs| designs.len());
+        fs::remove_dir_all(old).expect("cleans up");
+        assert_eq!(edited, Ok(()));
+        assert_eq!(listed, Ok(1));
+    }
+
+    /// `git clean` can delete the lock file. Without a new lock, two copies would share the folder.
+    #[test]
+    fn takes_the_lock_again_when_its_file_is_gone() {
+        let mut first = Scratch::new("relock");
+        first.1.create("Brand").expect("creates");
+        fs::remove_file(first.0.join(".lock")).expect("deletes");
+        first.1.edit(frame()).expect("edits");
+        let mut second = State::new(first.0.clone());
+        assert!(second.designs().expect_err("in use").contains("already open"));
+
+        fs::remove_file(first.0.join(".lock")).expect("deletes");
+        second.designs().expect("takes the free lock");
+        assert!(
+            first
+                .1
+                .undo()
+                .expect_err("the second copy has it now")
+                .contains("already open")
+        );
     }
 }

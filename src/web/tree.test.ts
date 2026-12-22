@@ -39,12 +39,3 @@ test('moving a node renews the frames it left and joined, not the node', () => {
   assert.equal(second.roots[1]!.children[0], first.roots[0]!.children[0])
   assert.equal(second.roots[0]!.children[0], first.roots[0]!.children[1])
 })
-test('refuses a design nested so deep that drawing it would freeze the window', () => {
-  const nested = (levels: number) => {
-    const ids = Array.from({ length: levels }, (_, i) => `n${i}`)
-    return { version: 1, name: 'T', tokens: {}, roots: ['n0'], nodes: Object.fromEntries(ids.map((id, i) => [id, frame(id, ids.slice(i + 1, i + 2))])) } as unknown as Doc
-  }
-  assert.equal(grow(nested(500)).branches.size, 500)
-  assert.throws(() => grow(nested(501)), /500/)
-  assert.throws(() => grow(nested(50_000)), /500/)
-})

@@ -23,8 +23,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const fail = useCallback((e: unknown) => setError(String(e)), [])
   const shown = useDesign(fail)
-  /** Shows why an action failed, until the next one that works. */
-  const run = useCallback((action: Promise<void>) => { void action.then(() => setError(null), fail) }, [fail])
+  /** Shows why an action failed, until the next one that works. Says whether it worked. */
+  const run = useCallback((action: Promise<void>) => action.then(() => { setError(null); return true }, (e) => { fail(e); return false }), [fail])
   const design = shown?.design
   return (
     <>

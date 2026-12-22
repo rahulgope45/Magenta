@@ -182,6 +182,7 @@ pub fn apply_ops(doc: &Doc, ops: &[Op]) -> Result<Doc, EditError> {
             message,
         })?;
     }
+    next.check_depth().map_err(EditError::Batch)?;
     next.check_tokens()?;
     Ok(next)
 }

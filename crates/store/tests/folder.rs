@@ -99,6 +99,17 @@ fn lists_designs_newest_first_and_nothing_else() {
     );
 }
 
+/// JavaScript cannot show a later date, and throws instead.
+#[test]
+fn a_far_future_date_is_one_the_window_can_show() {
+    let scratch = Scratch::new("future");
+    let folder = Folder::open(scratch.0.clone()).expect("opens");
+    let file = File::create(scratch.0.join("Future.json")).expect("creates");
+    file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(9_999_999_999_999))
+        .expect("sets the time");
+    assert_eq!(folder.list().expect("lists")[0].modified, 8_640_000_000_000_000);
+}
+
 #[test]
 fn only_one_magenta_at_a_time() {
     let scratch = Scratch::new("lock");
