@@ -1,0 +1,17 @@
+[package]
+name = "magenta-store"
+version = "0.0.0"
+description = "The designs folder and the open design. No windows."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+magenta-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true
