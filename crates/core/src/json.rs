@@ -1,6 +1,7 @@
 //! Reading JSON strictly. On its own, serde also takes a list for an object and an object for a
 //! word, and keeps the last of two properties with the same name. Each would hide a mistake.
 
+use crate::error::EditError;
 use serde::{
     Deserialize, Deserializer,
     de::{DeserializeOwned, Error, IntoDeserializer, MapAccess, SeqAccess, Visitor, value::MapAccessDeserializer},
@@ -53,6 +54,14 @@ pub(crate) fn word<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer:
 /// Parses text, and refuses an object that has the same property twice.
 pub(crate) fn parse(text: &str) -> Result<Value, serde_json::Error> {
     serde_json::from_str::<Unique>(text).map(|unique| unique.0)
+}
+
+/// Reads JSON that an agent wrote.
+///
+/// # Errors
+/// Refuses text that is not JSON, and names a property that is written twice in the same object.
+pub fn parse_json(text: &str) -> Result<Value, EditError> {
+    parse(text).map_err(|e| EditError::Batch(e.to_string()))
 }
 
 struct Unique(Value);

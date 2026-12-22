@@ -10,6 +10,8 @@
 
 **Spec:** `docs/decisions.md` (3, 4, 9, 14, 15), `docs/features/agent-tools.md`, [MCP](https://modelcontextprotocol.io/specification/2026-07-28/basic), [MCP in Claude Code](https://code.claude.com/docs/en/mcp).
 
+Approved 2026-12-23, with the three tools, the separate program, two Claude Code runs and one reviewer.
+
 ## Constraints
 - **No new dependency.** Only serde_json's `raw_value` feature is switched on. The official Rust SDK (`rmcp`) is not used: we need five methods, it brings an async runtime, and it drops a property that is written twice before we can refuse it.
 - **Three tools:** `read_design`, `edit_design`, `undo`. An agent cannot create, open or close designs; the user decides what is on screen.
