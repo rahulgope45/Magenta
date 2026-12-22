@@ -4,12 +4,14 @@
 
 mod doc;
 mod error;
+mod history;
 mod node;
 mod op;
 mod value;
 
 pub use doc::{Doc, Version};
 pub use error::EditError;
+pub use history::History;
 pub use node::{Align, FillRule, FrameNode, Justify, Layout, Node, Shadow, TextAlign, TextNode, VectorNode};
 pub use op::{Create, Delete, Move, Op, SetToken, Update, apply_ops, parse_ops};
 pub use value::{Color, Id, Measure, Number, Size, SizeWord, TokenName, TokenValue};
