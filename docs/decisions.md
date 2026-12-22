@@ -34,8 +34,8 @@ One file per design, outside the source code. The app opens on a list of recent 
 
 ## 11. MIT license (2026-12-22)
 
-## 12. The TypeScript version stays until Rust matches it (2026-12-22)
-It is the reference for behaviour. Remove it only when the Rust version passes the same tests, and ask first.
+## 12. The old TypeScript parts go in stage 4 (2026-12-22)
+Rust replaces `src/core`, `src/server` and `src/mcp`. They get no new features, and are deleted when the desktop window can open and save designs; until then they are the only way to run Magenta. Their tests are rewritten in Rust. `src/web` stays: it is the interface inside the window.
 
 ## 13. Screenshots come from a second, hidden window (2026-12-22)
 Tauri has no screenshot function, so we call WebKit's `snapshot` (`webkit2gtk` 3) through `with_webview`. The hidden window draws one node alone on a transparent page and captures the full document. This works for nodes that are off-screen or larger than the window, at 2x, and while the main window is minimised, and it never disturbs what the user sees. In the hidden window, do not wait for `requestAnimationFrame`: it does not appear to fire there.

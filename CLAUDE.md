@@ -22,7 +22,7 @@ Moving from a browser version (TypeScript, works today) to a desktop app: Tauri 
 ## Rules
 - Every change to a design is an operation, for people and agents alike. `src/core/ops.ts` defines them until `crates/core` does.
 - Write the failing test first. One commit per finished step; never push without being asked.
-- Do not delete the TypeScript version without asking (decision 12).
+- `src/core`, `src/server` and `src/mcp` get no new work; stage 4 deletes them (decision 12). `src/web` stays.
 - Schemas are strict. Reject unknown input with a message that says how to fix it.
 - Node runs the TypeScript directly: use `.ts` in imports, and no enums or parameter properties.
 - Ask before adding a dependency or an agent tool.
