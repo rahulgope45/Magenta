@@ -5,6 +5,7 @@
 mod doc;
 mod error;
 mod history;
+mod json;
 mod node;
 mod op;
 #[cfg(test)]

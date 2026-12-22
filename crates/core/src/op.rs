@@ -3,7 +3,8 @@
 use crate::{
     doc::Doc,
     error::EditError,
-    node::{Node, located},
+    json::located,
+    node::Node,
     value::{Id, TokenName, TokenValue, shown},
 };
 use serde::{

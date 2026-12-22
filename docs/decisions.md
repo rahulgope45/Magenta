@@ -44,6 +44,7 @@ Tauri has no screenshot function, so we call WebKit's `snapshot` (`webkit2gtk` 3
 Same format and version as the TypeScript one, so its files open. Differences:
 - Frames have `shadows`, a list of up to 8: `x`, `y`, `blur`, `spread` and `color`. The first is on top, as in CSS. Text and vectors have none yet, because CSS draws those differently.
 - A file whose tree is damaged is refused: a missing child, a node in two places, a node nothing refers to, or a node stored under another id.
+- A file with the same property, token or node written twice is refused. TypeScript keeps the last one, which would lose the other at the next save.
 - Text holding half an emoji is refused, because Rust text cannot hold it.
 - The version is checked first, so a file from a newer Magenta says so.
 - A misspelled property is refused even when it is set to `null`.

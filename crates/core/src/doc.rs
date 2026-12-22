@@ -2,7 +2,8 @@
 
 use crate::{
     error::EditError,
-    node::{Node, located, name},
+    json::{self, Object, located},
+    node::{Node, name},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
@@ -100,18 +101,18 @@ impl Doc {
     /// Refuses anything that is not a complete, undamaged document, and says what is wrong and where.
     pub fn from_json(text: &str) -> Result<Self, EditError> {
         let document = |e: serde_json::Error| EditError::Document(e.to_string());
-        let json: Value = serde_json::from_str(text).map_err(document)?;
+        let json: Value = json::parse(text).map_err(document)?;
         // First, because a newer file can have anything else in it.
         if let Some(version) = json.get("version") {
             Version::deserialize(version).map_err(document)?;
         }
-        let Unchecked {
+        let Object(Unchecked {
             version,
             name,
             tokens,
             roots,
             nodes,
-        } = located(json).map_err(document)?;
+        }) = located(json).map_err(document)?;
         let doc = Self {
             version,
             name,
@@ -327,6 +328,47 @@ mod tests {
             "{}",
             refused(&newer)
         );
+    }
+
+    #[test]
+    fn a_document_is_an_object() {
+        let error = Doc::from_json(r#"[1, "Test", {}, [], {}]"#)
+            .expect_err("a list")
+            .to_string();
+        assert!(error.contains("named properties"), "{error}");
+    }
+
+    /// A badly merged file can hold a node twice. Keeping one would lose the other at the next save.
+    #[test]
+    fn refuses_anything_written_twice() {
+        let card = r#"{ "id": "card", "name": "Card", "type": "frame" }"#;
+        let file = |tokens: &str, nodes: &str| {
+            format!(
+                r#"{{ "version": 1, "name": "T", "tokens": {{ {tokens} }}, "roots": ["card"], "nodes": {{ {nodes} }} }}"#
+            )
+        };
+        assert!(Doc::from_json(&file("", &format!(r#""card": {card}"#))).is_ok());
+        let cases = [
+            ("card", file("", &format!(r#""card": {card}, "card": {card}"#))),
+            (
+                "space",
+                file(r#""space": 4, "space": 8"#, &format!(r#""card": {card}"#)),
+            ),
+            (
+                "gap",
+                file(
+                    "",
+                    r#""card": { "id": "card", "name": "Card", "type": "frame", "gap": 4, "gap": 8 }"#,
+                ),
+            ),
+        ];
+        for (key, text) in cases {
+            let error = Doc::from_json(&text).expect_err(key).to_string();
+            assert!(
+                error.contains(&format!("\"{key}\" is written twice")) && error.contains("line 1"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

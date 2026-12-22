@@ -1,11 +1,9 @@
 //! The three kinds of node. Shared properties are written out in each kind on purpose:
 //! serde's `flatten` would drop the list of valid names from its errors.
 
+use crate::json::{Object, located, word};
 use crate::value::{Color, HexColor, Id, Measure, Number, Size, shown};
-use serde::{
-    Deserialize, Deserializer, Serialize,
-    de::{DeserializeOwned, Error},
-};
+use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use serde_json::{Map, Value};
 
 const MAX_SHADOWS: usize = 8;
@@ -49,15 +47,15 @@ pub struct FrameNode {
     pub(crate) stroke_width: Measure,
     #[serde(default)]
     pub(crate) radius: Measure,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "word")]
     pub(crate) layout: Layout,
     #[serde(default)]
     pub(crate) gap: Measure,
     #[serde(default)]
     pub(crate) padding: Measure,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "word")]
     pub(crate) align: Align,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "word")]
     pub(crate) justify: Justify,
     #[serde(default)]
     pub(crate) clip: bool,
@@ -98,7 +96,7 @@ pub struct TextNode {
     /// A multiple of the font size.
     #[serde(default = "body_line_height", deserialize_with = "line_height")]
     pub(crate) line_height: Number,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "word")]
     pub(crate) text_align: TextAlign,
 }
 
@@ -133,7 +131,7 @@ pub struct VectorNode {
     pub(crate) view_box: [Number; 4],
     /// SVG path data.
     pub(crate) path: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "word")]
     pub(crate) fill_rule: FillRule,
 }
 
@@ -267,20 +265,6 @@ impl<'de> Deserialize<'de> for Node {
     }
 }
 
-/// Reads JSON so that an error starts with the place it happened, such as "shadows[1].y: ".
-pub(crate) fn located<T: DeserializeOwned, E: Error>(json: Value) -> Result<T, E> {
-    serde_path_to_error::deserialize(json).map_err(|error| {
-        let path = error.path().to_string();
-        let message = error.into_inner();
-        // "." is the value itself, which needs no pointing at.
-        if path == "." {
-            E::custom(message)
-        } else {
-            E::custom(format!("{path}: {message}"))
-        }
-    })
-}
-
 /// The property can be left out, but not set to null.
 pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)
@@ -377,9 +361,9 @@ fn view_box<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[Number; 4], D
 }
 
 fn shadows<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Shadow>, D::Error> {
-    let shadows = Vec::<Shadow>::deserialize(deserializer)?;
+    let shadows = Vec::<Object<Shadow>>::deserialize(deserializer)?;
     if shadows.len() <= MAX_SHADOWS {
-        Ok(shadows)
+        Ok(shadows.into_iter().map(|Object(shadow)| shadow).collect())
     } else {
         Err(D::Error::custom(format!(
             "a frame can have at most {MAX_SHADOWS} shadows; got {}",
@@ -548,6 +532,29 @@ mod tests {
                 "{property}: {} characters",
                 error.chars().count()
             );
+        }
+    }
+
+    /// serde also reads structs from lists and words from objects. Both would hide a mistake.
+    #[test]
+    fn objects_and_words_cannot_be_written_another_way() {
+        let error = parse(with("frame", json!({ "shadows": [[0, 4, 16, 0, "#00000033"]] }))).expect_err("a list");
+        assert!(
+            error.contains("shadows[0]") && error.contains("named properties"),
+            "{error}"
+        );
+        let words = [
+            ("frame", "layout", "row"),
+            ("frame", "align", "end"),
+            ("frame", "justify", "end"),
+            ("text", "textAlign", "right"),
+            ("vector", "fillRule", "evenodd"),
+        ];
+        for (kind, property, word) in words {
+            let mut props = json!({});
+            props[property] = json!({ word: null });
+            let error = parse(with(kind, props)).expect_err(property);
+            assert!(error.contains(property), "{error}");
         }
     }
 
