@@ -1,0 +1,293 @@
+//! Every change to a design, from a person or an agent, is a list of these operations.
+
+use crate::{
+    doc::Doc,
+    error::EditError,
+    node::{Node, located},
+    value::{Id, TokenName, TokenValue},
+};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+use serde_json::{Map, Value};
+use std::{collections::BTreeSet, sync::Arc};
+
+/// Enough for a whole screen, and small enough to answer quickly.
+const MAX_OPS: usize = 500;
+
+/// Properties with an operation of their own, or none at all.
+const FIXED: [&str; 3] = ["id", "type", "children"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Op {
+    Create(Create),
+    Update(Update),
+    Move(Move),
+    Delete(Delete),
+    SetToken(SetToken),
+}
+
+/// Adds a node. Its children come after it, in operations of their own.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Create {
+    /// A frame, or null for the top level.
+    #[serde(default)]
+    pub parent: Option<Id>,
+    /// The place among its siblings; last when left out.
+    #[serde(default)]
+    pub index: Option<usize>,
+    pub node: Arc<Node>,
+}
+
+/// Changes properties. Null clears an optional one and resets the others.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Update {
+    pub id: Id,
+    pub props: Map<String, Value>,
+}
+
+/// Moves a node, with everything inside it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Move {
+    pub id: Id,
+    /// A frame, or null for the top level.
+    #[serde(deserialize_with = "required")]
+    pub parent: Option<Id>,
+    /// The place among its new siblings, not counting itself; last when left out.
+    #[serde(default)]
+    pub index: Option<usize>,
+}
+
+/// Deletes a node and everything inside it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Delete {
+    pub id: Id,
+}
+
+/// Creates or changes a token. Null deletes it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetToken {
+    pub name: TokenName,
+    #[serde(deserialize_with = "required")]
+    pub value: Option<TokenValue>,
+}
+
+/// Null is allowed, but leaving the property out is not.
+fn required<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<T>, D::Error> {
+    Option::deserialize(deserializer)
+}
+
+impl Op {
+    /// The operation's name as the format spells it.
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Create(_) => "create",
+            Self::Update(_) => "update",
+            Self::Move(_) => "move",
+            Self::Delete(_) => "delete",
+            Self::SetToken(_) => "set_token",
+        }
+    }
+}
+
+/// Reads a batch of operations.
+///
+/// # Errors
+/// Names the first operation that is wrong, the property, and what is allowed there.
+pub fn parse_ops(json: Value) -> Result<Vec<Op>, EditError> {
+    let Value::Array(items) = json else {
+        return Err(EditError::Batch("Send a list of operations".to_owned()));
+    };
+    match items.len() {
+        0 => Err(EditError::Batch("Send at least one operation".to_owned())),
+        1..=MAX_OPS => items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| parse_op(index, item))
+            .collect(),
+        count => Err(EditError::Batch(format!(
+            "Send at most {MAX_OPS} operations per batch; got {count}"
+        ))),
+    }
+}
+
+fn parse_op(index: usize, json: Value) -> Result<Op, EditError> {
+    fn read<T: DeserializeOwned>(index: usize, op: &'static str, rest: Map<String, Value>) -> Result<T, EditError> {
+        located(Value::Object(rest)).map_err(|e: serde_json::Error| EditError::Operation {
+            index,
+            op,
+            message: e.to_string(),
+        })
+    }
+    let Value::Object(mut rest) = json else {
+        return Err(unknown_op(index, &json));
+    };
+    let kind = rest.remove("op").unwrap_or(Value::Null);
+    match kind.as_str() {
+        Some("create") => read(index, "create", rest).map(Op::Create),
+        Some("update") => read(index, "update", rest).map(Op::Update),
+        Some("move") => read(index, "move", rest).map(Op::Move),
+        Some("delete") => read(index, "delete", rest).map(Op::Delete),
+        Some("set_token") => read(index, "set_token", rest).map(Op::SetToken),
+        _ => Err(unknown_op(index, &kind)),
+    }
+}
+
+fn unknown_op(index: usize, got: &Value) -> EditError {
+    EditError::Batch(format!(
+        "Operation {index}: {got} is not an operation; set \"op\" to create, update, move, delete or set_token"
+    ))
+}
+
+/// Applies a batch: all of it, or none.
+///
+/// # Errors
+/// Names the operation that failed and why. `doc` is never changed.
+pub fn apply_ops(doc: &Doc, ops: &[Op]) -> Result<Doc, EditError> {
+    let mut next = doc.clone();
+    for (index, op) in ops.iter().enumerate() {
+        apply(&mut next, op).map_err(|message| EditError::Operation {
+            index,
+            op: op.name(),
+            message,
+        })?;
+    }
+    next.check_tokens()?;
+    Ok(next)
+}
+
+fn apply(doc: &mut Doc, op: &Op) -> Result<(), String> {
+    match op {
+        Op::Create(op) => create(doc, op),
+        Op::Update(op) => update(doc, op),
+        Op::Move(op) => move_node(doc, op),
+        Op::Delete(op) => delete(doc, op),
+        Op::SetToken(SetToken { name, value }) => {
+            match value {
+                Some(value) => doc.tokens.insert(name.clone(), value.clone()),
+                None => doc.tokens.remove(name),
+            };
+            Ok(())
+        }
+    }
+}
+
+fn create(doc: &mut Doc, op: &Create) -> Result<(), String> {
+    let id = op.node.id();
+    if doc.nodes.contains_key(id) {
+        return Err(format!("\"{id}\" already exists"));
+    }
+    if !op.node.children().is_empty() {
+        return Err("Create children separately, using parent".to_owned());
+    }
+    insert(siblings(doc, op.parent.as_ref())?, op.index, id);
+    doc.nodes.insert(id.clone(), Arc::clone(&op.node));
+    Ok(())
+}
+
+fn update(doc: &mut Doc, op: &Update) -> Result<(), String> {
+    let node = get(doc, &op.id)?;
+    let names = node.property_names();
+    for key in op.props.keys() {
+        if FIXED.contains(&key.as_str()) {
+            return Err(format!("\"{key}\" cannot be updated; use move, create or delete"));
+        }
+        // Checked here because a null is dropped below, before anything could notice a misspelled name.
+        if !names.contains(&key.as_str()) {
+            let allowed: Vec<&str> = names.iter().copied().filter(|name| !FIXED.contains(name)).collect();
+            return Err(format!(
+                "a {} has no property \"{key}\"; it has {}",
+                node.kind(),
+                allowed.join(", ")
+            ));
+        }
+    }
+    let mut json = serde_json::to_value(node).map_err(|e| e.to_string())?;
+    if let Value::Object(map) = &mut json {
+        for (key, value) in &op.props {
+            // Leaving a property out is how the format says "none" or "the default".
+            if value.is_null() {
+                map.remove(key);
+            } else {
+                map.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    let node: Node = serde_json::from_value(json).map_err(|e| e.to_string())?;
+    doc.nodes.insert(op.id.clone(), Arc::new(node));
+    Ok(())
+}
+
+fn move_node(doc: &mut Doc, op: &Move) -> Result<(), String> {
+    let inside = subtree(doc, &op.id)?;
+    if op.parent.as_ref().is_some_and(|parent| inside.contains(parent)) {
+        return Err(format!("Cannot move \"{}\" inside itself", op.id));
+    }
+    siblings(doc, op.parent.as_ref())?;
+    detach(doc, &op.id);
+    insert(siblings(doc, op.parent.as_ref())?, op.index, &op.id);
+    Ok(())
+}
+
+fn delete(doc: &mut Doc, op: &Delete) -> Result<(), String> {
+    let inside = subtree(doc, &op.id)?;
+    detach(doc, &op.id);
+    doc.nodes.retain(|id, _| !inside.contains(id));
+    Ok(())
+}
+
+fn get<'a>(doc: &'a Doc, id: &Id) -> Result<&'a Node, String> {
+    doc.nodes
+        .get(id)
+        .map(Arc::as_ref)
+        .ok_or_else(|| format!("No node \"{id}\""))
+}
+
+/// The list a node with this parent belongs in.
+fn siblings<'a>(doc: &'a mut Doc, parent: Option<&Id>) -> Result<&'a mut Vec<Id>, String> {
+    let Some(parent) = parent else {
+        return Ok(&mut doc.roots);
+    };
+    let node = doc
+        .nodes
+        .get_mut(parent)
+        .ok_or_else(|| format!("No node \"{parent}\""))?;
+    let kind = node.kind();
+    match Arc::make_mut(node) {
+        Node::Frame(frame) => Ok(&mut frame.children),
+        Node::Text(_) | Node::Vector(_) => Err(format!("\"{parent}\" is a {kind}; only frames have children")),
+    }
+}
+
+/// Puts the id at the index. Past the end means last.
+fn insert(list: &mut Vec<Id>, index: Option<usize>, id: &Id) {
+    let index = index.map_or(list.len(), |index| index.min(list.len()));
+    list.insert(index, id.clone());
+}
+
+/// Takes the node out of the list it is in, and leaves the node itself.
+fn detach(doc: &mut Doc, id: &Id) {
+    doc.roots.retain(|root| root != id);
+    for node in doc.nodes.values_mut() {
+        // Looked at first, so that nodes which do not change stay shared with older documents.
+        if node.children().contains(id)
+            && let Node::Frame(frame) = Arc::make_mut(node)
+        {
+            frame.children.retain(|child| child != id);
+        }
+    }
+}
+
+/// The node and everything inside it.
+fn subtree(doc: &Doc, id: &Id) -> Result<BTreeSet<Id>, String> {
+    let mut left = vec![id];
+    let mut found = BTreeSet::new();
+    while let Some(id) = left.pop() {
+        left.extend(get(doc, id)?.children());
+        found.insert(id.clone());
+    }
+    Ok(found)
+}
