@@ -10,7 +10,7 @@ Update this when a stage or feature changes state.
 | 2 Risk test: window, sample card, screenshot | Passed: [results](decisions.md#stage-2-results-2026-12-22) |
 | 3 Core in Rust | Done: [plan](plans/03-core-rust.md) |
 | 4 App: window, canvas, files, autosave | Done: [results](decisions.md#stage-4-results-2026-12-22), [plan](plans/04-app.md) |
-| 5 Agent tools | **Next**: needs a plan |
+| 5 Agent tools | **Next**: [plan](plans/05-agent-tools.md), waiting for approval |
 | 6 Screenshots and checks: first daily-use version | Planned |
 | 7 Editing by hand | Planned |
 | 8 Text styles and components | Planned |
