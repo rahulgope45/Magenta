@@ -59,7 +59,7 @@ Magenta runs next to other heavy programs, with 3 to 4 GB free. The limit is 350
 The app holds a lock on `.lock` in the designs folder. A second copy says Magenta is already open. Two copies would each hold their own version of a design and overwrite the other's. The system frees the lock when the app stops, even after a crash. If the folder or its lock file is moved or deleted, the next action makes the folder and takes the lock again.
 
 ## 17. Never save over a change made outside (2026-12-22)
-Before each save, the file is compared with what Magenta last read or wrote. If it differs, for example after `git checkout`, the change is refused and the file stays. A deleted file is written again, because the open design may be the only copy.
+During each save, when the new text is on the disk and only the swap is left, the file is compared with what Magenta last read or wrote. If it differs, for example after `git checkout`, the change is refused and the file stays. A deleted file is written again, because the open design may be the only copy.
 
 ## 18. The app brings its own Inter font (2026-12-22)
 `@fontsource-variable/inter`, all weights in one file. Inter is the default font of the format but is not installed on most computers, and the substitute breaks lines elsewhere. Other fonts still have to be installed.

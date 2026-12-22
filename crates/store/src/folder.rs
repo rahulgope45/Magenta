@@ -98,10 +98,11 @@ fn design_info(path: &Path) -> Option<DesignInfo> {
 }
 
 /// Replaces the file in one step. After a crash or on a full disk, the old file is still whole.
+/// `check` runs when only the swap is left, and can still refuse it.
 ///
 /// # Errors
 /// Then the file has not changed.
-pub(crate) fn save(path: &Path, text: &str) -> Result<(), StoreError> {
+pub(crate) fn save(path: &Path, text: &str, check: impl FnOnce() -> Result<(), StoreError>) -> Result<(), StoreError> {
     let failed = || StoreError::io(format!("save {}", path.display()));
     let (Some(folder), Some(file_name)) = (path.parent(), path.file_name()) else {
         return Err(failed()(io::ErrorKind::InvalidFilename.into()));
@@ -121,14 +122,17 @@ pub(crate) fn save(path: &Path, text: &str) -> Result<(), StoreError> {
             file.set_permissions(permissions)?;
         }
         file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&temporary, path)
+        file.sync_all()
     };
-    write().map_err(|error| {
-        // Frees the space on a full disk. The first error is the one worth showing.
-        let _ = fs::remove_file(&temporary);
-        failed()(error)
-    })?;
+    let swap = || fs::rename(&temporary, path).map_err(failed());
+    write()
+        .map_err(failed())
+        .and_then(|()| check())
+        .and_then(|()| swap())
+        .inspect_err(|_| {
+            // Frees the space on a full disk. The first error is the one worth showing.
+            let _ = fs::remove_file(&temporary);
+        })?;
     // Without this, a power cut could undo the rename. The file is saved by now, so failing here is not an error.
     let _ = File::open(folder).and_then(|folder| folder.sync_all());
     Ok(())
@@ -145,7 +149,7 @@ mod tests {
         fs::create_dir_all(folder.join(".Brand.json.tmp")).expect("a folder where the temporary file should go");
         let path = folder.join("Brand.json");
         fs::write(&path, "old").expect("writes");
-        let error = save(&path, "new")
+        let error = save(&path, "new", || Ok(()))
             .expect_err("cannot write the temporary file")
             .to_string();
         assert!(
@@ -155,7 +159,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).expect("reads"), "old");
 
         fs::remove_dir(folder.join(".Brand.json.tmp")).expect("clears the way");
-        save(&path, "new").expect("saves");
+        save(&path, "new", || Ok(())).expect("saves");
         assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
         assert!(!folder.join(".Brand.json.tmp").exists());
         fs::remove_dir_all(folder).expect("cleans up");
@@ -175,7 +179,7 @@ mod tests {
         let path = folder.join("Brand.json");
         fs::write(&path, "old").expect("writes");
         fs::set_permissions(&folder, Permissions::from_mode(0o300)).expect("files can be written, not listed");
-        let saved = save(&path, "new");
+        let saved = save(&path, "new", || Ok(()));
         fs::set_permissions(&folder, Permissions::from_mode(0o700)).expect("restores");
         assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
         saved.expect("the file is saved");
@@ -188,12 +192,32 @@ mod tests {
         let path = folder.join("Brand.json");
         fs::write(&path, "old").expect("writes");
         fs::set_permissions(&path, Permissions::from_mode(0o600)).expect("private");
-        save(&path, "new").expect("saves");
+        save(&path, "new", || Ok(())).expect("saves");
         assert_eq!(fs::metadata(&path).expect("exists").permissions().mode() & 0o777, 0o600);
 
         fs::set_permissions(&path, Permissions::from_mode(0o444)).expect("read only");
-        assert!(save(&path, "newer").is_err());
+        assert!(save(&path, "newer", || Ok(())).is_err());
         assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
+        fs::remove_dir_all(folder).expect("cleans up");
+    }
+
+    /// Another program can write while the new text goes to the disk, which takes time.
+    #[test]
+    fn the_last_check_comes_when_only_the_swap_is_left() {
+        let folder = scratch("check");
+        let (path, temporary) = (folder.join("Brand.json"), folder.join(".Brand.json.tmp"));
+        fs::write(&path, "old").expect("writes");
+        let refused = save(&path, "new", || {
+            assert_eq!(fs::read_to_string(&temporary).expect("already written"), "new");
+            fs::write(&path, "from outside").expect("writes");
+            Err(StoreError::AlreadyOpen)
+        });
+        assert!(
+            matches!(refused, Err(StoreError::AlreadyOpen)),
+            "gives the reason of the check"
+        );
+        assert_eq!(fs::read_to_string(&path).expect("reads"), "from outside");
+        assert!(!temporary.exists());
         fs::remove_dir_all(folder).expect("cleans up");
     }
 }

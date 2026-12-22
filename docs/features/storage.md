@@ -8,6 +8,7 @@
 - A damaged file is left as it is, and the others still open
 - Refuses to save over a change made by another program (decision 17)
 - One copy of Magenta at a time (decision 16)
+- Closing the window waits for a change that is being saved
 
 ## To do
 - Rename, copy and delete designs
