@@ -45,7 +45,7 @@ Measured with Tauri 2.13.1, WebKitGTK 2.54.5, GNOME on Wayland, 60 Hz, 1x displa
 
 | Check | Result |
 |---|---|
-| Window | Opens on native Wayland without `WEBKIT_DISABLE_DMABUF_RENDERER`. Flicker: to be confirmed by eye |
+| Window | Opens on native Wayland without `WEBKIT_DISABLE_DMABUF_RENDERER`. No flicker seen |
 | Card against Chrome | Same layout with the same font; one paragraph sits 1 px lower |
 | Pan and zoom, 500 nodes | 60 frames a second; median 16.7 ms, 95% under 18 ms, about 3 to 4 ms of script per frame |
 | Capture | Sharp; 3 to 40 ms, or 140 ms for 4992 x 6192 pixels |
