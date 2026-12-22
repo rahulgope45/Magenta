@@ -11,7 +11,7 @@
 **Spec:** `docs/decisions.md` (2, 5, 8, 9, 10, 12, 14), `docs/features/storage.md`, `docs/features/canvas.md`.
 
 ## Constraints
-- New dependencies, **to approve before task 1**: `tauri` 2.13 and `tauri-build` 2.8 (the app), `@tauri-apps/api` 2 (the window talks to Rust), `@fontsource-variable/inter` 5 (the Inter font, free license OFL-1.1). Tauri 3 is still an alpha, so not that.
+- New dependencies, approved 2026-12-22: `tauri` 2.13 and `tauri-build` 2.8 (the app), `@tauri-apps/api` 2 (the window talks to Rust), `@fontsource-variable/inter` 5 (the Inter font, free license OFL-1.1). Tauri 3 is still an alpha, so not that.
 - Removed in task 5: `zod`, `ws`, `@types/ws`, `@modelcontextprotocol/server`.
 - No network port in the finished app. Only `npm run dev` uses one, for live reload.
 - Try the app with `MAGENTA_DIR` set to a scratch folder, never on the user's own `~/Magenta`.

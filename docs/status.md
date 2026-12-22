@@ -9,7 +9,7 @@ Update this when a stage or feature changes state.
 | 1 Setup | Done: git, license, docs, system packages, Rust 1.100 |
 | 2 Risk test: window, sample card, screenshot | Passed: [results](decisions.md#stage-2-results-2026-12-22) |
 | 3 Core in Rust | Done: [plan](plans/03-core-rust.md) |
-| 4 App: window, canvas, files, autosave | Next: [plan](plans/04-app.md), waiting for approval |
+| 4 App: window, canvas, files, autosave | **In progress**: [plan](plans/04-app.md) |
 | 5 Agent tools | Planned |
 | 6 Screenshots and checks: first daily-use version | Planned |
 | 7 Editing by hand | Planned |
