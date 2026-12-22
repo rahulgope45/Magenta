@@ -52,7 +52,10 @@ impl Folder {
             fs::read_to_string(&path).map(|text| DesignFile { path, text })
         };
         match read(self.path_of(&name)) {
-            Ok(file) => Ok(Session::new(name, Doc::from_json(&file.text)?, file)),
+            Ok(file) => match Doc::from_json(&file.text) {
+                Ok(doc) => Ok(Session::new(name, doc, file)),
+                Err(source) => Err(StoreError::Damaged { name, source }),
+            },
             Err(error) if error.kind() == io::ErrorKind::NotFound => Err(StoreError::NotFound(name)),
             Err(source) => Err(StoreError::Io {
                 doing: format!("open \"{name}\""),

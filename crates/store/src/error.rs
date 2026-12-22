@@ -18,6 +18,8 @@ pub enum StoreError {
     Exists(DesignName),
     #[error("There is no design called \"{0}\".")]
     NotFound(DesignName),
+    #[error("\"{name}\" could not be opened, and the file was left as it is. {source}")]
+    Damaged { name: DesignName, source: EditError },
     #[error("\"{0}\" was changed by another program, so nothing was saved. Go back to the list and open it again.")]
     ChangedOutside(DesignName),
     #[error("Could not {doing}: {source}")]

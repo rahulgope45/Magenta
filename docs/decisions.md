@@ -54,6 +54,22 @@ Same format and version as the TypeScript one, so its files open. Differences:
 ## 15. Light on memory (2026-12-22)
 Magenta runs next to other heavy programs, with 3 to 4 GB free. The limit is 350 MB for the whole app with a 500-node design. WebKit takes most of that, so features are judged by what they make WebKit do. The hidden window from decision 13 is opened for a picture and closed after, because it can add 175 MB.
 
+## Stage 4 results (2026-12-22)
+Measured with the finished app (`npm start`) on the same laptop. Memory is the whole app: the window, WebKit's processes and shared parts counted once.
+
+| Limit | Result |
+|---|---|
+| At most 350 MB with 500 nodes | 303 MB (267 MB on the start screen) |
+| At most 100 MB more after 200 changes to 5,000 nodes | 100 MB right after, 79 MB ten seconds later |
+| Less than 1% of a core when idle | 0.07% |
+| 500 nodes on screen within 1 s of starting | 0.45 s: 0.36 s to the list, 0.09 s to open the design |
+| 60 frames a second | Median 17 ms, worst 19 ms, for both pan and zoom |
+
+- 5,000 nodes open in 0.43 s and take 421 MB. A change there is saved and drawn in 50 ms.
+- A card with a stroke and two shadows matches Chrome, apart from the paragraph that sits 1 px lower.
+- Building needs up to 2.4 GB of memory for `npm run dev` and 1.7 GB for `npm start` with 2 jobs. The app file is 9 MB.
+- Not tried: WebKit's cache model for one-page apps. It needs another direct dependency, and the limit is met without it.
+
 ## Stage 2 results (2026-12-22)
 Measured with Tauri 2.13.1, WebKitGTK 2.54.5, GNOME on Wayland, 60 Hz, 1x display scale.
 

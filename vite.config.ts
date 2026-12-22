@@ -5,7 +5,8 @@ import { defineConfig } from 'vite'
 // The port is also in src-tauri/tauri.conf.json.
 export default defineConfig({
   root: 'src/web',
-  build: { outDir: '../../dist', emptyOutDir: true },
+  // Fonts stay files: the app's security policy does not allow them inside the CSS.
+  build: { outDir: '../../dist', emptyOutDir: true, assetsInlineLimit: 0 },
   plugins: [react()],
   server: { host: '127.0.0.1', port: 4821, strictPort: true },
 })

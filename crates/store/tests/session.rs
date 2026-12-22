@@ -123,7 +123,8 @@ fn a_damaged_design_keeps_its_exact_bytes_and_the_others_still_open() {
     for (design, bytes) in files {
         let path = brand.scratch.0.join(format!("{design}.json"));
         fs::write(&path, bytes).expect("writes");
-        assert!(brand.folder.open_design(name(design)).is_err(), "{design}");
+        let error = brand.folder.open_design(name(design)).expect_err(design).to_string();
+        assert!(error.contains(&format!("\"{design}\"")), "says which one: {error}");
         assert_eq!(fs::read(&path).expect("reads"), bytes);
     }
     assert_eq!(brand.folder.list().expect("lists").len(), 4);
