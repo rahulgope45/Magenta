@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
-    "start": "vite build && cargo run --release -p magenta --features custom-protocol",
+    "start": "vite build && cargo build --release -p magenta -p magenta-agent --features magenta/custom-protocol && target/release/magenta",
     "check": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
     "build": "vite build"

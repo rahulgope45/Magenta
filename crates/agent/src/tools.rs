@@ -1,0 +1,126 @@
+//! The tools an agent can use, and their strict arguments.
+
+use crate::wire::Request;
+use magenta_core::{OPS_SCHEMA, parse_json};
+use serde_json::{Map, Value, json, value::RawValue};
+
+/// Read by the agent before it uses any tool.
+pub(crate) const INSTRUCTIONS: &str = "\
+Magenta is a design app on this computer. The user watches while you draw in the design they have open.
+- Call read_design before the first edit, and again after the user has changed something.
+- Draw with few calls: one edit_design can create a whole screen, with frames before what goes in them.
+- Set colors, spacing and radius as tokens first, and use them as $name.
+- Build with frames that have a row or column layout, gap and padding. Use x and y only at the top level.
+- \"This\" usually means the selected node, which read_design gives.
+- Only the font Inter is included; others may look different.
+- When the user gives you a design to follow, ask whether to copy it closely or to redesign it.
+- You cannot see the result, so say what you made and ask the user to look at it.";
+
+/// Why a call never reached the app.
+#[derive(Debug)]
+pub(crate) enum Refused {
+    UnknownTool(String),
+    /// A message for the agent, which can correct it.
+    Arguments(String),
+}
+
+/// The tools as the protocol lists them.
+pub(crate) fn list() -> Value {
+    let design = json!({ "type": "string", "description": "The name of the open design, from read_design." });
+    let mut ops: Value = serde_json::from_str(OPS_SCHEMA).expect("the schema is valid JSON");
+    // References in it start at the top of the schema it is put into.
+    let definitions = ops.as_object_mut().and_then(|ops| ops.remove("$defs"));
+    json!([
+        {
+            "name": "read_design",
+            "description": "Read the open design: its name, the id of the node the user selected, its tokens, and \
+                its nodes as a tree. A property that is left out has its default value. In a large design, the \
+                deepest nodes are left out; notShown then gives their ids, to read one at a time.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "Read only this node and what is in it." },
+                },
+                "additionalProperties": false,
+            },
+            "annotations": { "readOnlyHint": true },
+        },
+        {
+            "name": "edit_design",
+            "description": "Change the open design. The operations are applied in order: all of them, or none when \
+                one is wrong. Together they are one step for undo. The user sees the change at once, and it is saved.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "design": design, "ops": ops },
+                "required": ["design", "ops"],
+                "additionalProperties": false,
+                "$defs": definitions,
+            },
+            "annotations": { "readOnlyHint": false },
+        },
+        {
+            "name": "undo",
+            "description": "Undo the latest step in the open design, whether you or the user made it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "design": design },
+                "required": ["design"],
+                "additionalProperties": false,
+            },
+            "annotations": { "readOnlyHint": false },
+        },
+    ])
+}
+
+/// Reads a call from the text the agent wrote.
+pub(crate) fn read(tool: &str, arguments: Option<&RawValue>) -> Result<Request, Refused> {
+    let text = arguments.map_or("{}", RawValue::get);
+    let request = match tool {
+        "read_design" => Arguments::read(text, tool, &["id"]).and_then(|mut given| {
+            let id = given.text("id")?;
+            Ok(Request::Read { id })
+        }),
+        "edit_design" => Arguments::read(text, tool, &["design", "ops"]).and_then(|mut given| {
+            let design = given.design()?;
+            let ops = given.0.remove("ops");
+            let ops = ops.ok_or("\"ops\" is missing; send a list of operations")?;
+            Ok(Request::Edit { design, ops })
+        }),
+        "undo" => Arguments::read(text, tool, &["design"]).and_then(|mut given| {
+            let design = given.design()?;
+            Ok(Request::Undo { design })
+        }),
+        _ => return Err(Refused::UnknownTool(tool.to_owned())),
+    };
+    request.map_err(Refused::Arguments)
+}
+
+struct Arguments(Map<String, Value>);
+
+impl Arguments {
+    fn read(text: &str, tool: &str, allowed: &[&str]) -> Result<Self, String> {
+        let Value::Object(given) = parse_json(text).map_err(|e| e.to_string())? else {
+            return Err("The arguments must be an object with named properties".to_owned());
+        };
+        match given.keys().find(|key| !allowed.contains(&key.as_str())) {
+            Some(key) => Err(format!(
+                "{tool} has no argument \"{key}\"; it has {}",
+                allowed.join(" and ")
+            )),
+            None => Ok(Self(given)),
+        }
+    }
+
+    fn text(&mut self, key: &str) -> Result<Option<String>, String> {
+        match self.0.remove(key) {
+            None => Ok(None),
+            Some(Value::String(text)) => Ok(Some(text)),
+            Some(_) => Err(format!("\"{key}\" must be text in quotes")),
+        }
+    }
+
+    fn design(&mut self) -> Result<String, String> {
+        let missing = "\"design\" is missing; give the name of the open design, from read_design";
+        self.text("design")?.ok_or_else(|| missing.to_owned())
+    }
+}

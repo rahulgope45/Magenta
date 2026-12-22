@@ -8,8 +8,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+magenta-core = { path = "../core" }
+magenta-store = { path = "../store" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# raw_value keeps an agent's arguments as text, so that a property written twice can be refused.
+serde_json = { version = "1", features = ["raw_value"] }
 
 [lints]
 workspace = true

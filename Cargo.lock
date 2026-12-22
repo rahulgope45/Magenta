@@ -1594,6 +1594,8 @@ dependencies = [
 name = "magenta-agent"
 version = "0.0.0"
 dependencies = [
+ "magenta-core",
+ "magenta-store",
  "serde",
  "serde_json",
 ]
