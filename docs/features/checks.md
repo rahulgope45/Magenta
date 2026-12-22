@@ -13,4 +13,4 @@
 The agent draws a card, looks at it, and fixes a planted mistake without help.
 
 ## Notes
-To decide: capture in the open browser tab, or run a headless browser. The second works with no tab open but adds a large dependency.
+Capture uses WebKit's own `snapshot` function if stage 2 proves it works. It only captures what the window has drawn, so the app must be open.

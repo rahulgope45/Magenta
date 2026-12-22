@@ -1,20 +1,28 @@
 # Magenta
 
-Local design canvas shared by a person and a coding agent. Personal project: no hosting, accounts or multiplayer.
+Linux desktop design app shared by a person and a coding agent. Personal project: no hosting, accounts or multiplayer.
 
 ## Start here
 1. `docs/status.md`: what works and what is next.
 2. The one file in `docs/features/` for the feature in hand. Do not read the others.
 3. `docs/decisions.md` before changing the stack, the document format or the tool list.
 
-## Map
+## Where the code is going
+Moving from a browser version (TypeScript, works today) to a desktop app: Tauri 2, Rust, React. Stages are in `docs/status.md`, the reasons in decisions 8 to 12.
+- `crates/core` (stage 3): document, operations, tokens, undo. Pure Rust, no window code. Source of the generated TypeScript types.
+- `src-tauri` (stage 4): the window, open and recent files, autosave, and `magenta mcp`.
+- Skills to load: `rust-best-practices` for Rust, `tauri-v2` for the app. Check the official Tauri docs too; the skill can be out of date.
+
+## Map of what exists now
 - `src/core`: document schema and operations. Pure, no I/O. The only place the format is defined.
 - `src/server`: owns the open document, undo, autosave, HTTP and WebSocket.
 - `src/mcp`: agent tools. Stateless; calls the server.
 - `src/web`: React canvas. Draws the document and sends operations; never edits its own copy.
 
 ## Rules
-- Every change to a design is an operation from `src/core/ops.ts`, for people and agents alike.
+- Every change to a design is an operation, for people and agents alike. `src/core/ops.ts` defines them until `crates/core` does.
+- Write the failing test first. One commit per finished step; never push without being asked.
+- Do not delete the TypeScript version without asking (decision 12).
 - Schemas are strict. Reject unknown input with a message that says how to fix it.
 - Node runs the TypeScript directly: use `.ts` in imports, and no enums or parameter properties.
 - Ask before adding a dependency or an agent tool.
