@@ -18,6 +18,35 @@
 - Every task ends with all checks in `CLAUDE.md` passing and one commit. Pushing is `/ship`.
 - **Until stage 5, agents cannot draw.** Task 5 removes their old way in.
 
+## Memory and speed
+The laptop has 13 GB, with 3 to 4 GB free in normal use. Measured 2026-12-22, with memory shared between programs counted once:
+
+| | Memory |
+|---|---|
+| Stage 2 test window, small design | 285 MB |
+| Stage 2 test window, 500 nodes | 355 MB |
+| The same with a second, hidden window for a very large picture | 530 MB |
+| Browser version, 500 nodes: two servers 190 MB, a Chrome of its own 410 MB | 600 MB |
+
+Most of the window's memory is WebKit, the web engine that draws the canvas. Our Rust code is a small part, so the savings come from giving WebKit less to do.
+
+Limits for this stage, measured in the finished app (`npm start`):
+- At most 350 MB with 500 nodes, everything included.
+- At most 100 MB more after 200 changes to a design of 5,000 nodes.
+- Under 1% of one processor core when nothing is happening.
+- A 500-node design is on screen within 1 second of starting the app.
+- Pan and zoom stay at 60 frames a second with 500 nodes, as in stage 2.
+
+If a limit cannot be met, record the number and the reason, and tell the user.
+
+What keeps it light:
+- One window. The hidden one for pictures (stage 6) is opened when needed and closed after.
+- Nothing runs on a timer. The app waits for the user, or for an agent.
+- Moving the canvas changes only its position and does not redraw the nodes. Nodes that did not change are not redrawn after an edit.
+- No server, and no added libraries beyond the four above.
+
+Building must fit too: at most 4 compile jobs at once, reduced debug data, and build files on disk, not in `/tmp`, which is in memory here.
+
 ## Review focus
 Likely problems. Each has a test, or a step to try by hand, in the task named.
 1. A crash or full disk while saving: the old file is still whole (task 1).
@@ -80,6 +109,7 @@ impl Session {
 ```
 Before saving, compare the file with the text last read or written. If it differs, return `ChangedOutside`; if it is gone, write it again. If the design is a link, follow it once on opening, so saving keeps the link.
 
+- [ ] First make undo smaller: in `crates/core/src/value.rs`, `Id` and `TokenName` hold `Arc<str>` instead of `String`, so undo steps share the ids. No behaviour changes, so today's tests must still pass. Measure 200 one-property edits of 5,000 nodes before and after (95 MB before), and put both numbers in the commit message.
 - [ ] Write the failing tests: a new design is on disk before its first edit; creating an existing name gives `Exists` and leaves the file alone; edit, close and open again gives the same document; undo and redo are saved too; a refused edit changes neither file nor revision; a damaged file gives an error and keeps its exact bytes; a file changed outside gives `ChangedOutside` and keeps the outside change; a deleted file comes back on the next edit; a linked design stays a link; a file saved by the TypeScript version opens.
 - [ ] Run, see them fail, implement, run all checks. Commit: `Open, edit and save designs`
 
@@ -99,6 +129,8 @@ Everything that changes the open design then sends `design-changed`, without dat
 
 - [ ] App setup: product name `Magenta`, identifier `io.github.rahulgope45.Magenta`, window 1280 x 800 and at least 800 x 500, `devUrl` `http://127.0.0.1:4821`, `frontendDist` `../dist`, bundling off until stage 9. Security policy: `default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost`. The only permission is `core:event:default`. The icon is the plain magenta circle already used in `index.html`.
 - [ ] The folder is `MAGENTA_DIR` if set, otherwise `Magenta` in the home folder from Tauri's path API.
+- [ ] In `.cargo/config.toml` set `jobs = 4`; in the workspace `Cargo.toml` set `debug = "line-tables-only"` for `dev`, and `lto = "thin"` and `strip = true` for `release`, which stays optimised for speed. Measure the most memory a full build takes.
+- [ ] Try WebKit's cache model `DocumentViewer`, meant for apps that show one page. Keep it only if it saves memory and the canvas stays as fast.
 - [ ] The window title is `<design> - Magenta`, or `Magenta` on the start screen.
 - [ ] Scripts: `npm run dev` starts Vite and `cargo run -p magenta` and stops both together; `npm start` builds the interface and runs the finished app, with the cargo feature `custom-protocol`, which makes Tauri use `dist`.
 - [ ] Write failing tests for the state behind the commands, which needs no window: `current` is empty at first; create, edit and undo change what `current` returns; `edit` with nothing open says to open a design; a folder that is already in use gives its message from every command. Implement, run all checks.
@@ -111,9 +143,11 @@ Everything that changes the open design then sends `design-changed`, without dat
 - [ ] `design.ts`: `useDesign()` listens for `design-changed`, calls `current`, and ignores an answer with a lower revision than the one shown for the same design. It also exports one function per command.
 - [ ] Start screen: designs with the time they last changed, newest first, and a field to create one. Everything works from the keyboard. An empty folder says what to do.
 - [ ] Editor: today's canvas and panels, plus a button back to the list. Selection and view start fresh for each design. Replace the "Saved on this computer" text, which was only ever about the connection, with nothing: every change is saved or shows an error.
+- [ ] Keep it fast: pan and zoom move the canvas element without rendering React again; `NodeView` is wrapped in `memo` and takes what it needs, not the whole document. A fetched design is all new objects, so keep the old object for each node whose JSON is unchanged. A frame is drawn again when anything inside it changes.
 - [ ] Any failed command shows its message in a bar with `role="alert"` until dismissed or until the next success.
 - [ ] Types come from `src/web/generated`. The Inter font is loaded in `main.tsx`; `NodeView` asks for `"<font> Variable"` first, then `"<font>"`, so the bundled Inter wins.
 - [ ] Try it, both with `npm run dev` and `npm start`, on a scratch folder: create a design, close the app and open it again, undo, redo, a damaged file, a second copy of the app, a file changed outside. Put a design with shadows and a stroke in the folder and compare it with the same design in Chrome.
+- [ ] Measure every limit in "Memory and speed" with the finished app, and write the results in `docs/decisions.md`.
 - [ ] Commit: `Show designs in the desktop window`
 
 ### Task 5: Remove the browser version

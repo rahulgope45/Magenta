@@ -26,6 +26,7 @@ Moving from a browser version (TypeScript, works today) to a desktop app: Tauri 
 - `src/core`, `src/server` and `src/mcp` get no new work; stage 4 deletes them (decision 12). `src/web` stays.
 - Schemas are strict. Reject unknown input with a message that says how to fix it.
 - Node runs the TypeScript directly: use `.ts` in imports, and no enums or parameter properties.
+- Keep it light: the laptop has 3 to 4 GB of memory free. No background timers, no idle work, no second window left open. Stage 4's plan has the limits; measure before and after a change that could affect them.
 - Ask before adding a dependency or an agent tool.
 - Do not copy Figma's, Pencil's or OpenPencil's code, icons or interface. No client or Octobot material in this repo.
 

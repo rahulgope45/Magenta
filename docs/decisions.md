@@ -51,6 +51,9 @@ Same format and version as the TypeScript one, so its files open. Differences:
 - A document can only be made by `Doc::empty`, `Doc::from_json` or operations, so one in memory is always valid.
 - A change is saved before it takes effect. If saving fails, the design and its undo history stay as they were.
 
+## 15. Light on memory (2026-12-22)
+Magenta runs next to other heavy programs, with 3 to 4 GB free. The limit is 350 MB for the whole app with a 500-node design. WebKit takes most of that, so features are judged by what they make WebKit do. The hidden window from decision 13 is opened for a picture and closed after, because it can add 175 MB.
+
 ## Stage 2 results (2026-12-22)
 Measured with Tauri 2.13.1, WebKitGTK 2.54.5, GNOME on Wayland, 60 Hz, 1x display scale.
 
