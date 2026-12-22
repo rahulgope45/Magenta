@@ -12,6 +12,7 @@ const MAX_SHADOWS: usize = 8;
 
 /// One thing on the canvas.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Node {
     Frame(FrameNode),
@@ -21,6 +22,7 @@ pub enum Node {
 
 /// A box that can hold other nodes and lay them out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FrameNode {
     pub id: Id,
@@ -38,8 +40,10 @@ pub struct FrameNode {
     #[serde(default = "one", deserialize_with = "opacity")]
     pub opacity: Number,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub fill: Option<Color>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub stroke: Option<Color>,
     #[serde(default = "one_px")]
     pub stroke_width: Measure,
@@ -66,6 +70,7 @@ pub struct FrameNode {
 
 /// A piece of text in one style.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TextNode {
     pub id: Id,
@@ -99,6 +104,7 @@ pub struct TextNode {
 
 /// One SVG path, such as an icon.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VectorNode {
     pub id: Id,
@@ -115,8 +121,10 @@ pub struct VectorNode {
     #[serde(default = "one", deserialize_with = "opacity")]
     pub opacity: Number,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub fill: Option<Color>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub stroke: Option<Color>,
     #[serde(default = "one_px")]
     pub stroke_width: Measure,
@@ -131,6 +139,7 @@ pub struct VectorNode {
 
 /// A shadow behind a frame.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Shadow {
     #[serde(default)]
@@ -145,6 +154,7 @@ pub struct Shadow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Layout {
     #[default]
@@ -154,6 +164,7 @@ pub enum Layout {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Align {
     #[default]
@@ -164,6 +175,7 @@ pub enum Align {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Justify {
     #[default]
@@ -174,6 +186,7 @@ pub enum Justify {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum TextAlign {
     #[default]
@@ -183,6 +196,7 @@ pub enum TextAlign {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum FillRule {
     #[default]

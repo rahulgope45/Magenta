@@ -7,6 +7,8 @@ mod error;
 mod history;
 mod node;
 mod op;
+#[cfg(test)]
+mod typescript;
 mod value;
 
 pub use doc::{Doc, Version};

@@ -9,18 +9,19 @@ Linux desktop design app shared by a person and a coding agent. Personal project
 
 ## Where the code is going
 Moving from a browser version (TypeScript, works today) to a desktop app: Tauri 2, Rust, React. Stages are in `docs/status.md`, the reasons in decisions 8 to 12.
-- `crates/core` (stage 3): document, operations, tokens, undo. Pure Rust, no window code. Source of the generated TypeScript types.
 - `src-tauri` (stage 4): the window, open and recent files, autosave, and `magenta mcp`.
 - Skills to load: `rust-best-practices` for Rust, `tauri-v2` for the app. Check the official Tauri docs too; the skill can be out of date.
 
 ## Map of what exists now
-- `src/core`: document schema and operations. Pure, no I/O. The only place the format is defined.
+- `crates/core`: document, operations, tokens, undo. Pure Rust, no files or windows. The only place the format is defined. Nothing uses it until stage 4.
+- `src/web/generated`: TypeScript types written by `cargo test`. Never edit them; commit them with the Rust change.
+- `src/core`: the old schema and operations, still used by the browser version.
 - `src/server`: owns the open document, undo, autosave, HTTP and WebSocket.
 - `src/mcp`: agent tools. Stateless; calls the server.
 - `src/web`: React canvas. Draws the document and sends operations; never edits its own copy.
 
 ## Rules
-- Every change to a design is an operation, for people and agents alike. `src/core/ops.ts` defines them until `crates/core` does.
+- Every change to a design is an operation, for people and agents alike. `crates/core/src/op.rs` defines them.
 - Write the failing test first. One commit per finished step; never push without being asked.
 - `src/core`, `src/server` and `src/mcp` get no new work; stage 4 deletes them (decision 12). `src/web` stays.
 - Schemas are strict. Reject unknown input with a message that says how to fix it.
@@ -29,6 +30,6 @@ Moving from a browser version (TypeScript, works today) to a desktop app: Tauri 
 - Do not copy Figma's, Pencil's or OpenPencil's code, icons or interface. No client or Octobot material in this repo.
 
 ## Before calling a feature done
-- `npm run check`, `npm test` and `npm run build` pass, with a test for new behaviour in core or server.
+- `npm run check`, `npm test` and `npm run build` pass, and so do `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`. New behaviour has a test.
 - Try it in the running app.
 - Update its feature file and `docs/status.md`. Record a lasting choice in `docs/decisions.md`.

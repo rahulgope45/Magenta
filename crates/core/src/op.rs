@@ -17,6 +17,7 @@ const MAX_OPS: usize = 500;
 const FIXED: [&str; 3] = ["id", "type", "children"];
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, tag = "op", rename_all = "snake_case"))]
 pub enum Op {
     Create(Create),
     Update(Update),
@@ -27,27 +28,33 @@ pub enum Op {
 
 /// Adds a node. Its children come after it, in operations of their own.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Create {
     /// A frame, or null for the top level.
     #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
     pub parent: Option<Id>,
     /// The place among its siblings; last when left out.
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub index: Option<usize>,
     pub node: Arc<Node>,
 }
 
 /// Changes properties. Null clears an optional one and resets the others.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Update {
     pub id: Id,
+    #[cfg_attr(test, ts(type = "Record<string, unknown>"))]
     pub props: Map<String, Value>,
 }
 
 /// Moves a node, with everything inside it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Move {
     pub id: Id,
@@ -56,11 +63,13 @@ pub struct Move {
     pub parent: Option<Id>,
     /// The place among its new siblings, not counting itself; last when left out.
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub index: Option<usize>,
 }
 
 /// Deletes a node and everything inside it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Delete {
     pub id: Id,
@@ -68,6 +77,7 @@ pub struct Delete {
 
 /// Creates or changes a token. Null deletes it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct SetToken {
     pub name: TokenName,

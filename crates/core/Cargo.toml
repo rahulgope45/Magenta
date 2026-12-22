@@ -14,7 +14,8 @@ serde_path_to_error = "0.1"
 thiserror = "2"
 
 [dev-dependencies]
-ts-rs = "12"
+# Writes the TypeScript types. It does not know every serde attribute, and says so for each one.
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
 
 [lints]
 workspace = true

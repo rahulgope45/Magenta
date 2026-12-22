@@ -55,8 +55,8 @@ impl Node { pub fn id(&self) -> &Id; pub fn property_names(&self) -> &'static [&
 ```
 Property names, defaults and limits are those in `schema.ts`. New: frames have `shadows`, a list of at most 8, default `[]`; each has `x`, `y`, `spread` (any number, default 0), `blur` (0 or more, default 0) and `color` (required). Write the shared fields out in each struct; serde's `flatten` loses the list of valid names. `Number`, `Id` and the enums get hand-written `Deserialize`, because serde's own message for an untagged enum does not help. `Node` reads a JSON map, removes `type`, then reads the matching struct through `serde_path_to_error`, so errors name the property. Tried in the scratch folder: it works.
 
-- [ ] Write the failing tests in `node.rs`: a text node with only `id`, `name`, `type` and `text` gets the defaults `#1A1A1A`, `Inter`, 16, 400, 1.4, `left`, `hug`, opacity 1; each node type survives a round trip; `property_names` matches the keys of a fully filled node of each type.
-- [ ] Write the failing error tests, checking the message contains:
+- [x] Write the failing tests in `node.rs`: a text node with only `id`, `name`, `type` and `text` gets the defaults `#1A1A1A`, `Inter`, 16, 400, 1.4, `left`, `hug`, opacity 1; each node type survives a round trip; `property_names` matches the keys of a fully filled node of each type.
+- [x] Write the failing error tests, checking the message contains:
 
 | Input | Contains |
 |---|---|
@@ -67,9 +67,9 @@ Property names, defaults and limits are those in `schema.ts`. New: frames have `
 | `fill: "red"` | `#RRGGBB` |
 | `opacity: 1.5`, `weight: 950`, `gap: -1`, empty `name`, `viewBox: [0,0,0,24]` | the property's name |
 
-- [ ] Run `cargo test`. Expected: they fail to compile or fail.
-- [ ] Implement the types.
-- [ ] Run the three cargo checks. Expected: pass. Commit: `Add document values and nodes in Rust`
+- [x] Run `cargo test`. Expected: they fail to compile or fail.
+- [x] Implement the types.
+- [x] Run the three cargo checks. Expected: pass. Commit: `Add document values and nodes in Rust`
 
 ### Task 2: The document
 **Files:** create `crates/core/src/{doc,error}.rs`
@@ -93,10 +93,10 @@ pub enum EditError {
 ```
 `BTreeMap` keeps files in a steady order for git. `Arc` lets 200 undo steps share the nodes that did not change.
 
-- [ ] Write the failing tests: `{ "version": 1` is refused; `version: 2` is refused and the message says the file needs a newer Magenta; an unknown top-level property is named; each of these is refused with the node's id in the message: a map key that differs from the node's `id`, a missing child, a node with two parents, a loop, a node nothing refers to; a missing token gives `card.fill uses missing token $nope`, or `card.shadows[0].color uses missing token $nope`; a number token used as a color gives `needs a color`; `gap: 16` is saved as `16`; a file without `shadows` opens.
-- [ ] Run `cargo test`. Expected: fail.
-- [ ] Implement. Walk the tree with a stack and a visited set, not recursion, so a damaged file cannot crash the app.
-- [ ] Run the three cargo checks. Commit: `Load, check and save documents in Rust`
+- [x] Write the failing tests: `{ "version": 1` is refused; `version: 2` is refused and the message says the file needs a newer Magenta; an unknown top-level property is named; each of these is refused with the node's id in the message: a map key that differs from the node's `id`, a missing child, a node with two parents, a loop, a node nothing refers to; a missing token gives `card.fill uses missing token $nope`, or `card.shadows[0].color uses missing token $nope`; a number token used as a color gives `needs a color`; `gap: 16` is saved as `16`; a file without `shadows` opens.
+- [x] Run `cargo test`. Expected: fail.
+- [x] Implement. Walk the tree with a stack and a visited set, not recursion, so a damaged file cannot crash the app.
+- [x] Run the three cargo checks. Commit: `Load, check and save documents in Rust`
 
 ### Task 3: Operations
 **Files:** create `crates/core/src/op.rs`, `crates/core/tests/ops.rs`
@@ -113,11 +113,11 @@ pub enum Op {   // tag: "op"
 pub fn parse_ops(json: Value) -> Result<Vec<Op>, EditError>;       // 1 to 500
 pub fn apply_ops(doc: &Doc, ops: &[Op]) -> Result<Doc, EditError>; // all or nothing
 ```
-- [ ] Rewrite every test in `src/core/ops.test.ts` in `tests/ops.rs`, with the same names and error texts. Add: duplicate id (`already exists`), create with children (`Create children separately`), child of a text node (`only frames have children`), update of `id` (`cannot be updated`), move later within the same parent.
-- [ ] Write the failing tests for what is new: 0 and 501 operations are refused (`Send at most 500 operations per batch; got 501`); an unknown operation lists the valid ones; `move` and `set_token` without `parent` or `value` are refused, since leaving them out is not the same as `null`; updating `{ "fontsize": null }` names `fontsize`; `index: 99` goes last for create and move; a parse error in the second operation says `Operation 1`.
-- [ ] Run `cargo test`. Expected: fail.
-- [ ] Implement. Update merges `props` into the node's JSON, drops the nulls and parses the result again; check names against `property_names` first. Move removes the node before limiting `index` to the list's length. Check tokens once, after the whole batch.
-- [ ] Run the three cargo checks. Expected: pass. Commit: `Apply operations in Rust`
+- [x] Rewrite every test in `src/core/ops.test.ts` in `tests/ops.rs`, with the same names and error texts. Add: duplicate id (`already exists`), create with children (`Create children separately`), child of a text node (`only frames have children`), update of `id` (`cannot be updated`), move later within the same parent.
+- [x] Write the failing tests for what is new: 0 and 501 operations are refused (`Send at most 500 operations per batch; got 501`); an unknown operation lists the valid ones; `move` and `set_token` without `parent` or `value` are refused, since leaving them out is not the same as `null`; updating `{ "fontsize": null }` names `fontsize`; `index: 99` goes last for create and move; a parse error in the second operation says `Operation 1`.
+- [x] Run `cargo test`. Expected: fail.
+- [x] Implement. Update merges `props` into the node's JSON, drops the nulls and parses the result again; check names against `property_names` first. Move removes the node before limiting `index` to the list's length. Check tokens once, after the whole batch.
+- [x] Run the three cargo checks. Expected: pass. Commit: `Apply operations in Rust`
 
 ### Task 4: Undo
 **Files:** create `crates/core/src/history.rs`
@@ -135,18 +135,18 @@ impl History {
 ```
 `save` runs before anything changes in memory, so what is on screen is always what is on disk.
 
-- [ ] Write the failing tests: undo then redo returns the same document; a new change clears redo; after 201 changes, exactly 200 can be undone; undo on a new history returns `false` and does not call `save`; when `save` fails in `apply`, `undo` or `redo`, the document and both lists are unchanged.
-- [ ] Run `cargo test`. Expected: fail. Implement, run the three cargo checks. Commit: `Add undo history in Rust`
+- [x] Write the failing tests: undo then redo returns the same document; a new change clears redo; after 201 changes, exactly 200 can be undone; undo on a new history returns `false` and does not call `save`; when `save` fails in `apply`, `undo` or `redo`, the document and both lists are unchanged.
+- [x] Run `cargo test`. Expected: fail. Implement, run the three cargo checks. Commit: `Add undo history in Rust`
 
 ### Task 5: Generated types and finishing
 **Files:** create `.cargo/config.toml`, `src/web/generated/*.ts`; modify `CLAUDE.md`, `docs/decisions.md`, `docs/status.md`, `docs/features/tokens.md`
 
-- [ ] In `.cargo/config.toml`, set `TS_RS_EXPORT_DIR` to `src/web/generated` (relative) and `TS_RS_IMPORT_EXTENSION` to `ts`. Export `Doc`, `Node` and `Op` with `#[cfg_attr(test, derive(TS))]`, so ts-rs stays out of the app.
-- [ ] Run `cargo test`. Expected: the files appear. `fill` and `stroke` are optional, everything else is required.
-- [ ] Run `npm run check`. Expected: the generated files are valid TypeScript.
-- [ ] Add the cargo checks and the new folders to `CLAUDE.md`. Record the shape of shadows and the two places Rust is stricter (damaged structure, misspelled property set to `null`) in `docs/decisions.md`. Mark stage 3 done.
-- [ ] Run everything: `npm run check`, `npm test`, `npm run build` and the three cargo checks. After `cargo test`, `git status` shows no change in `src/web/generated`.
-- [ ] Commit: `Generate TypeScript types from the Rust core`
+- [x] In `.cargo/config.toml`, set `TS_RS_EXPORT_DIR` to `src/web/generated` (relative) and `TS_RS_IMPORT_EXTENSION` to `ts`. Export `Doc`, `Node` and `Op` with `#[cfg_attr(test, derive(TS))]`, so ts-rs stays out of the app.
+- [x] Run `cargo test`. Expected: the files appear. `fill` and `stroke` are optional, everything else is required.
+- [x] Run `npm run check`. Expected: the generated files are valid TypeScript.
+- [x] Add the cargo checks and the new folders to `CLAUDE.md`. Record the shape of shadows and the two places Rust is stricter (damaged structure, misspelled property set to `null`) in `docs/decisions.md`. Mark stage 3 done.
+- [x] Run everything: `npm run check`, `npm test`, `npm run build` and the three cargo checks. After `cargo test`, `git status` shows no change in `src/web/generated`.
+- [x] Commit: `Generate TypeScript types from the Rust core`
 
 ## Not in this stage
 Files, autosave and the window (stage 4), agent tools (stage 5), drawing shadows on the canvas (stage 4), shadows on text and vectors, text styles and components (stage 8). The old TypeScript parts are deleted in stage 4.

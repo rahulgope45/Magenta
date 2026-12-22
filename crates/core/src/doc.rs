@@ -41,6 +41,7 @@ impl<'de> Deserialize<'de> for Version {
 
 /// One design. Maps are sorted, so a saved file only changes where the design did.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(deny_unknown_fields)]
 pub struct Doc {
     pub version: Version,

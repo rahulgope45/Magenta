@@ -40,6 +40,13 @@ Rust replaces `src/core`, `src/server` and `src/mcp`. They get no new features, 
 ## 13. Screenshots come from a second, hidden window (2026-12-22)
 Tauri has no screenshot function, so we call WebKit's `snapshot` (`webkit2gtk` 3) through `with_webview`. The hidden window draws one node alone on a transparent page and captures the full document. This works for nodes that are off-screen or larger than the window, at 2x, and while the main window is minimised, and it never disturbs what the user sees. In the hidden window, do not wait for `requestAnimationFrame`: it does not appear to fire there.
 
+## 14. The document format in Rust (2026-12-22)
+Same format and version as the TypeScript one, so its files open. Differences:
+- Frames have `shadows`, a list of up to 8: `x`, `y`, `blur`, `spread` and `color`. The first is on top, as in CSS. Text and vectors have none yet, because CSS draws those differently.
+- A file whose tree is damaged is refused: a missing child, a node in two places, or a node nothing refers to.
+- A misspelled property is refused even when it is set to `null`.
+- A change is saved before it takes effect. If saving fails, the design and its undo history stay as they were.
+
 ## Stage 2 results (2026-12-22)
 Measured with Tauri 2.13.1, WebKitGTK 2.54.5, GNOME on Wayland, 60 Hz, 1x display scale.
 
@@ -56,5 +63,5 @@ Not tested: the NVIDIA GPU (WebKit chose the AMD one) and display scales above 1
 
 Found on the way, to settle in later stages:
 - Inter, the default font, is not installed here, and `system-ui` differs between WebKit and Chrome, which changes line breaks. The app should ship its default font.
-- The document format has no shadow property.
+- The document format has no shadow property (added in 14).
 - In Rust, write shared fields out in each node type. With serde's `flatten`, the error no longer lists the valid names.
