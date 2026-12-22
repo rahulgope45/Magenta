@@ -2,7 +2,7 @@
 
 A design canvas that runs on your computer and is shared by you and your coding agent. The agent draws through MCP; you watch, inspect and undo.
 
-Early days: see [docs/status.md](docs/status.md) for what works.
+Early days: this is the browser version, and a Linux desktop app is on the way. See [docs/status.md](docs/status.md).
 
 ## Run it
 
@@ -28,3 +28,7 @@ claude mcp add --scope user magenta -- node "$PWD/src/mcp/index.ts"
 ```
 
 Magenta has to be running for the agent to draw.
+
+## License
+
+MIT
