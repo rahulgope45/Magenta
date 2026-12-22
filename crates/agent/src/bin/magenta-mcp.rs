@@ -7,7 +7,7 @@ fn main() -> ExitCode {
     let served = serve(io::stdin().lock(), io::stdout().lock(), |request| {
         // Every time, because the designs folder may not be there before Magenta is first opened.
         let folder = magenta_store::designs_folder().map_err(|e| e.to_string())?;
-        ask(&socket_path(&folder)?, request)
+        ask(&socket_path(&folder)?, &folder, request)
     });
     match served {
         Ok(()) => ExitCode::SUCCESS,

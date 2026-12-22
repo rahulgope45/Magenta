@@ -27,9 +27,9 @@ const SEND_TIME: Duration = Duration::from_secs(5);
 /// How long an agent waits for the app. A change takes far less, even on a slow disk.
 const ANSWER_TIME: Duration = Duration::from_secs(30);
 
-const NOT_OPEN: &str = "Magenta is not open. Ask the user to start it and open a design.";
 const CLOSED: &str = "Magenta closed before it answered. The change may be saved: read the design before trying again.";
-const SILENT: &str = "Magenta did not answer. Ask the user to look at its window.";
+const SILENT: &str = "Magenta did not answer. Ask the user to look at its window. The change may still be made: \
+    read the design before trying again.";
 const NOT_UNDERSTOOD: &str =
     "Magenta and magenta-mcp do not understand each other. Ask the user to restart both; one may be older.";
 
@@ -173,21 +173,21 @@ fn receive<T: DeserializeOwned>(stream: &UnixStream, limit: usize) -> io::Result
     serde_json::from_slice(&line).map_err(|e| io::Error::new(ErrorKind::InvalidData, e))
 }
 
-/// Sends a request to the app, and waits for its answer.
+/// Sends a request to the app that holds `folder`, and waits for its answer.
 ///
 /// # Errors
 /// A message for the agent: from the app, or about why the app gave none.
-pub fn ask(path: &Path, request: &Request) -> Reply {
-    ask_within(path, request, ANSWER_TIME)
+pub fn ask(socket: &Path, folder: &Path, request: &Request) -> Reply {
+    ask_within(socket, folder, request, ANSWER_TIME)
 }
 
-fn ask_within(path: &Path, request: &Request, time: Duration) -> Reply {
+fn ask_within(socket: &Path, folder: &Path, request: &Request, time: Duration) -> Reply {
     let line = line(request).map_err(|e| e.to_string())?;
     if line.len() > MAX_REQUEST {
         return Err("This is too much for one call: more than 16 MB. Send it in parts.".to_owned());
     }
-    let mut stream = UnixStream::connect(path).map_err(|error| match error.kind() {
-        ErrorKind::NotFound | ErrorKind::ConnectionRefused => NOT_OPEN.to_owned(),
+    let mut stream = UnixStream::connect(socket).map_err(|error| match error.kind() {
+        ErrorKind::NotFound | ErrorKind::ConnectionRefused => not_open(folder),
         _ => format!("Could not reach Magenta: {error}."),
     })?;
     let answered = stream
@@ -205,9 +205,18 @@ fn ask_within(path: &Path, request: &Request, time: Duration) -> Reply {
     })
 }
 
+fn not_open(folder: &Path) -> String {
+    format!(
+        "Magenta is not open on {}. Ask the user to start it and open a design. If it is open, it uses another \
+         folder: MAGENTA_DIR must be the same for Magenta and magenta-mcp.",
+        folder.display()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use magenta_core::Part;
     use std::process;
 
     #[test]
@@ -230,8 +239,18 @@ mod tests {
         let path = env::temp_dir().join(format!("magenta-test-{}-hangs.sock", process::id()));
         // Connecting works without anybody accepting.
         let _app = UnixListener::bind(&path).expect("binds");
-        let reply = ask_within(&path, &Request::Read { id: None }, Duration::from_millis(50));
+        let reply = ask_within(
+            &path,
+            Path::new("/x"),
+            &Request::Read(Part::All),
+            Duration::from_millis(50),
+        );
         fs::remove_file(path).expect("cleans up");
-        assert_eq!(reply, Err(SILENT.to_owned()));
+        // An agent that only tries again could undo a second step.
+        let error = reply.expect_err("no answer");
+        assert!(
+            error.contains("did not answer") && error.contains("read the design"),
+            "{error}"
+        );
     }
 }

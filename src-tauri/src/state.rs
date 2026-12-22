@@ -139,9 +139,9 @@ impl State {
         };
         let name = session.name().clone();
         match request {
-            Request::Read { id } => {
+            Request::Read(part) => {
                 let doc = session.doc();
-                let outline = doc.outline(id.as_deref(), MAX_READ - MAX_READ_HEAD);
+                let outline = doc.outline(part, MAX_READ - MAX_READ_HEAD);
                 let reading = Reading {
                     design: &name,
                     selected: self.selected.as_deref().filter(|id| doc.contains(id)),
@@ -207,6 +207,7 @@ fn message(error: StoreError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use magenta_agent::Part;
     use serde_json::json;
     use std::{
         env, fs, process,
@@ -368,9 +369,7 @@ mod tests {
     }
 
     fn read(id: Option<&str>) -> Request {
-        Request::Read {
-            id: id.map(str::to_owned),
-        }
+        Request::Read(id.map_or(Part::All, |id| Part::Node(id.to_owned())))
     }
 
     fn agent_edit(design: &str, ops: serde_json::Value) -> Request {

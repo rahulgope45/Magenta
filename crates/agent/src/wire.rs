@@ -1,5 +1,6 @@
 //! What `magenta-mcp` and the app say to each other: one line of JSON each way.
 
+use magenta_core::Part;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -7,10 +8,7 @@ use serde_json::Value;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Request {
-    /// The whole design, or only the node `id` with what is in it.
-    Read {
-        id: Option<String>,
-    },
+    Read(Part),
     /// `design` is the name of the design the agent means. The user may have opened another one.
     Edit {
         design: String,

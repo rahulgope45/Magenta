@@ -4,7 +4,7 @@
 
 ## Works now
 - `magenta-mcp`, started by Claude Code, passes calls to the open app (decisions 9, 19 and 20). The README says how to connect it.
-- `read_design`: the tree, tokens and selection, or one node with what is in it. Large designs are cut by level, and say what is left out.
+- `read_design`: the tree, tokens and selection, or one node with what is in it. Large designs are cut by level, and say what is left out; `after` goes on from there.
 - `edit_design`: up to 500 operations, all or none, as one undo step. It appears in the window at once.
 - `undo`: the latest step, whoever made it.
 - Clear answers when Magenta is closed, no design is open, or the user opened another one.

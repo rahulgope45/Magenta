@@ -31,12 +31,12 @@ Each argument list is strict: an unknown property is an error that names the all
 
 | Tool | Arguments | Answer |
 |---|---|---|
-| `read_design` | `id?` | `{ design, selected, tokens, nodes }`. `nodes` is the tree, or only the node `id` and what is in it. Values equal to the default are left out |
+| `read_design` | `id?` or `after?` | `{ design, selected, tokens, nodes }`. `nodes` is the tree, or only the node `id` and what is in it. Values equal to the default are left out |
 | `edit_design` | `design`, `ops` (1 to 500) | `Saved. "Brand" has 24 nodes.` |
 | `undo` | `design` | `Undone.` or `There is nothing to undo.` |
 
 - **`design` is the name from `read_design`.** If the user has opened another one since, the call is refused: `"Brand" is not open; "Shop" is. Read it first.` Without this, an agent would draw in the wrong design.
-- **Too much to show:** nodes are added level by level until the limit. A frame with children left out gets `notShown: { count, ids }`, with at most 100 ids. The agent reads those by `id`. Tokens are always shown.
+- **Too much to show:** nodes are added level by level until the limit. A frame with children left out gets `notShown: { count, ids }`, with at most 100 ids. The agent reads those by `id`, or goes on `after` the last one shown (added after the review: past 100, the rest had no way in). Tokens are always shown.
 - **`selected`** is the id of the node the user selected, or null, so "make this bigger" works.
 - `read_design` has the hint `readOnlyHint: true`.
 - Server instructions, under 1,000 characters: read before editing; send one large batch; define tokens first and use them as `$name`; only the Inter font is included; when given a reference to follow, ask whether to copy it closely or redesign it.
@@ -44,10 +44,10 @@ Each argument list is strict: an unknown property is an error that names the all
 What the agent is told when it cannot work:
 | Situation | Message |
 |---|---|
-| Magenta is closed | `Magenta is not open. Ask the user to start it and open a design.` |
+| Magenta is closed | `Magenta is not open on <folder>. Ask the user to start it and open a design. If it is open, it uses another folder: MAGENTA_DIR must be the same for Magenta and magenta-mcp.` |
 | No design is open | `No design is open in Magenta. Ask the user to open or create one.` |
 | Magenta closes during a call | `Magenta closed before it answered. The change may be saved: read the design before trying again.` |
-| No answer in 30 seconds | `Magenta did not answer. Ask the user to look at its window.` |
+| No answer in 30 seconds | `Magenta did not answer. Ask the user to look at its window. The change may still be made: read the design before trying again.` |
 
 ## Review focus
 Likely problems. Each has a test, or a step to try by hand, in the task named.

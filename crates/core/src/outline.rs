@@ -6,12 +6,22 @@ use crate::{
     node::Node,
     value::{Id, TokenName, TokenValue},
 };
-use serde::{Serialize, Serializer, ser::SerializeMap};
+use serde::{Deserialize, Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
-use std::{collections::BTreeMap, ops::Range, slice};
+use std::{collections::BTreeMap, iter, ops::Range, slice};
 
 /// The most ids that are named when nodes are left out.
 const MAX_IDS: usize = 100;
+
+/// What to read of a design.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Part {
+    All,
+    /// Only this node, with what is in it.
+    Node(String),
+    /// The nodes that come after this one in the same frame, or at the top level.
+    After(String),
+}
 
 /// `{ "tokens", "nodes", "notShown" }`. Not a [`Value`], which would put a frame's id after all that is in it.
 #[derive(Debug)]
@@ -45,17 +55,16 @@ impl Doc {
         self.find(id).is_ok()
     }
 
-    /// The whole design, or only the node `from` with what is in it.
-    ///
-    /// Upper levels come first. What would make the text longer than `limit` characters is left out and
-    /// counted, except for tokens and the node that was asked for.
+    /// A design as nested nodes. Upper levels come first. What would make the text longer than `limit` characters
+    /// is left out and counted, except for tokens and the first node of a part that was asked for.
     ///
     /// # Errors
-    /// When there is no node `from`.
-    pub fn outline(&self, from: Option<&str>, limit: usize) -> Result<Outline<'_>, EditError> {
-        let ids = match from {
-            None => &self.roots[..],
-            Some(id) => slice::from_ref(self.find(id)?.id()),
+    /// When the node that `part` names does not exist.
+    pub fn outline(&self, part: Part, limit: usize) -> Result<Outline<'_>, EditError> {
+        let ids = match &part {
+            Part::All => &self.roots[..],
+            Part::Node(id) => slice::from_ref(self.find(id)?.id()),
+            Part::After(id) => self.after(self.find(id)?.id()),
         };
         let defaults = Defaults::new();
         let mut items: Vec<Item> = Vec::new();
@@ -79,7 +88,7 @@ impl Doc {
                 // As it would be if this were the last one shown.
                 let instead = left_out(node.children()) + left_out(&ids[place + 1..]);
                 let longer = length + own_length(&props) + list + instead - left_out(&ids[place..]);
-                let asked_for = from.is_some() && items.is_empty();
+                let asked_for = part != Part::All && items.is_empty();
                 if longer > limit && !asked_for {
                     full = true;
                     break;
@@ -102,6 +111,18 @@ impl Doc {
             top,
             items,
         })
+    }
+
+    /// The siblings that come after this node.
+    fn after(&self, id: &Id) -> &[Id] {
+        let frames = self.nodes.values().map(|node| node.children());
+        let mut lists = iter::once(&self.roots[..]).chain(frames);
+        lists
+            .find_map(|list| {
+                let place = list.iter().position(|sibling| sibling == id)?;
+                Some(&list[place + 1..])
+            })
+            .unwrap_or_default()
     }
 
     fn find(&self, id: &str) -> Result<&Node, EditError> {

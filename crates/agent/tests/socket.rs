@@ -1,6 +1,6 @@
 //! The socket between `magenta-mcp` and the app, with a stand-in for the app.
 
-use magenta_agent::{Reply, Request, ask, listen};
+use magenta_agent::{Part, Reply, Request, listen};
 use serde_json::json;
 use std::{
     env, fs,
@@ -9,13 +9,11 @@ use std::{
         fs::PermissionsExt,
         net::{UnixListener, UnixStream},
     },
-    path::PathBuf,
+    path::{Path, PathBuf},
     process,
     sync::Barrier,
     thread,
 };
-
-const NOT_OPEN: &str = "Magenta is not open. Ask the user to start it and open a design.";
 
 /// A path for one test's socket, removed when it ends.
 struct Scratch(PathBuf);
@@ -33,15 +31,28 @@ impl Drop for Scratch {
 }
 
 fn read(id: &str) -> Request {
-    Request::Read {
-        id: Some(id.to_owned()),
-    }
+    Request::Read(Part::Node(id.to_owned()))
+}
+
+/// The folder is only for the message when nobody listens.
+fn ask(socket: &Path, request: &Request) -> Reply {
+    magenta_agent::ask(socket, Path::new("/home/me/Magenta"), request)
+}
+
+/// It can also be open on another folder, so the message says which one was tried.
+fn assert_not_open(reply: Reply) {
+    let error = reply.expect_err("nobody listens");
+    assert!(
+        error.starts_with("Magenta is not open on /home/me/Magenta. Ask the user to start it"),
+        "{error}"
+    );
+    assert!(error.contains("MAGENTA_DIR"), "{error}");
 }
 
 /// Answers a read with its id, and refuses the rest.
 fn echo(request: Request) -> Reply {
     match request {
-        Request::Read { id } => Ok(id.unwrap_or_default()),
+        Request::Read(Part::Node(id)) => Ok(id),
         other => Err(format!("{other:?}")),
     }
 }
@@ -83,11 +94,11 @@ fn two_at_once_are_both_answered() {
 #[test]
 fn says_when_magenta_is_not_open_and_works_after_a_crash() {
     let socket = Scratch::new("crash");
-    assert_eq!(ask(&socket.0, &read("a")), Err(NOT_OPEN.to_owned()));
+    assert_not_open(ask(&socket.0, &read("a")));
     // A program that is killed leaves the file behind.
     drop(UnixListener::bind(&socket.0).expect("binds"));
     assert!(socket.0.exists());
-    assert_eq!(ask(&socket.0, &read("a")), Err(NOT_OPEN.to_owned()));
+    assert_not_open(ask(&socket.0, &read("a")));
     let _listening = listen(&socket.0, echo).expect("takes the place of the old one");
     assert_eq!(ask(&socket.0, &read("a")), Ok("a".to_owned()));
 }
@@ -97,7 +108,7 @@ fn stopping_removes_the_file_but_never_somebody_elses() {
     let socket = Scratch::new("stop");
     drop(listen(&socket.0, echo).expect("listens"));
     assert!(!socket.0.exists());
-    assert_eq!(ask(&socket.0, &read("a")), Err(NOT_OPEN.to_owned()));
+    assert_not_open(ask(&socket.0, &read("a")));
 
     let old = listen(&socket.0, echo).expect("listens");
     let _new = listen(&socket.0, echo).expect("takes over");

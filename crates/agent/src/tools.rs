@@ -1,7 +1,7 @@
 //! The tools an agent can use, and their strict arguments.
 
 use crate::wire::Request;
-use magenta_core::{OPS_SCHEMA, parse_json};
+use magenta_core::{OPS_SCHEMA, Part, parse_json};
 use serde_json::{Map, Value, json, value::RawValue};
 
 /// Read by the agent before it uses any tool.
@@ -34,12 +34,17 @@ pub(crate) fn list() -> Value {
         {
             "name": "read_design",
             "description": "Read the open design: its name, the id of the node the user selected, its tokens, and \
-                its nodes as a tree. A property that is left out has its default value. In a large design, the \
-                deepest nodes are left out; notShown then gives their ids, to read one at a time.",
+                its nodes as a tree. A property that is left out has its default value. In a large design, nodes \
+                that do not fit are left out, the deepest first; notShown then counts them and gives the first ids. \
+                Read one of them with id, or go on after the last one shown with after.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "id": { "type": "string", "description": "Read only this node and what is in it." },
+                    "after": {
+                        "type": "string",
+                        "description": "Read the nodes that come after this one in the same frame, or at the top level.",
+                    },
                 },
                 "additionalProperties": false,
             },
@@ -76,9 +81,13 @@ pub(crate) fn list() -> Value {
 pub(crate) fn read(tool: &str, arguments: Option<&RawValue>) -> Result<Request, Refused> {
     let text = arguments.map_or("{}", RawValue::get);
     let request = match tool {
-        "read_design" => Arguments::read(text, tool, &["id"]).and_then(|mut given| {
-            let id = given.text("id")?;
-            Ok(Request::Read { id })
+        "read_design" => Arguments::read(text, tool, &["id", "after"]).and_then(|mut given| {
+            match (given.text("id")?, given.text("after")?) {
+                (None, None) => Ok(Request::Read(Part::All)),
+                (Some(id), None) => Ok(Request::Read(Part::Node(id))),
+                (None, Some(id)) => Ok(Request::Read(Part::After(id))),
+                (Some(_), Some(_)) => Err("Give read_design either \"id\" or \"after\", not both".to_owned()),
+            }
         }),
         "edit_design" => Arguments::read(text, tool, &["design", "ops"]).and_then(|mut given| {
             let design = given.design()?;

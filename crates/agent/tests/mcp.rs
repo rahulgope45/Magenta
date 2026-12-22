@@ -1,6 +1,6 @@
 //! The real `magenta-mcp`, started as Claude Code does, with a stand-in for the app.
 
-use magenta_agent::{Listening, Reply, Request, listen, socket_path};
+use magenta_agent::{Listening, Part, Reply, Request, listen, socket_path};
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -237,14 +237,11 @@ fn passes_calls_to_the_app_and_answers_back() {
     let done = (false, "done: “1”\n".to_owned());
     let next = || asked.recv().expect("was asked");
     assert_eq!(mcp.call("read_design", "{}"), done);
-    assert_eq!(next(), Request::Read { id: None });
+    assert_eq!(next(), Request::Read(Part::All));
     assert_eq!(mcp.call("read_design", r#"{"id":"card"}"#), done);
-    assert_eq!(
-        next(),
-        Request::Read {
-            id: Some("card".to_owned())
-        }
-    );
+    assert_eq!(next(), Request::Read(Part::Node("card".to_owned())));
+    assert_eq!(mcp.call("read_design", r#"{"after":"card"}"#), done);
+    assert_eq!(next(), Request::Read(Part::After("card".to_owned())));
     assert_eq!(mcp.call("undo", r#"{"design":"Brand"}"#), done);
     assert_eq!(
         next(),
@@ -286,6 +283,11 @@ fn arguments_that_are_wrong_never_reach_the_app() {
     let cases = [
         ("read_design", r#"{"node":"a"}"#, vec!["\"node\"", "id"]),
         ("read_design", r#"{"id":5}"#, vec!["\"id\"", "text"]),
+        (
+            "read_design",
+            r#"{"id":"a","after":"b"}"#,
+            vec!["id", "after", "not both"],
+        ),
         ("read_design", "[]", vec!["object"]),
         ("undo", "{}", vec!["\"design\"", "read_design"]),
         ("undo", r#"{"desing":"a"}"#, vec!["\"desing\"", "design"]),
@@ -311,5 +313,8 @@ fn arguments_that_are_wrong_never_reach_the_app() {
 fn says_when_magenta_is_not_open() {
     let mut mcp = Mcp::start("closed");
     let (failed, text) = mcp.call("read_design", "{}");
-    assert!(failed && text.starts_with("Magenta is not open."), "{text}");
+    assert!(
+        failed && text.starts_with("Magenta is not open on ") && text.contains("mcp-closed"),
+        "{text}"
+    );
 }
