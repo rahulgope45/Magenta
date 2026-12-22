@@ -13,4 +13,4 @@
 The agent draws a card, looks at it, and fixes a planted mistake without help.
 
 ## Notes
-Capture uses WebKit's own `snapshot` function if stage 2 proves it works. It only captures what the window has drawn, so the app must be open.
+Capture uses WebKit's own `snapshot` function in a hidden second window (decision 13), so it also works for off-screen nodes and a minimised window. The app must be running.

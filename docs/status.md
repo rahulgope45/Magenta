@@ -7,8 +7,8 @@ Update this when a stage or feature changes state.
 | Stage | State |
 |---|---|
 | 1 Setup | Done: git, license, docs, system packages, Rust 1.100 |
-| 2 Risk test: window, sample card, screenshot | **In progress**: [plan](plans/02-risk-test.md) |
-| 3 Core in Rust | Planned |
+| 2 Risk test: window, sample card, screenshot | Passed, flicker still to be confirmed by eye: [results](decisions.md#stage-2-results-2026-12-22) |
+| 3 Core in Rust | Next: write the plan |
 | 4 App: window, canvas, files, autosave | Planned |
 | 5 Agent tools | Planned |
 | 6 Screenshots and checks: first daily-use version | Planned |

@@ -37,6 +37,24 @@ One file per design, outside the source code. The app opens on a list of recent 
 ## 12. The TypeScript version stays until Rust matches it (2026-12-22)
 It is the reference for behaviour. Remove it only when the Rust version passes the same tests, and ask first.
 
-## To prove in stage 2
-- Screenshots through WebKit's own `snapshot` function (`webkit2gtk` 3, the version Tauri 2.13 uses). Tauri has no screenshot function of its own.
-- The window renders correctly on GNOME, Wayland and NVIDIA.
+## 13. Screenshots come from a second, hidden window (2026-12-22)
+Tauri has no screenshot function, so we call WebKit's `snapshot` (`webkit2gtk` 3) through `with_webview`. The hidden window draws one node alone on a transparent page and captures the full document. This works for nodes that are off-screen or larger than the window, at 2x, and while the main window is minimised, and it never disturbs what the user sees. In the hidden window, do not wait for `requestAnimationFrame`: it does not appear to fire there.
+
+## Stage 2 results (2026-12-22)
+Measured with Tauri 2.13.1, WebKitGTK 2.54.5, GNOME on Wayland, 60 Hz, 1x display scale.
+
+| Check | Result |
+|---|---|
+| Window | Opens on native Wayland without `WEBKIT_DISABLE_DMABUF_RENDERER`. Flicker: to be confirmed by eye |
+| Card against Chrome | Same layout with the same font; one paragraph sits 1 px lower |
+| Pan and zoom, 500 nodes | 60 frames a second; median 16.7 ms, 95% under 18 ms, about 3 to 4 ms of script per frame |
+| Capture | Sharp; 3 to 40 ms, or 140 ms for 4992 x 6192 pixels |
+| Covered or minimised | Works, and shows changes made while hidden |
+| Strict input in Rust | Names the misspelled property, the valid ones and the operation's index |
+
+Not tested: the NVIDIA GPU (WebKit chose the AMD one) and display scales above 1x.
+
+Found on the way, to settle in later stages:
+- Inter, the default font, is not installed here, and `system-ui` differs between WebKit and Chrome, which changes line breaks. The app should ship its default font.
+- The document format has no shadow property.
+- In Rust, write shared fields out in each node type. With serde's `flatten`, the error no longer lists the valid names.
