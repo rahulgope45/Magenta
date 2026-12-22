@@ -26,25 +26,25 @@ fn with<T>(state: &Mutex<State>, run: impl FnOnce(&mut State) -> Result<T, Strin
 }
 
 /// Runs an action. If it changed anything, tells the window and updates the title.
-fn change(
+pub(crate) fn change<T>(
     app: &AppHandle,
     state: &Mutex<State>,
-    run: impl FnOnce(&mut State) -> Result<(), String>,
-) -> Result<(), String> {
-    let changed = with(state, |state| {
+    run: impl FnOnce(&mut State) -> Result<T, String>,
+) -> Result<T, String> {
+    let (answer, changed) = with(state, |state| {
         let before = state.revision();
-        run(state)?;
-        Ok((state.revision() != before).then(|| state.title()))
+        let answer = run(state)?;
+        Ok((answer, (state.revision() != before).then(|| state.title())))
     })?;
     let Some(title) = changed else {
-        return Ok(());
+        return Ok(answer);
     };
     app.emit(CHANGED, ()).map_err(|e| e.to_string())?;
     if let Some(window) = app.get_webview_window("main") {
         // The change is saved and shown. An old title is not worth an error.
         let _ = window.set_title(&title);
     }
-    Ok(())
+    Ok(answer)
 }
 
 #[tauri::command(async)]
@@ -88,6 +88,14 @@ pub fn undo(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn redo(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
     change(&app, &state, State::redo)
+}
+
+#[tauri::command(async)]
+pub fn select(state: Shared<'_>, id: Option<String>) -> Result<(), String> {
+    with(&state, |state| {
+        state.select(id);
+        Ok(())
+    })
 }
 
 #[cfg(test)]

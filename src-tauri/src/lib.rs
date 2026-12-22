@@ -1,8 +1,10 @@
 //! The desktop app: one window, and the commands it can call.
 
+mod agents;
 mod commands;
 mod state;
 
+use agents::Agents;
 use state::State;
 use std::{mem, sync::Mutex};
 use tauri::{Manager, RunEvent};
@@ -22,16 +24,22 @@ pub fn run() {
             commands::edit,
             commands::undo,
             commands::redo,
+            commands::select,
         ])
         .setup(|app| {
             let folder = magenta_store::designs_folder()?;
-            app.manage(Mutex::new(State::new(folder)));
+            app.manage(Agents::default());
+            let mut state = State::new(folder);
+            let handle = app.handle().clone();
+            state.when_held(move |folder| handle.state::<Agents>().start(&handle, folder));
+            app.manage(Mutex::new(state));
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("the system can open a window")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                app.state::<Agents>().stop();
                 finish_saving(&app.state::<Mutex<State>>());
             }
         });

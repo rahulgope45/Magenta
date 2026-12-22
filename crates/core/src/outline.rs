@@ -41,6 +41,10 @@ impl Doc {
         self.nodes.len()
     }
 
+    pub fn contains(&self, id: &str) -> bool {
+        self.find(id).is_ok()
+    }
+
     /// The whole design, or only the node `from` with what is in it.
     ///
     /// Upper levels come first. What would make the text longer than `limit` characters is left out and
@@ -71,9 +75,10 @@ impl Doc {
             for (place, id) in ids.iter().enumerate() {
                 let node = &self.nodes[id];
                 let props = defaults.differences(node);
+                let list = if place == 0 { r#","children":[]"#.len() } else { 0 };
                 // As it would be if this were the last one shown.
-                let longer = length + own_length(&props) + left_out(node.children()) + left_out(&ids[place + 1..])
-                    - left_out(&ids[place..]);
+                let instead = left_out(node.children()) + left_out(&ids[place + 1..]);
+                let longer = length + own_length(&props) + list + instead - left_out(&ids[place..]);
                 let asked_for = from.is_some() && items.is_empty();
                 if longer > limit && !asked_for {
                     full = true;
@@ -153,13 +158,13 @@ fn characters(value: &impl Serialize) -> usize {
     text.chars().count()
 }
 
-/// The length of a node without its children, with the most that can go around it.
+/// The length of a node without its children, with the comma after it.
 fn own_length(props: &[(&'static str, Value)]) -> usize {
     let props: usize = props
         .iter()
         .map(|(name, value)| name.len() + 4 + characters(value))
         .sum();
-    props + r#"{},"children":[]"#.len()
+    props + "{},".len()
 }
 
 /// At least the length of "notShown" for these ids.

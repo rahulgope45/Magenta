@@ -15,6 +15,7 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = "~2.8"
 
 [dependencies]
+magenta-agent = { path = "../crates/agent" }
 magenta-core = { path = "../crates/core" }
 magenta-store = { path = "../crates/store" }
 serde = { version = "1", features = ["derive"] }

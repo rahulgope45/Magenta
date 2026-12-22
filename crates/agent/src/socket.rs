@@ -74,7 +74,7 @@ fn path_in(runtime: &Path, folder: &Path) -> PathBuf {
 pub struct Listening {
     path: PathBuf,
     /// Tells this socket from a later one at the same path.
-    file: (u64, u64),
+    file: Identity,
     stop: Arc<AtomicBool>,
 }
 
@@ -104,8 +104,11 @@ pub fn listen(path: &Path, answer: impl Fn(Request) -> Reply + Send + Sync + 'st
     Ok(listening)
 }
 
-fn identity(path: &Path) -> io::Result<(u64, u64)> {
-    fs::symlink_metadata(path).map(|file| (file.dev(), file.ino()))
+/// With the time, because a new file can get the number of one that was just deleted.
+type Identity = (u64, u64, i64, i64);
+
+fn identity(path: &Path) -> io::Result<Identity> {
+    fs::symlink_metadata(path).map(|file| (file.dev(), file.ino(), file.ctime(), file.ctime_nsec()))
 }
 
 impl Drop for Listening {
