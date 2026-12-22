@@ -2,7 +2,7 @@
 
 use crate::{
     error::StoreError,
-    folder::{Folder, save},
+    folder::{Folder, save, save_new},
     name::DesignName,
 };
 use magenta_core::{Doc, History, parse_ops};
@@ -30,15 +30,18 @@ impl Folder {
     /// # Errors
     /// Fails when the name is taken, or when the file cannot be written.
     pub fn create_design(&self, name: DesignName) -> Result<Session, StoreError> {
-        let path = self.path_of(&name);
-        // Looks at the name itself, so that a link that leads nowhere counts too.
-        if fs::symlink_metadata(&path).is_ok() {
-            return Err(StoreError::Exists(name));
-        }
         let doc = Doc::empty(name.as_str())?;
+        let path = self.path_of(&name);
         let text = doc.to_json();
-        save(&path, &text)?;
-        Ok(Session::new(name, doc, DesignFile { path, text }))
+        save_new(&path, &text).map_err(|source| match source.kind() {
+            io::ErrorKind::AlreadyExists => StoreError::Exists(name.clone()),
+            _ => StoreError::Io {
+                doing: format!("create \"{name}\""),
+                source,
+            },
+        })?;
+        let file = DesignFile { path, text };
+        Ok(Session::new(name, doc, file))
     }
 
     /// Opens a design that exists.
@@ -67,22 +70,24 @@ impl Folder {
 
 impl DesignFile {
     fn write(&mut self, name: &DesignName, doc: &Doc) -> Result<(), StoreError> {
-        match fs::read(&self.path) {
-            Ok(bytes) if bytes != self.text.as_bytes() => return Err(StoreError::ChangedOutside(name.clone())),
-            Ok(_) => {}
-            // Deleted by someone. What is on screen may be the only copy, so write it again.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(source) => {
-                return Err(StoreError::Io {
-                    doing: format!("check \"{name}\" before saving"),
-                    source,
-                });
-            }
-        }
         let text = doc.to_json();
-        save(&self.path, &text)?;
+        save(&self.path, &text, || self.check(name))?;
         self.text = text;
         Ok(())
+    }
+
+    /// Refuses when another program changed the file.
+    fn check(&self, name: &DesignName) -> Result<(), StoreError> {
+        match fs::read(&self.path) {
+            Ok(bytes) if bytes != self.text.as_bytes() => Err(StoreError::ChangedOutside(name.clone())),
+            Ok(_) => Ok(()),
+            // Deleted by someone. What is on screen may be the only copy, so write it again.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(StoreError::Io {
+                doing: format!("check \"{name}\" before saving"),
+                source,
+            }),
+        }
     }
 }
 

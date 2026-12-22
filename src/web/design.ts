@@ -3,20 +3,25 @@ import { listen } from '@tauri-apps/api/event'
 import { useEffect, useRef, useState } from 'react'
 import type { Doc } from './generated/Doc.ts'
 import type { Op } from './generated/Op.ts'
+import { queue } from './queue.ts'
 import { grow, type Tree } from './tree.ts'
 
 export type DesignInfo = { name: string; modified: number }
 type Current = { revision: number; design: { name: string; doc: Doc } | null }
 export type Shown = { revision: number; design: { name: string; tree: Tree } | null }
 
+// The app runs each command on a thread of its own, so commands sent together could overtake each other.
+const inOrder = queue()
+const change = (command: string, args?: Record<string, unknown>) => inOrder(() => invoke<void>(command, args))
+
 // One function for each command in src-tauri/src/commands.rs. A failed one rejects with a message for the user.
 export const designs = () => invoke<DesignInfo[]>('designs')
-export const createDesign = (name: string) => invoke<void>('create_design', { name })
-export const openDesign = (name: string) => invoke<void>('open_design', { name })
-export const closeDesign = () => invoke<void>('close_design')
-export const edit = (ops: Op[]) => invoke<void>('edit', { ops })
-export const undo = () => invoke<void>('undo')
-export const redo = () => invoke<void>('redo')
+export const createDesign = (name: string) => change('create_design', { name })
+export const openDesign = (name: string) => change('open_design', { name })
+export const closeDesign = () => change('close_design')
+export const edit = (ops: Op[]) => change('edit', { ops })
+export const undo = () => change('undo')
+export const redo = () => change('redo')
 
 /** What the app has open, or null until it first answers. `fail` hears why it could not be shown. */
 export function useDesign(fail: (error: unknown) => void) {

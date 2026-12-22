@@ -98,14 +98,12 @@ fn design_info(path: &Path) -> Option<DesignInfo> {
 }
 
 /// Replaces the file in one step. After a crash or on a full disk, the old file is still whole.
+/// `check` runs when only the swap is left, and can still refuse it.
 ///
 /// # Errors
 /// Then the file has not changed.
-pub(crate) fn save(path: &Path, text: &str) -> Result<(), StoreError> {
+pub(crate) fn save(path: &Path, text: &str, check: impl FnOnce() -> Result<(), StoreError>) -> Result<(), StoreError> {
     let failed = || StoreError::io(format!("save {}", path.display()));
-    let (Some(folder), Some(file_name)) = (path.parent(), path.file_name()) else {
-        return Err(failed()(io::ErrorKind::InvalidFilename.into()));
-    };
     // The new file takes the place of the old one, so it also needs its permissions.
     let permissions = fs::metadata(path).ok().map(|old| old.permissions());
     if permissions.as_ref().is_some_and(fs::Permissions::readonly) {
@@ -114,24 +112,70 @@ pub(crate) fn save(path: &Path, text: &str) -> Result<(), StoreError> {
             "the file is read-only",
         )));
     }
-    let temporary = folder.join(format!(".{}.tmp", file_name.display()));
-    let write = || {
-        let mut file = File::create(&temporary)?;
+    let temporary = Temporary::write(path, text, permissions).map_err(failed())?;
+    check()?;
+    fs::rename(&temporary.0, path).map_err(failed())?;
+    flush_folder(path);
+    Ok(())
+}
+
+/// Makes a new file in one step: it is either whole or not there.
+///
+/// # Errors
+/// Fails with `AlreadyExists` when the name is taken, also by a link that leads nowhere.
+pub(crate) fn save_new(path: &Path, text: &str) -> io::Result<()> {
+    let temporary = Temporary::write(path, text, None)?;
+    // Unlike a rename, a second name for the same file never replaces anything.
+    match fs::hard_link(&temporary.0, path) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
+            // Some file systems, such as those on USB sticks, have no second names. Looking first is the best left.
+            if fs::symlink_metadata(path).is_ok() {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            fs::rename(&temporary.0, path)?;
+        }
+        linked => linked?,
+    }
+    // Before the flush, so that a power cut later does not bring the hidden name back.
+    drop(temporary);
+    flush_folder(path);
+    Ok(())
+}
+
+/// The new text, on the disk under a hidden name. Removed when dropped, which also frees the space on a full disk.
+struct Temporary(PathBuf);
+
+impl Temporary {
+    fn write(path: &Path, text: &str, permissions: Option<fs::Permissions>) -> io::Result<Self> {
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidFilename)?;
+        let temporary = Self(path.with_file_name(format!(".{}.tmp", name.display())));
+        // Always a new file. One left by a crash can be the design itself under a second name: see `save_new`.
+        match fs::remove_file(&temporary.0) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        let mut file = File::create_new(&temporary.0)?;
         if let Some(permissions) = permissions {
             file.set_permissions(permissions)?;
         }
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
-        fs::rename(&temporary, path)
-    };
-    write().map_err(|error| {
-        // Frees the space on a full disk. The first error is the one worth showing.
-        let _ = fs::remove_file(&temporary);
-        failed()(error)
-    })?;
-    // Without this, a power cut could undo the rename. The file is saved by now, so failing here is not an error.
-    let _ = File::open(folder).and_then(|folder| folder.sync_all());
-    Ok(())
+        Ok(temporary)
+    }
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        // Already gone after a rename.
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Without this, a power cut could undo the last step. The file is saved by now, so failing here is not an error.
+fn flush_folder(path: &Path) {
+    let _ = path
+        .parent()
+        .map(|folder| File::open(folder).and_then(|folder| folder.sync_all()));
 }
 
 #[cfg(test)]
@@ -145,7 +189,7 @@ mod tests {
         fs::create_dir_all(folder.join(".Brand.json.tmp")).expect("a folder where the temporary file should go");
         let path = folder.join("Brand.json");
         fs::write(&path, "old").expect("writes");
-        let error = save(&path, "new")
+        let error = save(&path, "new", || Ok(()))
             .expect_err("cannot write the temporary file")
             .to_string();
         assert!(
@@ -155,7 +199,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).expect("reads"), "old");
 
         fs::remove_dir(folder.join(".Brand.json.tmp")).expect("clears the way");
-        save(&path, "new").expect("saves");
+        save(&path, "new", || Ok(())).expect("saves");
         assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
         assert!(!folder.join(".Brand.json.tmp").exists());
         fs::remove_dir_all(folder).expect("cleans up");
@@ -175,7 +219,7 @@ mod tests {
         let path = folder.join("Brand.json");
         fs::write(&path, "old").expect("writes");
         fs::set_permissions(&folder, Permissions::from_mode(0o300)).expect("files can be written, not listed");
-        let saved = save(&path, "new");
+        let saved = save(&path, "new", || Ok(()));
         fs::set_permissions(&folder, Permissions::from_mode(0o700)).expect("restores");
         assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
         saved.expect("the file is saved");
@@ -188,12 +232,49 @@ mod tests {
         let path = folder.join("Brand.json");
         fs::write(&path, "old").expect("writes");
         fs::set_permissions(&path, Permissions::from_mode(0o600)).expect("private");
-        save(&path, "new").expect("saves");
+        save(&path, "new", || Ok(())).expect("saves");
         assert_eq!(fs::metadata(&path).expect("exists").permissions().mode() & 0o777, 0o600);
 
         fs::set_permissions(&path, Permissions::from_mode(0o444)).expect("read only");
-        assert!(save(&path, "newer").is_err());
+        assert!(save(&path, "newer", || Ok(())).is_err());
         assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
+        fs::remove_dir_all(folder).expect("cleans up");
+    }
+
+    /// A crash while a design is made can leave its hidden name behind, for the same file as the design.
+    #[test]
+    fn a_name_left_by_a_crash_is_never_written_through() {
+        let folder = scratch("leftover");
+        let path = folder.join("Brand.json");
+        save_new(&path, "old").expect("creates");
+        fs::hard_link(&path, folder.join(".Brand.json.tmp")).expect("as after a crash");
+        save(&path, "new", || {
+            assert_eq!(fs::read_to_string(&path).expect("reads"), "old", "whole until the swap");
+            Ok(())
+        })
+        .expect("saves");
+        assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
+        assert!(!folder.join(".Brand.json.tmp").exists());
+        fs::remove_dir_all(folder).expect("cleans up");
+    }
+
+    /// Another program can write while the new text goes to the disk, which takes time.
+    #[test]
+    fn the_last_check_comes_when_only_the_swap_is_left() {
+        let folder = scratch("check");
+        let (path, temporary) = (folder.join("Brand.json"), folder.join(".Brand.json.tmp"));
+        fs::write(&path, "old").expect("writes");
+        let refused = save(&path, "new", || {
+            assert_eq!(fs::read_to_string(&temporary).expect("already written"), "new");
+            fs::write(&path, "from outside").expect("writes");
+            Err(StoreError::AlreadyOpen)
+        });
+        assert!(
+            matches!(refused, Err(StoreError::AlreadyOpen)),
+            "gives the reason of the check"
+        );
+        assert_eq!(fs::read_to_string(&path).expect("reads"), "from outside");
+        assert!(!temporary.exists());
         fs::remove_dir_all(folder).expect("cleans up");
     }
 }
