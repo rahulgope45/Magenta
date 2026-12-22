@@ -78,11 +78,11 @@ pub const OPS_SCHEMA: &str;                                  // JSON Schema of t
 impl Doc { pub fn outline(&self, from: Option<&str>, limit: usize) -> Result<Value, EditError>; pub fn node_count(&self) -> usize; }
 ```
 
-- [ ] Write failing tests for `outline`: children are nested in order; a value equal to the default is left out, and one that differs is there; `from` gives one subtree; an unknown `from` names the id; with a small limit the text stays within it, every level shown is above every level hidden, and `notShown` has the right count and ids; 5,000 top-level nodes stay within the limit; every id left out can be read with `from`.
-- [ ] Implement it. Defaults come from reading a node of that type with only its required properties, so there is no second list of them.
-- [ ] Write failing tests for the schema: for each operation and node type its properties are exactly those Rust accepts (`property_names`), the required ones match, and every word in an `enum` is accepted. Unknown properties are forbidden everywhere.
-- [ ] Write the schema by hand, with a short description where a name is not enough: sizes (`hug`, `fill`), `$token`, shadows, `index`. Keep it under 8,000 characters, because the agent pays for it in every session that uses Magenta.
-- [ ] Commit: `Describe designs and operations for agents`
+- [x] Write failing tests for `outline`: children are nested in order; a value equal to the default is left out, and one that differs is there; `from` gives one subtree; an unknown `from` names the id; with a small limit the text stays within it, every level shown is above every level hidden, and `notShown` has the right count and ids; 5,000 top-level nodes stay within the limit; every id left out can be read with `from`.
+- [x] Implement it. Defaults come from reading a node of that type with only its required properties, so there is no second list of them.
+- [x] Write failing tests for the schema: for each operation and node type its properties are exactly those Rust accepts (`property_names`), the required ones match, and every word in an `enum` is accepted. Unknown properties are forbidden everywhere.
+- [x] Write the schema by hand, with a short description where a name is not enough: sizes (`hug`, `fill`), `$token`, shadows, `index`. Keep it under 8,000 characters, because the agent pays for it in every session that uses Magenta.
+- [x] Commit: `Describe designs and operations for agents`
 
 ### Task 2: The private socket
 **Files:** create `crates/agent` (package `magenta-agent`; depends on `magenta-core`, `magenta-store`, `serde`, `serde_json`); modify `crates/store/src/folder.rs`; tests in `crates/agent/tests/socket.rs`
@@ -98,38 +98,38 @@ pub fn ask(path: &Path, request: &Request) -> Reply;
 pub fn designs_folder() -> Result<PathBuf, StoreError>;      // MAGENTA_DIR, or ~/Magenta; always absolute
 ```
 
-- [ ] Failing tests: a request gets its answer; two at once both do; nobody listening gives the "not open" message; a socket file left by a killed program is replaced; dropping `Listening` removes the file; the file can be used by this user only; a client that sends nothing, half a line, invalid JSON or over 16 MB does not stop the next call.
-- [ ] Implement. One connection for each call, one line of JSON each way. Path: `$XDG_RUNTIME_DIR/magenta-<hash of the folder's path>.sock`, so that a scratch folder never reaches the real app; without the variable, `/run/user/<user id>`. That folder belongs to the user alone. One thread waits in `accept`, which costs nothing; each connection gets its own thread and 5 seconds to send its line.
-- [ ] Commit: `Add the private socket for agents`
+- [x] Failing tests: a request gets its answer; two at once both do; nobody listening gives the "not open" message; a socket file left by a killed program is replaced; dropping `Listening` removes the file; the file can be used by this user only; a client that sends nothing, half a line, invalid JSON or over 16 MB does not stop the next call.
+- [x] Implement. One connection for each call, one line of JSON each way. Path: `$XDG_RUNTIME_DIR/magenta-<hash of the folder's path>.sock`, so that a scratch folder never reaches the real app; without the variable, `/run/user/<user id>`. That folder belongs to the user alone. One thread waits in `accept`, which costs nothing; each connection gets its own thread and 5 seconds to send its line.
+- [x] Commit: `Add the private socket for agents`
 
 ### Task 3: `magenta-mcp`
 **Files:** create `crates/agent/src/{mcp,tools}.rs`, `src/bin/magenta-mcp.rs`; modify `package.json`; tests in `crates/agent/tests/mcp.rs`, which run the real program
 
-- [ ] Failing tests, one line in and one line out: `server/discover` with protocol `2026-07-28`; an unsupported version gives `-32022` with `supported` and `requested`; `initialize` for `2025-11-25`, then `notifications/initialized` without an answer, then `ping`; `tools/list` in both, with `resultType`, `ttlMs` and `cacheScope` in the new one; an unknown method gives `-32601`, an unknown tool `-32602`, a line that is not JSON `-32700`, and the next line still works; the end of stdin stops the program.
-- [ ] Failing tests for calls: arguments reach the app unchanged; every problem the agent can correct comes back as a result with `isError: true` and the reason; a property written twice inside `ops` is refused with its name; nothing but messages is written to stdout.
-- [ ] Implement as one loop over stdin. Read `arguments` as raw text (`RawValue`) and pass it to `parse_json`, so that nothing is lost before the check.
-- [ ] `npm start` and `npm run dev` also build `magenta-mcp`.
-- [ ] Commit: `Add magenta-mcp, the way in for agents`
+- [x] Failing tests, one line in and one line out: `server/discover` with protocol `2026-07-28`; an unsupported version gives `-32022` with `supported` and `requested`; `initialize` for `2025-11-25`, then `notifications/initialized` without an answer, then `ping`; `tools/list` in both, with `resultType`, `ttlMs` and `cacheScope` in the new one; an unknown method gives `-32601`, an unknown tool `-32602`, a line that is not JSON `-32700`, and the next line still works; the end of stdin stops the program.
+- [x] Failing tests for calls: arguments reach the app unchanged; every problem the agent can correct comes back as a result with `isError: true` and the reason; a property written twice inside `ops` is refused with its name; nothing but messages is written to stdout.
+- [x] Implement as one loop over stdin. Read `arguments` as raw text (`RawValue`) and pass it to `parse_json`, so that nothing is lost before the check.
+- [x] `npm start` and `npm run dev` also build `magenta-mcp`.
+- [x] Commit: `Add magenta-mcp, the way in for agents`
 
 ### Task 4: Agents in the app
 **Files:** create `src-tauri/src/agents.rs`; modify `src-tauri/src/{lib,state,commands}.rs`, `src/web/{design.ts,Editor.tsx}`
 
 **Produces:** `State::answer(&mut self, Request) -> Reply`, `State::select(&mut self, Option<String>)`, command `select`
 
-- [ ] Failing tests on `State`: each tool with no design open; an edit and an undo for a design that is not the open one change nothing; undo says whether there was anything; `selected` follows `select`, is null after its node is deleted, and is cleared when a design is opened or closed.
-- [ ] Implement. An agent's call goes through `commands::change`, so the window is told in the same way, and a panic still gives an answer.
-- [ ] Start listening once this copy holds the designs folder, so a second Magenta never takes the agents over. It starts when the first is closed and its own list loads. Stop listening on exit, before `finish_saving`.
-- [ ] The editor sends the selection when it changes, through the queue in `design.ts`.
-- [ ] Try in the real window: an edit appears without a click; Ctrl+Z undoes the agent's whole batch; two agents edit at once; the window closes during a call; the app is killed and started again; a second copy.
-- [ ] Commit: `Let agents draw in the open design`
+- [x] Failing tests on `State`: each tool with no design open; an edit and an undo for a design that is not the open one change nothing; undo says whether there was anything; `selected` follows `select`, is null after its node is deleted, and is cleared when a design is opened or closed.
+- [x] Implement. An agent's call goes through `commands::change`, so the window is told in the same way, and a panic still gives an answer.
+- [x] Start listening once this copy holds the designs folder, so a second Magenta never takes the agents over. It starts when the first is closed and its own list loads. Stop listening on exit, before `finish_saving`.
+- [x] The editor sends the selection when it changes, through the queue in `design.ts`.
+- [x] Try in the real window: an edit appears without a click; Ctrl+Z undoes the agent's whole batch; two agents edit at once; the window closes during a call; the app is killed and started again; a second copy.
+- [x] Commit: `Let agents draw in the open design`
 
 ### Task 5: Try it with Claude Code, and document it
-- [ ] Run Claude Code itself twice (`claude -p --strict-mcp-config --mcp-config <file>`) on a scratch folder. This uses the user's plan, so not more often without asking. First: build a landing page for a made-up product. Second: fix a design after an edit that is refused.
-- [ ] Done when it takes under ten calls, and the agent explains the error correctly. If an agent stumbles on a description or a message, improve the text and add a test where one fits.
-- [ ] Measure every limit above and write the results in `docs/decisions.md`. Change decision 9, and add one for writing the protocol ourselves.
-- [ ] README: connect Claude Code with `claude mcp add --transport stdio --scope user magenta -- "$PWD/target/release/magenta-mcp"`. The user runs this; it changes their own settings.
-- [ ] Update `CLAUDE.md` (map), `docs/features/agent-tools.md` and `docs/status.md`.
-- [ ] Commit: `Document the agent tools`
+- [x] Run Claude Code itself twice (`claude -p --strict-mcp-config --mcp-config <file>`) on a scratch folder. This uses the user's plan, so not more often without asking. First: build a landing page for a made-up product. Second: fix a design after an edit that is refused.
+- [x] Done when it takes under ten calls, and the agent explains the error correctly. If an agent stumbles on a description or a message, improve the text and add a test where one fits.
+- [x] Measure every limit above and write the results in `docs/decisions.md`. Change decision 9, and add one for writing the protocol ourselves.
+- [x] README: connect Claude Code with `claude mcp add --transport stdio --scope user magenta -- "$PWD/target/release/magenta-mcp"`. The user runs this; it changes their own settings.
+- [x] Update `CLAUDE.md` (map), `docs/features/agent-tools.md` and `docs/status.md`.
+- [x] Commit: `Document the agent tools`
 
 ## Not in this stage
 Screenshots, so an agent cannot see its work yet (stage 6). Creating or opening designs by an agent. Moving the canvas to what an agent just drew. Installing both programs (stage 9).
