@@ -32,3 +32,9 @@ Moving from a browser version (TypeScript, works today) to a desktop app: Tauri 
 - `npm run check`, `npm test` and `npm run build` pass, with a test for new behaviour in core or server.
 - Try it in the running app.
 - Update its feature file and `docs/status.md`. Record a lasting choice in `docs/decisions.md`.
+
+## Shipping: `/ship`
+- Every change gets its own new branch from the latest main: `git fetch origin && git switch -c <short-name> --no-track origin/main`. One topic per branch.
+- Never commit on `main` or push to it. Changes reach it only as a pull request, and only the user merges.
+- When the change is done and the checks above pass, ask the user to type `/ship`. It is built into Claude Code: it pushes the branch, opens the pull request and reviews it. Do not add a project skill with that name; it would not load.
+- After the merge, start the next change from the new `main`, not from the old branch.
