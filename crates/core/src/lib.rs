@@ -1,0 +1,20 @@
+//! The Magenta document: its format, the operations that change it, and undo.
+//!
+//! Pure on purpose. Nothing here opens files, talks to a network or draws.
+
+mod doc;
+mod error;
+mod history;
+mod json;
+mod node;
+mod op;
+#[cfg(test)]
+mod typescript;
+mod value;
+
+pub use doc::{Doc, Version};
+pub use error::EditError;
+pub use history::History;
+pub use node::{Align, FillRule, FrameNode, Justify, Layout, Node, Shadow, TextAlign, TextNode, VectorNode};
+pub use op::{Create, Delete, Move, Op, SetToken, Update, apply_ops, parse_ops};
+pub use value::{Color, HexColor, Id, Measure, Number, Size, SizeWord, TokenName, TokenValue};

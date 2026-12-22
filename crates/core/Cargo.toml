@@ -1,0 +1,22 @@
+[package]
+name = "magenta-core"
+version = "0.0.0"
+description = "The Magenta document, its operations and undo. No files, network or windows."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+# Without float_roundtrip, a long decimal can change each time a file is opened.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_path_to_error = "0.1"
+thiserror = "2"
+
+[dev-dependencies]
+# Writes the TypeScript types. It does not know every serde attribute, and says so for each one.
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
+
+[lints]
+workspace = true

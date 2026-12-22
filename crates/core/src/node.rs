@@ -1,0 +1,576 @@
+//! The three kinds of node. Shared properties are written out in each kind on purpose:
+//! serde's `flatten` would drop the list of valid names from its errors.
+
+use crate::json::{Object, located, word};
+use crate::value::{Color, HexColor, Id, Measure, Number, Size, shown};
+use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde_json::{Map, Value};
+
+const MAX_SHADOWS: usize = 8;
+
+/// One thing on the canvas.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Node {
+    Frame(FrameNode),
+    Text(TextNode),
+    Vector(VectorNode),
+}
+
+/// A box that can hold other nodes and lay them out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FrameNode {
+    pub(crate) id: Id,
+    #[serde(deserialize_with = "name")]
+    pub(crate) name: String,
+    /// Used at the top level, or inside a frame whose layout is "none".
+    #[serde(default)]
+    pub(crate) x: Number,
+    #[serde(default)]
+    pub(crate) y: Number,
+    #[serde(default)]
+    pub(crate) w: Size,
+    #[serde(default)]
+    pub(crate) h: Size,
+    #[serde(default = "one", deserialize_with = "opacity")]
+    pub(crate) opacity: Number,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) fill: Option<Color>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) stroke: Option<Color>,
+    #[serde(default = "one_px")]
+    pub(crate) stroke_width: Measure,
+    #[serde(default)]
+    pub(crate) radius: Measure,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) layout: Layout,
+    #[serde(default)]
+    pub(crate) gap: Measure,
+    #[serde(default)]
+    pub(crate) padding: Measure,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) align: Align,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) justify: Justify,
+    #[serde(default)]
+    pub(crate) clip: bool,
+    /// Drawn first to last, the first on top.
+    #[serde(default, deserialize_with = "shadows")]
+    pub(crate) shadows: Vec<Shadow>,
+    #[serde(default)]
+    pub(crate) children: Vec<Id>,
+}
+
+/// A piece of text in one style.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TextNode {
+    pub(crate) id: Id,
+    #[serde(deserialize_with = "name")]
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) x: Number,
+    #[serde(default)]
+    pub(crate) y: Number,
+    #[serde(default)]
+    pub(crate) w: Size,
+    #[serde(default)]
+    pub(crate) h: Size,
+    #[serde(default = "one", deserialize_with = "opacity")]
+    pub(crate) opacity: Number,
+    pub(crate) text: String,
+    #[serde(default = "ink")]
+    pub(crate) color: Color,
+    #[serde(default = "inter", deserialize_with = "font")]
+    pub(crate) font: String,
+    #[serde(default = "body_size")]
+    pub(crate) size: Measure,
+    #[serde(default = "regular", deserialize_with = "weight")]
+    pub(crate) weight: u16,
+    /// A multiple of the font size.
+    #[serde(default = "body_line_height", deserialize_with = "line_height")]
+    pub(crate) line_height: Number,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) text_align: TextAlign,
+}
+
+/// One SVG path, such as an icon.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VectorNode {
+    pub(crate) id: Id,
+    #[serde(deserialize_with = "name")]
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) x: Number,
+    #[serde(default)]
+    pub(crate) y: Number,
+    #[serde(default)]
+    pub(crate) w: Size,
+    #[serde(default)]
+    pub(crate) h: Size,
+    #[serde(default = "one", deserialize_with = "opacity")]
+    pub(crate) opacity: Number,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) fill: Option<Color>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) stroke: Option<Color>,
+    #[serde(default = "one_px")]
+    pub(crate) stroke_width: Measure,
+    /// Left, top, width and height.
+    #[serde(deserialize_with = "view_box")]
+    pub(crate) view_box: [Number; 4],
+    /// SVG path data.
+    pub(crate) path: String,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) fill_rule: FillRule,
+}
+
+/// A shadow behind a frame.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Shadow {
+    #[serde(default)]
+    pub(crate) x: Number,
+    #[serde(default)]
+    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "blur")]
+    pub(crate) blur: Number,
+    #[serde(default)]
+    pub(crate) spread: Number,
+    pub(crate) color: Color,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    #[default]
+    None,
+    Row,
+    Column,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+    End,
+    Stretch,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum Justify {
+    #[default]
+    Start,
+    Center,
+    End,
+    Between,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum TextAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum FillRule {
+    #[default]
+    Nonzero,
+    Evenodd,
+}
+
+impl Node {
+    pub fn id(&self) -> &Id {
+        match self {
+            Self::Frame(node) => &node.id,
+            Self::Text(node) => &node.id,
+            Self::Vector(node) => &node.id,
+        }
+    }
+
+    /// The node's type as the format spells it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Frame(_) => "frame",
+            Self::Text(_) => "text",
+            Self::Vector(_) => "vector",
+        }
+    }
+
+    /// Ids of the nodes inside this one. Only frames have any.
+    pub fn children(&self) -> &[Id] {
+        match self {
+            Self::Frame(node) => &node.children,
+            Self::Text(_) | Self::Vector(_) => &[],
+        }
+    }
+
+    /// Every property this type of node can have, as the format spells it.
+    #[rustfmt::skip]
+    pub fn property_names(&self) -> &'static [&'static str] {
+        match self {
+            Self::Frame(_) => &[
+                "id", "name", "type", "x", "y", "w", "h", "opacity", "fill", "stroke", "strokeWidth", "radius", "layout",
+                "gap", "padding", "align", "justify", "clip", "shadows", "children",
+            ],
+            Self::Text(_) => &[
+                "id", "name", "type", "x", "y", "w", "h", "opacity", "text", "color", "font", "size", "weight",
+                "lineHeight", "textAlign",
+            ],
+            Self::Vector(_) => &[
+                "id", "name", "type", "x", "y", "w", "h", "opacity", "fill", "stroke", "strokeWidth", "viewBox", "path",
+                "fillRule",
+            ],
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Node {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut map = Map::deserialize(deserializer)?;
+        let kind = map.remove("type").unwrap_or(Value::Null);
+        let rest = Value::Object(map);
+        match kind.as_str() {
+            Some("frame") => located(rest).map(Self::Frame),
+            Some("text") => located(rest).map(Self::Text),
+            Some("vector") => located(rest).map(Self::Vector),
+            _ => Err(D::Error::custom(format!(
+                "{} is not a type of node; use frame, text or vector",
+                shown(&kind)
+            ))),
+        }
+    }
+}
+
+/// The property can be left out, but not set to null.
+pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
+fn one() -> Number {
+    Number::new(1.0)
+}
+fn one_px() -> Measure {
+    Measure::Px(one())
+}
+fn ink() -> Color {
+    Color::Hex(HexColor::ink())
+}
+fn inter() -> String {
+    "Inter".to_owned()
+}
+fn body_size() -> Measure {
+    Measure::Px(Number::new(16.0))
+}
+fn regular() -> u16 {
+    400
+}
+fn body_line_height() -> Number {
+    Number::new(1.4)
+}
+
+pub(crate) fn name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    if name.is_empty() {
+        Err(D::Error::custom("a name cannot be empty"))
+    } else {
+        Ok(name)
+    }
+}
+
+/// Only plain characters, because the name ends up in CSS.
+fn font<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let font = String::deserialize(deserializer)?;
+    if !font.is_empty()
+        && font
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b' '))
+    {
+        Ok(font)
+    } else {
+        Err(D::Error::custom(format!(
+            "{} is not a font name; use letters, digits, spaces, _ or -",
+            shown(format_args!("{font:?}"))
+        )))
+    }
+}
+
+fn number_where<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    allowed: &str,
+    accept: impl FnOnce(f64) -> bool,
+) -> Result<Number, D::Error> {
+    let number = Number::deserialize(deserializer)?;
+    if accept(number.get()) {
+        Ok(number)
+    } else {
+        Err(D::Error::custom(format!(
+            "{} is not allowed; use a number {allowed}",
+            number.get()
+        )))
+    }
+}
+
+fn opacity<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    number_where(deserializer, "from 0 to 1", |n| (0.0..=1.0).contains(&n))
+}
+fn line_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    number_where(deserializer, "above 0", |n| n > 0.0)
+}
+fn blur<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    number_where(deserializer, "from 0", |n| n >= 0.0)
+}
+fn weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u16, D::Error> {
+    let whole = |n: f64| (100.0..=900.0).contains(&n) && n.fract() == 0.0;
+    number_where(deserializer, "from 100 to 900, without decimals", whole).map(|n| n.get() as u16)
+}
+
+fn view_box<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[Number; 4], D::Error> {
+    let view_box = <[Number; 4]>::deserialize(deserializer)?;
+    let [_, _, width, height] = view_box;
+    if width.get() > 0.0 && height.get() > 0.0 {
+        Ok(view_box)
+    } else {
+        Err(D::Error::custom(
+            "the width and height, which come third and fourth, must be above 0",
+        ))
+    }
+}
+
+fn shadows<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Shadow>, D::Error> {
+    let shadows = Vec::<Object<Shadow>>::deserialize(deserializer)?;
+    if shadows.len() <= MAX_SHADOWS {
+        Ok(shadows.into_iter().map(|Object(shadow)| shadow).collect())
+    } else {
+        Err(D::Error::custom(format!(
+            "a frame can have at most {MAX_SHADOWS} shadows; got {}",
+            shadows.len()
+        )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn parse(json: Value) -> Result<Node, String> {
+        serde_json::from_value(json).map_err(|e| e.to_string())
+    }
+
+    /// A valid node of the given type with some properties replaced or added.
+    fn with(kind: &str, props: Value) -> Value {
+        let mut node = json!({ "id": "n", "name": "N", "type": kind });
+        if kind == "text" {
+            node["text"] = json!("Hello");
+        }
+        if kind == "vector" {
+            node["viewBox"] = json!([0, 0, 24, 24]);
+            node["path"] = json!("M0 0h24v24z");
+        }
+        for (key, value) in props.as_object().expect("props are an object") {
+            node[key] = value.clone();
+        }
+        node
+    }
+
+    fn full_nodes() -> [Value; 3] {
+        let shape = json!({ "x": 1.5, "y": -2, "w": 300, "h": "fill", "opacity": 0.5, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
+        let frame = json!({
+            "radius": "$radius", "layout": "row", "gap": 8, "padding": 12, "align": "center", "justify": "between", "clip": true,
+            "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }], "children": ["a", "b"],
+        });
+        let text = json!({
+            "x": 1, "y": 2, "w": "fill", "h": "hug", "opacity": 1, "text": "", "color": "$ink", "font": "Noto Sans",
+            "size": "$body", "weight": 700, "lineHeight": 1.25, "textAlign": "right",
+        });
+        let mut full_frame = with("frame", shape.clone());
+        for (key, value) in frame.as_object().expect("object") {
+            full_frame[key] = value.clone();
+        }
+        let mut vector = with("vector", shape);
+        vector["fillRule"] = json!("evenodd");
+        [full_frame, with("text", text), vector]
+    }
+
+    #[test]
+    fn text_gets_its_defaults() {
+        let node = parse(with("text", json!({}))).expect("valid text");
+        assert_eq!(
+            serde_json::to_value(node).expect("serializes"),
+            json!({
+                "id": "n", "name": "N", "type": "text", "x": 0, "y": 0, "w": "hug", "h": "hug", "opacity": 1, "text": "Hello",
+                "color": "#1A1A1A", "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "textAlign": "left",
+            })
+        );
+    }
+
+    #[test]
+    fn frames_and_shadows_get_their_defaults() {
+        let node = parse(with("frame", json!({ "shadows": [{ "color": "$brand" }] }))).expect("valid frame");
+        assert_eq!(
+            serde_json::to_value(node).expect("serializes"),
+            json!({
+                "id": "n", "name": "N", "type": "frame", "x": 0, "y": 0, "w": "hug", "h": "hug", "opacity": 1, "strokeWidth": 1,
+                "radius": 0, "layout": "none", "gap": 0, "padding": 0, "align": "start", "justify": "start", "clip": false,
+                "shadows": [{ "x": 0, "y": 0, "blur": 0, "spread": 0, "color": "$brand" }], "children": [],
+            })
+        );
+    }
+
+    #[test]
+    fn every_type_survives_a_round_trip() {
+        for json in full_nodes() {
+            let node = parse(json.clone()).expect("valid node");
+            assert_eq!(serde_json::to_value(node).expect("serializes"), json);
+        }
+    }
+
+    #[test]
+    fn property_names_match_the_format() {
+        for json in full_nodes() {
+            let node = parse(json.clone()).expect("valid node");
+            let mut names = node.property_names().to_vec();
+            names.sort_unstable();
+            let mut keys: Vec<&str> = json.as_object().expect("object").keys().map(String::as_str).collect();
+            keys.sort_unstable();
+            assert_eq!(names, keys);
+        }
+    }
+
+    #[test]
+    fn errors_name_the_property_and_what_is_allowed() {
+        let cases = [
+            (
+                "frame",
+                json!({ "w": "big" }),
+                vec![r#"w: "big" is not a size; use a number from 0, "hug" or "fill""#],
+            ),
+            (
+                "frame",
+                json!({ "shadows": [{ "color": "#000000" }, { "y": "4", "color": "#000000" }] }),
+                vec!["shadows[1].y", "number"],
+            ),
+            (
+                "frame",
+                json!({ "shadows": [{ "color": "#000000", "blurr": 2 }] }),
+                vec!["blurr", "blur"],
+            ),
+            ("text", json!({ "lineheight": 1.2 }), vec!["lineheight", "lineHeight"]),
+            ("rect", json!({}), vec!["rect", "use frame, text or vector"]),
+            ("frame", json!({ "fill": "red" }), vec!["fill", "#RRGGBB"]),
+            ("frame", json!({ "opacity": 1.5 }), vec!["opacity", "0 to 1"]),
+            ("text", json!({ "weight": 950 }), vec!["weight", "100 to 900"]),
+            ("text", json!({ "weight": 400.5 }), vec!["weight", "100 to 900"]),
+            ("text", json!({ "lineHeight": 0 }), vec!["lineHeight", "above 0"]),
+            ("text", json!({ "font": "Inter; color: red" }), vec!["font"]),
+            ("frame", json!({ "fill": null }), vec!["fill", "null is not a color"]),
+            (
+                "vector",
+                json!({ "stroke": null }),
+                vec!["stroke", "null is not a color"],
+            ),
+            ("frame", json!({ "gap": -1 }), vec!["gap", "from 0"]),
+            ("frame", json!({ "name": "" }), vec!["name", "empty"]),
+            ("frame", json!({ "id": "a b" }), vec!["id", "letters, digits"]),
+            ("frame", json!({ "align": "middle" }), vec!["align", "middle", "center"]),
+            (
+                "vector",
+                json!({ "viewBox": [0, 0, 0, 24] }),
+                vec!["viewBox", "above 0"],
+            ),
+        ];
+        for (kind, props, wanted) in cases {
+            let error = parse(with(kind, props.clone())).expect_err(&format!("{kind} {props} is invalid"));
+            for text in wanted {
+                assert!(
+                    error.contains(text),
+                    "{kind} {props}: {error:?} should mention {text:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_huge_wrong_value_gets_a_short_error() {
+        let huge = "é".repeat(100_000);
+        for (kind, property) in [
+            ("frame", "fill"),
+            ("frame", "w"),
+            ("frame", "gap"),
+            ("frame", "id"),
+            ("text", "font"),
+        ] {
+            let mut props = json!({});
+            props[property] = json!(huge);
+            let error = parse(with(kind, props)).expect_err("invalid");
+            assert!(
+                error.chars().count() < 250,
+                "{property}: {} characters",
+                error.chars().count()
+            );
+        }
+    }
+
+    /// serde also reads structs from lists and words from objects. Both would hide a mistake.
+    #[test]
+    fn objects_and_words_cannot_be_written_another_way() {
+        let error = parse(with("frame", json!({ "shadows": [[0, 4, 16, 0, "#00000033"]] }))).expect_err("a list");
+        assert!(
+            error.contains("shadows[0]") && error.contains("named properties"),
+            "{error}"
+        );
+        let words = [
+            ("frame", "layout", "row"),
+            ("frame", "align", "end"),
+            ("frame", "justify", "end"),
+            ("text", "textAlign", "right"),
+            ("vector", "fillRule", "evenodd"),
+        ];
+        for (kind, property, word) in words {
+            let mut props = json!({});
+            props[property] = json!({ word: null });
+            let error = parse(with(kind, props)).expect_err(property);
+            assert!(error.contains(property), "{error}");
+        }
+    }
+
+    #[test]
+    fn at_most_eight_shadows() {
+        let shadows = |n: usize| with("frame", json!({ "shadows": vec![json!({ "color": "#000000" }); n] }));
+        assert!(parse(shadows(8)).is_ok());
+        assert!(parse(shadows(9)).expect_err("too many").contains("at most 8"));
+    }
+
+    #[test]
+    fn a_node_without_a_type_says_which_exist() {
+        assert!(
+            parse(json!({ "id": "n", "name": "N" }))
+                .expect_err("no type")
+                .contains("frame, text or vector")
+        );
+    }
+}

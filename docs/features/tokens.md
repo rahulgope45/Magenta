@@ -4,6 +4,7 @@
 
 ## Works now
 - Color and number tokens, used as `$name`
+- Shadow colors take tokens too (Rust core only)
 - Missing or wrong-type tokens are rejected, and so is deleting one in use
 
 ## To do
