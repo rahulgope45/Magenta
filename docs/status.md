@@ -10,8 +10,8 @@ Update this when a stage or feature changes state.
 | 2 Risk test: window, sample card, screenshot | Passed: [results](decisions.md#stage-2-results-2026-12-22) |
 | 3 Core in Rust | Done: [plan](plans/03-core-rust.md) |
 | 4 App: window, canvas, files, autosave | Done: [results](decisions.md#stage-4-results-2026-12-22), [plan](plans/04-app.md) |
-| 5 Agent tools | **In progress**: [plan](plans/05-agent-tools.md) |
-| 6 Screenshots and checks: first daily-use version | Planned |
+| 5 Agent tools | Done: [results](decisions.md#stage-5-results-2026-12-23), [plan](plans/05-agent-tools.md) |
+| 6 Screenshots and checks: first daily-use version | **Next**: needs a plan |
 | 7 Editing by hand | Planned |
 | 8 Text styles and components | Planned |
 | 9 Export and install | Planned |
@@ -21,7 +21,7 @@ Update this when a stage or feature changes state.
 | Feature | State |
 |---|---|
 | [Canvas](features/canvas.md) | Started: draws, pans, zooms, selects |
-| [Agent tools](features/agent-tools.md) | Stage 5: the browser version had read, edit and undo |
+| [Agent tools](features/agent-tools.md) | Started: read, edit and undo from Claude Code |
 | [Storage](features/storage.md) | Started: many designs, autosave, undo |
 | [Tokens and text styles](features/tokens.md) | Started: color and number tokens |
 | [Screenshot and checks](features/checks.md) | Planned |

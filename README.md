@@ -1,6 +1,6 @@
 # Magenta
 
-A desktop design app for Linux, shared by you and your coding agent. Early days: you can create and open designs, look around and undo. The tools that let an agent draw come back in stage 5. See [docs/status.md](docs/status.md).
+A desktop design app for Linux, shared by you and your coding agent. Early days: your agent draws in the design you have open, while you watch, look around and undo. See [docs/status.md](docs/status.md).
 
 ## Run it
 
@@ -13,6 +13,16 @@ npm start
 
 The first start builds the app and takes a few minutes. `npm run dev` starts it with live reload, for working on Magenta itself.
 
+## Let Claude Code draw
+
+Connect it once, from this folder, after `npm start` has built the app:
+
+```sh
+claude mcp add --transport stdio --scope user magenta -- "$PWD/target/release/magenta-mcp"
+```
+
+Then open a design in Magenta and ask Claude Code to draw in it. Ctrl+Z undoes what it did, one call at a time. To disconnect it: `claude mcp remove --scope user magenta`.
+
 ## Your designs
 
 Each design is one readable JSON file in `~/Magenta`, saved after every change. To use another folder:
@@ -20,6 +30,8 @@ Each design is one readable JSON file in `~/Magenta`, saved after every change. 
 ```sh
 MAGENTA_DIR=~/work/designs npm start
 ```
+
+Claude Code needs the same folder: add `--env MAGENTA_DIR="$HOME/work/designs"` before `--transport`.
 
 ## License
 

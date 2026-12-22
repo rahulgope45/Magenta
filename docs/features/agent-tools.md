@@ -3,16 +3,16 @@
 **Goal:** Let an agent draw a whole screen in a few calls.
 
 ## Works now
-Nothing until stage 5. The browser version had `read_document`, `edit_document` and `undo`.
+- `magenta-mcp`, started by Claude Code, passes calls to the open app (decisions 9, 19 and 20). The README says how to connect it.
+- `read_design`: the tree, tokens and selection, or one node with what is in it. Large designs are cut by level, and say what is left out.
+- `edit_design`: up to 500 operations, all or none, as one undo step. It appears in the window at once.
+- `undo`: the latest step, whoever made it.
+- Clear answers when Magenta is closed, no design is open, or the user opened another one.
 
 ## To do
-- `magenta mcp` through a private socket (decision 9), with those three tools
-- Read one subtree instead of the whole document
-- Report the current selection, so "make this bigger" works
-- Ask whether to replicate or redesign when given a reference
-
-## Done when
-An agent can build a landing page in under ten calls and explain any error it hits.
+- Let the agent see its work (stage 6, see [checks](checks.md))
 
 ## Notes
-Keep the total near ten tools (decision 4). `parse_ops` takes JSON that is already parsed, so in stage 5 check that a property written twice in an agent's message is refused, not dropped.
+- Keep the total near ten tools (decision 4).
+- `crates/core/src/ops.schema.json` is written by hand. Its tests compare it with the Rust types, so a new property needs both.
+- Descriptions and messages are what the agent goes by. After changing them, try a real run: `claude -p --strict-mcp-config --mcp-config <file>` with `MAGENTA_DIR` set to a scratch folder.
