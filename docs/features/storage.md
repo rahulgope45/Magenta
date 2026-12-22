@@ -3,17 +3,18 @@
 **Goal:** Never lose work.
 
 ## Works now
-- Opens one file, set by `MAGENTA_FILE`
-- Saves after every change through a temporary file
-- Refuses to open a damaged file rather than overwrite it
+- Designs in `~/Magenta`, or the folder in `MAGENTA_DIR`; list, create and open them
+- Saves after every change, in one step, before the change is shown
+- A damaged file is left as it is, and the others still open
+- Refuses to save over a change made by another program (decision 17)
+- One copy of Magenta at a time (decision 16)
 
 ## To do
-- List, create and switch documents in `~/Magenta` (decision 10)
-- Recent designs on the start screen
+- Rename, copy and delete designs
 - Pages
 
 ## Done when
 Several designs can be managed without restarting.
 
 ## Notes
-Code: `src/server/store.ts`. Opening files by name must stay inside the designs folder. Test a crash while saving, a damaged file, and two copies of the app open.
+Code: `crates/store`. `DesignName` is what keeps files inside the folder, so never build a path from plain text.

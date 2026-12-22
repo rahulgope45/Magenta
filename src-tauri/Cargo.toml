@@ -1,0 +1,25 @@
+[package]
+name = "magenta"
+version = "0.0.0"
+description = "A design canvas shared by you and your coding agent."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Uses the built interface in dist. Without it, the app loads the live one from `npm run dev`.
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = "~2.8"
+
+[dependencies]
+magenta-core = { path = "../crates/core" }
+magenta-store = { path = "../crates/store" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = "~2.13"
+
+[lints]
+workspace = true

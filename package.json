@@ -9,22 +9,21 @@
   },
   "scripts": {
     "dev": "node scripts/dev.ts",
+    "start": "vite build && cargo run --release -p magenta --features custom-protocol",
     "check": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
     "build": "vite build"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.6.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "ws": "^8.23.4",
-    "zod": "^4.6.7"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"

@@ -1,5 +1,5 @@
 //! Operations, through the public API: JSON in, a new document or a clear error out.
-//! The first group is `src/core/ops.test.ts` rewritten.
+//! The first group comes from the first version, which was in TypeScript.
 
 use magenta_core::{Doc, apply_ops, parse_ops};
 use serde_json::{Value, json};
@@ -192,6 +192,22 @@ fn index_sets_the_order_and_past_the_end_means_last() {
         children(&run(&list(), create(99)).expect("creates"), "list"),
         json!(["a", "b", "c", "d"])
     );
+}
+
+/// Otherwise the design could be made, but not opened again.
+#[test]
+fn a_batch_cannot_nest_deeper_than_a_file_may() {
+    let node = |i: usize| json!({ "id": format!("n{i}"), "name": "F", "type": "frame" });
+    let nest = |i: usize| match i {
+        0 => json!({ "op": "create", "node": node(0) }),
+        _ => json!({ "op": "create", "node": node(i), "parent": format!("n{}", i - 1) }),
+    };
+    let ops = |json: Value| parse_ops(json).expect("valid operations");
+    let deepest = apply_ops(&untitled(), &ops((0..500).map(nest).collect())).expect("500 levels");
+    let error = apply_ops(&deepest, &ops(json!([nest(500)])))
+        .expect_err("501 levels")
+        .to_string();
+    assert!(error.contains("500"), "{error}");
 }
 
 #[test]

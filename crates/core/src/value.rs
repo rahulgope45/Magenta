@@ -2,7 +2,10 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use serde_json::Value;
-use std::fmt::{self, Display};
+use std::{
+    fmt::{self, Display},
+    sync::Arc,
+};
 
 /// The most characters of a refused value that an error repeats.
 const SHOWN: usize = 80;
@@ -95,10 +98,10 @@ impl HexColor {
     }
 }
 
-/// The id of a node.
+/// The id of a node. Shared, because every undo step holds every id.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String")]
-pub struct Id(String);
+pub struct Id(Arc<str>);
 
 impl Id {
     pub fn as_str(&self) -> &str {
@@ -111,7 +114,7 @@ impl TryFrom<String> for Id {
 
     fn try_from(text: String) -> Result<Self, String> {
         if is_name(&text) && text.len() <= 64 {
-            Ok(Self(text))
+            Ok(Self(text.into()))
         } else {
             Err(format!(
                 "{} is not an id; use 1 to 64 letters, digits, _ or -",
@@ -130,7 +133,7 @@ impl Display for Id {
 /// The name of a token, without the "$" used to refer to it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String")]
-pub struct TokenName(String);
+pub struct TokenName(Arc<str>);
 
 impl TokenName {
     pub fn as_str(&self) -> &str {
@@ -143,7 +146,7 @@ impl TryFrom<String> for TokenName {
 
     fn try_from(text: String) -> Result<Self, String> {
         if is_name(&text) {
-            Ok(Self(text))
+            Ok(Self(text.into()))
         } else {
             Err(format!(
                 "{} is not a token name; use letters, digits, _ or -, without the $",

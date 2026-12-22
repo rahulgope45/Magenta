@@ -7,7 +7,7 @@ use thiserror::Error;
 pub enum EditError {
     #[error("This is not a valid Magenta document: {0}")]
     Document(String),
-    /// The batch as a whole, before any operation ran.
+    /// The batch as a whole, not one operation in it.
     #[error("{0}")]
     Batch(String),
     #[error("Operation {index} ({op}): {message}")]

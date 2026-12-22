@@ -7,3 +7,4 @@ designs/
 target/
 # Agent working notes
 .superpowers/
+/src-tauri/gen/

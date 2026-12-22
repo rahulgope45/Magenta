@@ -1,33 +1,25 @@
 # Magenta
 
-A design canvas that runs on your computer and is shared by you and your coding agent. The agent draws through MCP; you watch, inspect and undo.
-
-Early days: this is the browser version, and a Linux desktop app is on the way. See [docs/status.md](docs/status.md).
+A desktop design app for Linux, shared by you and your coding agent. Early days: you can create and open designs, look around and undo. The tools that let an agent draw come back in stage 5. See [docs/status.md](docs/status.md).
 
 ## Run it
 
-Needs Node 24 or later.
+Needs Node 24, Rust 1.100 and WebKitGTK. On Arch: `sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 base-devel`, then `rustup default stable`.
 
 ```sh
 npm install
-npm run dev
+npm start
 ```
 
-Open http://127.0.0.1:4821. The design saves to `designs/untitled.json` after every change. To use another file:
+The first start builds the app and takes a few minutes. `npm run dev` starts it with live reload, for working on Magenta itself.
+
+## Your designs
+
+Each design is one readable JSON file in `~/Magenta`, saved after every change. To use another folder:
 
 ```sh
-MAGENTA_FILE=~/designs/brand.json npm run dev
+MAGENTA_DIR=~/work/designs npm start
 ```
-
-## Connect Claude Code
-
-Inside this folder, Claude Code finds the server through `.mcp.json` and asks you to approve it. To use it from any folder:
-
-```sh
-claude mcp add --scope user magenta -- node "$PWD/src/mcp/index.ts"
-```
-
-Magenta has to be running for the agent to draw.
 
 ## License
 

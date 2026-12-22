@@ -1,0 +1,35 @@
+//! What can go wrong with files. The messages are shown to the user as they are.
+
+use crate::name::DesignName;
+use magenta_core::EditError;
+use std::io;
+use thiserror::Error;
+
+/// Why a design could not be listed, opened or changed. The file on disk is as it was.
+#[derive(Debug, Error)]
+pub enum StoreError {
+    #[error(transparent)]
+    Edit(#[from] EditError),
+    #[error("{0}")]
+    Name(String),
+    #[error("Magenta is already open. Use that window, or close it and try again.")]
+    AlreadyOpen,
+    #[error("There already is a design called \"{0}\".")]
+    Exists(DesignName),
+    #[error("There is no design called \"{0}\".")]
+    NotFound(DesignName),
+    #[error("\"{name}\" could not be opened, and the file was left as it is. {source}")]
+    Damaged { name: DesignName, source: EditError },
+    #[error("\"{0}\" was changed by another program, so nothing was saved. Go back to the list and open it again.")]
+    ChangedOutside(DesignName),
+    #[error("Could not {doing}: {source}")]
+    Io { doing: String, source: io::Error },
+}
+
+impl StoreError {
+    /// For `map_err`: says what was being done when the system refused.
+    pub(crate) fn io(doing: impl Into<String>) -> impl FnOnce(io::Error) -> Self {
+        let doing = doing.into();
+        move |source| Self::Io { doing, source }
+    }
+}

@@ -8,30 +8,28 @@ Linux desktop design app shared by a person and a coding agent. Personal project
 3. `docs/decisions.md` before changing the stack, the document format or the tool list.
 
 ## Where the code is going
-Moving from a browser version (TypeScript, works today) to a desktop app: Tauri 2, Rust, React. Stages are in `docs/status.md`, the reasons in decisions 8 to 12.
-- `src-tauri` (stage 4): the window, open and recent files, autosave, and `magenta mcp`.
+A desktop app: Tauri 2, Rust, React. Stages are in `docs/status.md`, the reasons in decisions 8 to 12. Next is `magenta mcp`, the agent tools (stage 5).
 - Skills to load: `rust-best-practices` for Rust, `tauri-v2` for the app. Check the official Tauri docs too; the skill can be out of date.
 
-## Map of what exists now
-- `crates/core`: document, operations, tokens, undo. Pure Rust, no files or windows. The only place the format is defined. Nothing uses it until stage 4.
+## Map
+- `crates/core`: document, operations, tokens, undo. Pure Rust, no files or windows. The only place the format is defined.
+- `crates/store`: the designs folder and the open design. Saves before anything is shown.
+- `src-tauri`: the window and its commands. `state.rs` is what they act on, tested without a window.
+- `src/web`: the React interface. Draws the document and sends operations; never edits its own copy. `design.ts` has every command.
 - `src/web/generated`: TypeScript types written by `cargo test`. Never edit them; commit them with the Rust change.
-- `src/core`: the old schema and operations, still used by the browser version.
-- `src/server`: owns the open document, undo, autosave, HTTP and WebSocket.
-- `src/mcp`: agent tools. Stateless; calls the server.
-- `src/web`: React canvas. Draws the document and sends operations; never edits its own copy.
 
 ## Rules
 - Every change to a design is an operation, for people and agents alike. `crates/core/src/op.rs` defines them.
 - Write the failing test first. One commit per finished step; never push without being asked.
-- `src/core`, `src/server` and `src/mcp` get no new work; stage 4 deletes them (decision 12). `src/web` stays.
 - Schemas are strict. Reject unknown input with a message that says how to fix it.
 - Node runs the TypeScript directly: use `.ts` in imports, and no enums or parameter properties.
+- Keep it light: the laptop has 3 to 4 GB of memory free. No background timers, no idle work, no second window left open. The limits are in `docs/decisions.md` under stage 4 results; measure before and after a change that could affect them.
 - Ask before adding a dependency or an agent tool.
 - Do not copy Figma's, Pencil's or OpenPencil's code, icons or interface. No client or Octobot material in this repo.
 
 ## Before calling a feature done
 - `npm run check`, `npm test` and `npm run build` pass, and so do `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`. New behaviour has a test.
-- Try it in the running app.
+- Try it in the running app, with `MAGENTA_DIR` set to a scratch folder and never on the user's own `~/Magenta`.
 - Update its feature file and `docs/status.md`. Record a lasting choice in `docs/decisions.md`.
 
 ## Shipping: `/ship`
