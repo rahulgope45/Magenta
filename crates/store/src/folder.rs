@@ -136,6 +136,8 @@ pub(crate) fn save_new(path: &Path, text: &str) -> io::Result<()> {
         }
         linked => linked?,
     }
+    // Before the flush, so that a power cut later does not bring the hidden name back.
+    drop(temporary);
     flush_folder(path);
     Ok(())
 }
@@ -147,7 +149,12 @@ impl Temporary {
     fn write(path: &Path, text: &str, permissions: Option<fs::Permissions>) -> io::Result<Self> {
         let name = path.file_name().ok_or(io::ErrorKind::InvalidFilename)?;
         let temporary = Self(path.with_file_name(format!(".{}.tmp", name.display())));
-        let mut file = File::create(&temporary.0)?;
+        // Always a new file. One left by a crash can be the design itself under a second name: see `save_new`.
+        match fs::remove_file(&temporary.0) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        let mut file = File::create_new(&temporary.0)?;
         if let Some(permissions) = permissions {
             file.set_permissions(permissions)?;
         }
@@ -231,6 +238,23 @@ mod tests {
         fs::set_permissions(&path, Permissions::from_mode(0o444)).expect("read only");
         assert!(save(&path, "newer", || Ok(())).is_err());
         assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
+        fs::remove_dir_all(folder).expect("cleans up");
+    }
+
+    /// A crash while a design is made can leave its hidden name behind, for the same file as the design.
+    #[test]
+    fn a_name_left_by_a_crash_is_never_written_through() {
+        let folder = scratch("leftover");
+        let path = folder.join("Brand.json");
+        save_new(&path, "old").expect("creates");
+        fs::hard_link(&path, folder.join(".Brand.json.tmp")).expect("as after a crash");
+        save(&path, "new", || {
+            assert_eq!(fs::read_to_string(&path).expect("reads"), "old", "whole until the swap");
+            Ok(())
+        })
+        .expect("saves");
+        assert_eq!(fs::read_to_string(&path).expect("reads"), "new");
+        assert!(!folder.join(".Brand.json.tmp").exists());
         fs::remove_dir_all(folder).expect("cleans up");
     }
 
