@@ -4,8 +4,8 @@ mod commands;
 mod state;
 
 use state::State;
-use std::{env, mem, path::PathBuf, sync::Mutex};
-use tauri::{App, Manager, RunEvent};
+use std::{mem, sync::Mutex};
+use tauri::{Manager, RunEvent};
 
 /// Opens the window and runs until it is closed.
 ///
@@ -24,7 +24,7 @@ pub fn run() {
             commands::redo,
         ])
         .setup(|app| {
-            let folder = designs_folder(app)?;
+            let folder = magenta_store::designs_folder()?;
             app.manage(Mutex::new(State::new(folder)));
             Ok(())
         })
@@ -42,12 +42,4 @@ pub fn run() {
 fn finish_saving(state: &Mutex<State>) {
     // Never given back, so that no other change starts and is cut off halfway.
     mem::forget(state.lock());
-}
-
-/// `~/Magenta`, or the folder in `MAGENTA_DIR`, for trying things out without touching real designs.
-fn designs_folder(app: &App) -> tauri::Result<PathBuf> {
-    match env::var_os("MAGENTA_DIR") {
-        Some(folder) if !folder.is_empty() => Ok(PathBuf::from(folder)),
-        _ => Ok(app.path().home_dir()?.join("Magenta")),
-    }
 }

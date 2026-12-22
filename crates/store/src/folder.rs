@@ -3,10 +3,12 @@
 use crate::{error::StoreError, name::DesignName};
 use serde::Serialize;
 use std::{
+    env,
+    ffi::OsString,
     fs::{self, File, TryLockError},
     io::{self, Write},
     os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
     time::SystemTime,
 };
 
@@ -22,6 +24,26 @@ pub struct DesignInfo {
     pub name: DesignName,
     /// When the file last changed, in milliseconds since 1970.
     pub modified: u64,
+}
+
+/// `~/Magenta`, or the folder in `MAGENTA_DIR`, for trying things out without touching real designs.
+///
+/// # Errors
+/// When the system does not say where the user's files are.
+pub fn designs_folder() -> Result<PathBuf, StoreError> {
+    choose_folder(env::var_os("MAGENTA_DIR"), env::home_dir())
+}
+
+fn choose_folder(chosen: Option<OsString>, home: Option<PathBuf>) -> Result<PathBuf, StoreError> {
+    let folder = match (chosen.filter(|folder| !folder.is_empty()), home) {
+        (Some(chosen), _) => Ok(PathBuf::from(chosen)),
+        (None, Some(home)) if !home.as_os_str().is_empty() => Ok(home.join("Magenta")),
+        (None, _) => Err(io::Error::new(io::ErrorKind::NotFound, "HOME is not set")),
+    };
+    // The app and `magenta-mcp` can be started in different places.
+    folder
+        .and_then(path::absolute)
+        .map_err(StoreError::io("find the designs folder"))
 }
 
 /// The designs folder, held by this copy of Magenta until it is dropped.
@@ -182,6 +204,21 @@ fn flush_folder(path: &Path) {
 mod tests {
     use super::*;
     use std::{fs::Permissions, os::unix::fs::PermissionsExt};
+
+    #[test]
+    fn designs_are_in_the_home_folder_or_the_one_chosen() {
+        let choose = |chosen: &str, home: Option<&str>| choose_folder(Some(chosen.into()), home.map(PathBuf::from));
+        let home = Some("/home/me");
+        assert_eq!(
+            choose_folder(None, home.map(PathBuf::from)).expect("home"),
+            Path::new("/home/me/Magenta")
+        );
+        assert_eq!(choose("", home).expect("home"), Path::new("/home/me/Magenta"));
+        assert_eq!(choose("/tmp/try", None).expect("chosen"), Path::new("/tmp/try"));
+        let here = env::current_dir().expect("is somewhere");
+        assert_eq!(choose("try", home).expect("chosen"), here.join("try"));
+        assert!(choose("", None).expect_err("nowhere").to_string().contains("HOME"));
+    }
 
     #[test]
     fn a_failed_save_leaves_the_old_file_whole() {
