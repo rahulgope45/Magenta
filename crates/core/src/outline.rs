@@ -3,8 +3,8 @@
 use crate::{
     doc::Doc,
     error::EditError,
-    node::Node,
-    value::{Id, TokenName, TokenValue},
+    node::{Node, TextStyle},
+    value::{Id, StyleName, TokenName, TokenValue},
 };
 use serde::{Deserialize, Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
@@ -23,10 +23,11 @@ pub enum Part {
     After(String),
 }
 
-/// `{ "tokens", "nodes", "notShown" }`. Not a [`Value`], which would put a frame's id after all that is in it.
+/// `{ "tokens", "textStyles", "nodes", "notShown" }`. Not a [`Value`], which would put a frame's id after all that is in it.
 #[derive(Debug)]
 pub struct Outline<'doc> {
     tokens: &'doc BTreeMap<TokenName, TokenValue>,
+    text_styles: &'doc BTreeMap<StyleName, TextStyle>,
     top: Group<'doc>,
     /// Level by level, so the ones in the same frame are next to each other.
     items: Vec<Item<'doc>>,
@@ -56,7 +57,7 @@ impl Doc {
     }
 
     /// A design as nested nodes. Upper levels come first. What would make the text longer than `limit` characters
-    /// is left out and counted, except for tokens and the first node of a part that was asked for.
+    /// is left out and counted, except for tokens, text styles and the first node of a part that was asked for.
     ///
     /// # Errors
     /// When the node that `part` names does not exist.
@@ -69,7 +70,8 @@ impl Doc {
         let defaults = Defaults::new();
         let mut items: Vec<Item> = Vec::new();
         let mut top = Group::hidden(ids);
-        let mut length = r#"{"tokens":,"nodes":[]}"#.len() + characters(&self.tokens) + left_out(ids);
+        let around = r#"{"tokens":,"textStyles":,"nodes":[]}"#.len();
+        let mut length = around + characters(&self.tokens) + characters(&self.text_styles) + left_out(ids);
 
         // First the top, then every item in turn, whose own items are added at the end.
         let mut full = false;
@@ -108,6 +110,7 @@ impl Doc {
         }
         Ok(Outline {
             tokens: &self.tokens,
+            text_styles: &self.text_styles,
             top,
             items,
         })
@@ -224,6 +227,7 @@ impl Serialize for Outline<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("tokens", self.tokens)?;
+        map.serialize_entry("textStyles", self.text_styles)?;
         map.serialize_entry("nodes", &Items(&self.items, &self.top.shown))?;
         self.top.write_left_out(&mut map)?;
         map.end()

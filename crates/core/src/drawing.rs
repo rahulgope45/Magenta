@@ -129,7 +129,8 @@ impl Doc {
         let Node::Text(text) = node else { return None };
         let drawn = drawing.get(text.id.as_str())?;
         let written = drawn.text.as_ref().filter(|written| written.lines > 0)?;
-        let height = f64::from(written.lines) * self.measure(&text.size) * text.line_height.get();
+        let letters = self.letters(text);
+        let height = f64::from(written.lines) * self.measure(&letters.size) * letters.line_height.get();
         Some(Rect::new(written.x, drawn.y, written.w, height))
     }
 

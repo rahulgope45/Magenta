@@ -12,11 +12,11 @@ import { grow } from './tree.ts'
 // The page of the hidden window that draws one picture for an agent. src-tauri/src/look.rs opens and closes it.
 // Nothing here may wait for requestAnimationFrame: it does not fire in a hidden window.
 async function look() {
-  const { roots, tokens } = grow(await invoke<Doc>('look_design'))
+  const { roots, tokens, styles } = grow(await invoke<Doc>('look_design'))
   const picture = document.getElementById('picture')!, world = document.getElementById('world')!
   let failed: unknown
   const root = createRoot(world, { onUncaughtError: (error) => { failed = error } })
-  flushSync(() => root.render(roots.map((branch) => <NodeView key={branch.node.id} branch={branch} tokens={tokens} />)))
+  flushSync(() => root.render(roots.map((branch) => <NodeView key={branch.node.id} branch={branch} tokens={tokens} styles={styles} />)))
   if (failed) throw failed
   // Fonts start to load when the text is laid out.
   world.getBoundingClientRect()

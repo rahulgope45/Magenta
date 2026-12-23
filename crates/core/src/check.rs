@@ -5,7 +5,7 @@ use crate::{
     doc::{Doc, Style, StyleValue, styles},
     drawing::{Drawing, Rect},
     error::EditError,
-    node::{FrameNode, Node, body_size, ink, one_px},
+    node::{FrameNode, Node, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::Serialize;
@@ -114,6 +114,7 @@ impl Doc {
         let tokens = Tokens::new(self);
         for Seen { node, .. } in asked_for().filter(|seen| drawing.contains_key(seen.node.id().as_str())) {
             tokens.fixed_values(node, &mut findings);
+            self.fixed_letters(node, &mut findings);
         }
         Ok(findings)
     }
@@ -260,6 +261,26 @@ impl Doc {
             Node::Text(_) => &None,
         };
         fill.as_ref().is_some_and(|fill| shows(self.color(fill)))
+    }
+
+    /// A text that looks as a text style says, but does not follow it.
+    fn fixed_letters(&self, node: &Node, findings: &mut Findings) {
+        let Node::Text(text) = node else { return };
+        let Some(own) = text.letters().filter(|own| *own != TextStyle::default()) else {
+            return;
+        };
+        let names: Vec<String> = self
+            .text_styles
+            .iter()
+            .filter(|(_, style)| **style == own)
+            .map(|(name, _)| name.to_string())
+            .collect();
+        if !names.is_empty() {
+            findings.add(Check::FixedValue, node.id(), || {
+                let (name, names) = (shown(node.name()), and(&names));
+                format!("\"{name}\" has the letters of the text style {names}. Use the style if it means the same.")
+            });
+        }
     }
 
     fn low_contrast<'doc>(

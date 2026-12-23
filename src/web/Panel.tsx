@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Change } from './Editor.tsx'
 import { fields, fitting, SHADOW, typed, type Field } from './fields.ts'
 import type { Shadow } from './generated/Shadow.ts'
-import { resolve, type Tokens } from './token.ts'
+import { resolve, type Styles, type Tokens } from './token.ts'
 import { layoutAround, type Preview, type Tree } from './tree.ts'
 
 type Save = (value: unknown) => Promise<boolean>
@@ -11,6 +11,7 @@ type Control = {
   label: string
   value: unknown
   tokens: Tokens
+  styles: Styles
   save: Save
   /** Draws a value without saving it, or the saved one again for null. */
   show: (value: unknown) => void
@@ -120,7 +121,7 @@ function Choices({ field, label, value, tokens, save }: Control) {
   )
 }
 
-function Shadows({ value, tokens, save, show }: Control) {
+function Shadows({ value, tokens, styles, save, show }: Control) {
   const shadows = value as Shadow[]
   // The list is saved as a whole, and has no nulls for what goes back to the default.
   const put = (i: number, key: keyof Shadow, next: unknown) => shadows.map((old, other) => (other === i ? { ...old, [key]: next ?? (key === 'color' ? '' : 0) } : old))
@@ -130,7 +131,7 @@ function Shadows({ value, tokens, save, show }: Control) {
         <div key={i} role="group" aria-label={`Shadow ${i + 1}`}>
           <h3>Shadow {i + 1}<button aria-label={`Remove shadow ${i + 1}`} title="Remove" onClick={() => void save(shadows.filter((_, other) => other !== i))}>×</button></h3>
           {(Object.entries(SHADOW) as [keyof Shadow, Field][]).map(([key, field]) => (
-            <Row key={key} field={field} label={`Shadow ${i + 1} ${field.label.toLowerCase()}`} value={shadow[key]} tokens={tokens}
+            <Row key={key} field={field} label={`Shadow ${i + 1} ${field.label.toLowerCase()}`} value={shadow[key]} tokens={tokens} styles={styles}
               save={(next) => save(put(i, key, next))} show={(next) => show(next === null ? null : put(i, key, next))} />
           ))}
         </div>
@@ -152,6 +153,13 @@ function Row(control: Control) {
             {field.options.map((word) => <option key={word}>{word}</option>)}
           </select>
         )
+        : field.kind === 'style' ? (
+          // Without one, a text keeps the look it had.
+          <select aria-label={label} value={value === undefined ? '' : String(value)} onChange={(e) => void save(e.currentTarget.value || null)}>
+            <option value="">No style</option>
+            {Object.keys(control.styles).map((name) => <option key={name}>{name}</option>)}
+          </select>
+        )
         : field.kind === 'shown' ? <input aria-label={label} readOnly value={Array.isArray(value) ? value.join(' ') : String(value)} />
         : <>{field.kind === 'color' && <Swatch {...control} />}<Typed {...control} /><Choices {...control} /></>}
     </div>
@@ -170,7 +178,7 @@ export const Panel = memo(function Panel({ tree, selected, change, setPreview }:
         <div key={node.id}>
           <h2>{node.type} <small>{node.id}</small></h2>
           {fields(node, layoutAround(tree, node.id)).map(([key, field]) => (
-            <Row key={key} field={field} label={field.label} value={(node as Record<string, unknown>)[key]} tokens={tree.tokens}
+            <Row key={key} field={field} label={field.label} value={(node as Record<string, unknown>)[key]} tokens={tree.tokens} styles={tree.styles}
               save={(value) => change(node.id, { [key]: value })}
               show={(value) => setPreview(value === null ? null : { id: node.id, props: { [key]: value } })} />
           ))}

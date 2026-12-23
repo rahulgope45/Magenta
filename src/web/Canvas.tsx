@@ -27,7 +27,7 @@ const idOf = (el: Element | null | undefined) => el?.closest('[data-id]')?.getAt
 const HANDLES = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const
 
 const World = memo(function World({ tree }: { tree: Tree }) {
-  return tree.roots.map((branch) => <NodeView key={branch.node.id} branch={branch} tokens={tree.tokens} />)
+  return tree.roots.map((branch) => <NodeView key={branch.node.id} branch={branch} tokens={tree.tokens} styles={tree.styles} />)
 })
 
 type Props = {

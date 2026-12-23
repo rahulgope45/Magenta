@@ -64,6 +64,20 @@
         },
         "required": ["op", "name", "value"],
         "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "description": "Creates or replaces a text style. Every text that uses it follows.",
+        "properties": {
+          "op": { "const": "set_text_style" },
+          "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+          "style": {
+            "description": "Null deletes it.",
+            "anyOf": [{ "$ref": "#/$defs/textStyle" }, { "type": "null" }]
+          }
+        },
+        "required": ["op", "name", "style"],
+        "additionalProperties": false
       }
     ]
   },
@@ -94,6 +108,16 @@
         "color": { "$ref": "#/$defs/color" }
       },
       "required": ["color"],
+      "additionalProperties": false
+    },
+    "textStyle": {
+      "type": "object",
+      "properties": {
+        "font": { "type": "string", "default": "Inter" },
+        "size": { "$ref": "#/$defs/measure", "default": 16 },
+        "weight": { "type": "integer", "minimum": 100, "maximum": 900, "default": 400 },
+        "lineHeight": { "type": "number", "exclusiveMinimum": 0, "default": 1.4 }
+      },
       "additionalProperties": false
     },
     "frame": {
@@ -148,6 +172,10 @@
         "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
         "text": { "type": "string" },
         "color": { "$ref": "#/$defs/color", "default": "#1A1A1A" },
+        "style": {
+          "type": "string",
+          "description": "The name of a text style, instead of font, size, weight and lineHeight."
+        },
         "font": { "type": "string", "default": "Inter" },
         "size": { "$ref": "#/$defs/measure", "default": 16 },
         "weight": { "type": "integer", "minimum": 100, "maximum": 900, "default": 400 },

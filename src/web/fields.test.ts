@@ -33,6 +33,13 @@ test('each type of layer has its own properties', () => {
   for (const node of [frame(), text, vector]) assert.deepEqual(['id', 'type', 'children'].filter((key) => keys(node).includes(key)), [])
 })
 
+test('a text with a style has no letters of its own to change', () => {
+  const letters = ['font', 'size', 'weight', 'lineHeight'], styled: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', style: 'body', textAlign: 'left' }
+  assert.deepEqual(letters.filter((key) => !keys(text).includes(key)), [])
+  assert.deepEqual(letters.filter((key) => keys(styled).includes(key)), [])
+  for (const node of [text, styled]) assert.deepEqual(['color', 'style', 'textAlign'].filter((key) => !keys(node).includes(key)), [])
+})
+
 const of = (kind: Exclude<Field['kind'], 'choice'>, draft: string) => typed({ kind, label: '' }, draft)
 test('numbers are read, with spaces around them', () => {
   for (const kind of ['number', 'size', 'measure'] as const) assert.deepEqual([' 12 ', '1.5', '-3', '0'].map((draft) => of(kind, draft)), [12, 1.5, -3, 0])

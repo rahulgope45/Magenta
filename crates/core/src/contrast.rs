@@ -198,8 +198,9 @@ pub(crate) fn contrast<'doc>(
     }
     let (a, b) = (front.luminance() + 0.05, behind.luminance() + 0.05);
     let ratio = a.max(b) / a.min(b);
-    let size = doc.measure(&text.size);
-    let large = size >= 24.0 || (size >= 18.66 && text.weight >= 700);
+    let letters = doc.letters(text);
+    let size = doc.measure(&letters.size);
+    let large = size >= 24.0 || (size >= 18.66 && letters.weight >= 700);
     let needs = if large { 3.0 } else { 4.5 };
     if ratio >= needs {
         return Contrast::Fine;

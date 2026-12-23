@@ -3,9 +3,9 @@
 use crate::{
     doc::Doc,
     error::EditError,
-    json::located,
-    node::Node,
-    value::{Id, TokenName, TokenValue, shown},
+    json::{Object, located},
+    node::{LETTERS, Node, TextStyle},
+    value::{Id, StyleName, TokenName, TokenValue, shown},
 };
 use serde::{
     Deserialize, Deserializer,
@@ -28,6 +28,7 @@ pub enum Op {
     Move(Move),
     Delete(Delete),
     SetToken(SetToken),
+    SetTextStyle(SetTextStyle),
 }
 
 /// Adds a node. Its children come after it, in operations of their own.
@@ -89,6 +90,21 @@ pub struct SetToken {
     pub(crate) value: Option<TokenValue>,
 }
 
+/// Creates or replaces a text style. Null deletes it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct SetTextStyle {
+    pub(crate) name: StyleName,
+    #[serde(deserialize_with = "style")]
+    pub(crate) style: Option<TextStyle>,
+}
+
+fn style<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<TextStyle>, D::Error> {
+    let style = Option::<Object<TextStyle>>::deserialize(deserializer)?;
+    Ok(style.map(|Object(style)| style))
+}
+
 /// A place in a list of siblings.
 fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<usize>, D::Error> {
     let value = Value::deserialize(deserializer)?;
@@ -115,6 +131,7 @@ impl Op {
             Self::Move(_) => "move",
             Self::Delete(_) => "delete",
             Self::SetToken(_) => "set_token",
+            Self::SetTextStyle(_) => "set_text_style",
         }
     }
 }
@@ -158,13 +175,14 @@ fn parse_op(index: usize, json: Value) -> Result<Op, EditError> {
         Some("move") => read(index, "move", rest).map(Op::Move),
         Some("delete") => read(index, "delete", rest).map(Op::Delete),
         Some("set_token") => read(index, "set_token", rest).map(Op::SetToken),
+        Some("set_text_style") => read(index, "set_text_style", rest).map(Op::SetTextStyle),
         _ => Err(unknown_op(index, &kind)),
     }
 }
 
 fn unknown_op(index: usize, got: &Value) -> EditError {
     EditError::Batch(format!(
-        "Operation {index}: {} is not an operation; set \"op\" to create, update, move, delete or set_token",
+        "Operation {index}: {} is not an operation; set \"op\" to create, update, move, delete, set_token or set_text_style",
         shown(got)
     ))
 }
@@ -183,7 +201,7 @@ pub fn apply_ops(doc: &Doc, ops: &[Op]) -> Result<Doc, EditError> {
         })?;
     }
     next.check_depth().map_err(EditError::Batch)?;
-    next.check_tokens()?;
+    next.check_shared()?;
     Ok(next)
 }
 
@@ -197,6 +215,13 @@ fn apply(doc: &mut Doc, op: &Op) -> Result<(), String> {
             match value {
                 Some(value) => doc.tokens.insert(name.clone(), value.clone()),
                 None => doc.tokens.remove(name),
+            };
+            Ok(())
+        }
+        Op::SetTextStyle(SetTextStyle { name, style }) => {
+            match style {
+                Some(style) => doc.text_styles.insert(name.clone(), style.clone()),
+                None => doc.text_styles.remove(name),
             };
             Ok(())
         }
@@ -235,6 +260,7 @@ fn update(doc: &mut Doc, op: &Update) -> Result<(), String> {
     }
     let mut json = serde_json::to_value(node).map_err(|e| e.to_string())?;
     if let Value::Object(map) = &mut json {
+        change_style(doc, node, op, map)?;
         for (key, value) in &op.props {
             // Leaving a property out is how the format says "none" or "the default".
             if value.is_null() {
@@ -246,6 +272,25 @@ fn update(doc: &mut Doc, op: &Update) -> Result<(), String> {
     }
     let node: Node = serde_json::from_value(json).map_err(|e| e.to_string())?;
     doc.nodes.insert(op.id.clone(), Arc::new(node));
+    Ok(())
+}
+
+/// Letters give way to a new style. A text whose style is taken off keeps its look, so they come back.
+fn change_style(doc: &Doc, node: &Node, op: &Update, json: &mut Map<String, Value>) -> Result<(), String> {
+    let (Node::Text(text), Some(new)) = (node, op.props.get("style")) else {
+        return Ok(());
+    };
+    if !new.is_null() {
+        json.retain(|key, _| !LETTERS.contains(&key.as_str()));
+        return Ok(());
+    }
+    let Some(old) = &text.style else { return Ok(()) };
+    let style = doc.text_styles.get(old).ok_or_else(|| {
+        format!("the look of this text is gone; delete the text style \"{old}\" after taking it off, not before")
+    })?;
+    if let Value::Object(letters) = serde_json::to_value(style).map_err(|e| e.to_string())? {
+        json.extend(letters);
+    }
     Ok(())
 }
 

@@ -3,15 +3,16 @@ import type { Layout } from './generated/Layout.ts'
 import type { Node } from './generated/Node.ts'
 import type { Shadow } from './generated/Shadow.ts'
 import type { TextNode } from './generated/TextNode.ts'
+import type { TextStyle } from './generated/TextStyle.ts'
 import type { VectorNode } from './generated/VectorNode.ts'
 import type { Tokens } from './token.ts'
 
 /**
  * How a property is edited. `text` and `lines` may be empty, and a `word` then goes back to the default.
- * A `size` is a number, hug or fill. A `measure` is a number or a token.
+ * A `size` is a number, hug or fill. A `measure` is a number or a token. A `style` is the name of a text style.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'switch' | 'shadows' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'switch' | 'shadows' | 'style' | 'shown'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -43,14 +44,19 @@ const FRAME: Table<FrameNode> = {
   clip: { kind: 'switch', label: 'Clip' },
   shadows: { kind: 'shadows', label: 'Shadows' },
 }
-const TEXT: Table<TextNode> = {
-  ...ALL,
-  text: { kind: 'lines', label: 'Text' },
-  color: { kind: 'color', label: 'Color' },
+/** What a text style holds. A text has them too, unless it has a style. */
+export const LETTERS: Record<keyof TextStyle, Field> = {
   font: { kind: 'word', label: 'Font' },
   size: { kind: 'measure', label: 'Font size' },
   weight: { kind: 'number', label: 'Weight' },
   lineHeight: { kind: 'number', label: 'Line height' },
+}
+const TEXT: Table<TextNode> = {
+  ...ALL,
+  text: { kind: 'lines', label: 'Text' },
+  color: { kind: 'color', label: 'Color' },
+  style: { kind: 'style', label: 'Style' },
+  ...LETTERS,
   textAlign: { kind: 'choice', label: 'Align', options: ['left', 'center', 'right'] },
 }
 const VECTOR: Table<VectorNode> = {
@@ -71,7 +77,9 @@ export const SHADOW: Record<keyof Shadow, Field> = {
 /** The fields of a node in the order they are shown, without those that do nothing. `parent` is its frame's layout. */
 export function fields(node: Node, parent: Layout): [string, Field][] {
   const table = node.type === 'frame' ? FRAME : node.type === 'text' ? TEXT : VECTOR
-  const idle = [...(parent === 'none' ? [] : ['x', 'y']), ...(node.type === 'frame' && node.layout === 'none' ? ['gap', 'padding', 'align', 'justify'] : [])]
+  const idle = parent === 'none' ? [] : ['x', 'y']
+  if (node.type === 'frame' && node.layout === 'none') idle.push('gap', 'padding', 'align', 'justify')
+  if (node.type === 'text' && node.style !== undefined) idle.push(...Object.keys(LETTERS))
   return Object.entries(table).filter(([key]) => !idle.includes(key))
 }
 

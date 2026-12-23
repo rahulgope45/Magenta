@@ -6,7 +6,11 @@ pub const OPS_SCHEMA: &str = include_str!("ops.schema.json");
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{json::parse, node::Node, op::parse_ops};
+    use crate::{
+        json::parse,
+        node::{Node, TextStyle},
+        op::parse_ops,
+    };
     use serde_json::{Map, Value, json};
     use std::collections::BTreeSet;
 
@@ -106,6 +110,17 @@ mod tests {
     }
 
     #[test]
+    fn text_styles_have_the_properties_and_defaults_of_the_format() {
+        let described = &schema()["$defs"]["textStyle"];
+        let written = serde_json::to_value(TextStyle::default()).expect("serializes");
+        assert_eq!(keys(&described["properties"]), keys(&written));
+        for (name, property) in described["properties"].as_object().expect("an object") {
+            assert_eq!(property.get("default"), written.get(name), "the default of {name}");
+        }
+        assert_eq!(described["additionalProperties"], false);
+    }
+
+    #[test]
     fn operations_have_the_properties_of_the_format() {
         let schema = schema();
         assert_eq!(
@@ -125,7 +140,7 @@ mod tests {
             assert_eq!(described, expected(&error), "{name}");
 
             // Leaving any required property out is refused, and nothing else is required.
-            let mut full = json!({ "op": name, "id": "a", "name": "a", "value": 1, "parent": null, "node": smallest("frame"), "props": { "x": 1 } });
+            let mut full = json!({ "op": name, "id": "a", "name": "a", "value": 1, "style": {}, "parent": null, "node": smallest("frame"), "props": { "x": 1 } });
             let required = words(&op["required"]);
             full.as_object_mut()
                 .expect("an object")
@@ -139,7 +154,7 @@ mod tests {
         }
         assert_eq!(
             seen,
-            ["create", "update", "move", "delete", "set_token"]
+            ["create", "update", "move", "delete", "set_token", "set_text_style"]
                 .map(str::to_owned)
                 .into()
         );
