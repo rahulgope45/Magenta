@@ -11,8 +11,8 @@ Update this when a stage or feature changes state.
 | 3 Core in Rust | Done: [plan](plans/03-core-rust.md) |
 | 4 App: window, canvas, files, autosave | Done: [results](decisions.md#stage-4-results-2026-12-22), [plan](plans/04-app.md) |
 | 5 Agent tools | Done: [results](decisions.md#stage-5-results-2026-12-23), [plan](plans/05-agent-tools.md) |
-| 6 Screenshots and checks: first daily-use version | **Next**: needs a plan |
-| 7 Editing by hand | Planned |
+| 6 Look, picture and checks: first daily-use version | Done: [results](decisions.md#stage-6-results-2026-12-23), [plan](plans/06-look.md) |
+| 7 Editing by hand | **Next**: needs a plan |
 | 8 Text styles and components | Planned |
 | 9 Export and install | Planned |
 
@@ -21,10 +21,10 @@ Update this when a stage or feature changes state.
 | Feature | State |
 |---|---|
 | [Canvas](features/canvas.md) | Started: draws, pans, zooms, selects |
-| [Agent tools](features/agent-tools.md) | Started: read, edit and undo from Claude Code |
+| [Agent tools](features/agent-tools.md) | Started: read, edit, look and undo from Claude Code |
 | [Storage](features/storage.md) | Started: many designs, autosave, undo |
 | [Tokens and text styles](features/tokens.md) | Started: color and number tokens |
-| [Screenshot and checks](features/checks.md) | Planned |
+| [Look: picture and checks](features/checks.md) | Works |
 | [Components](features/components.md) | Planned |
 | [Export](features/export.md) | Planned |
 

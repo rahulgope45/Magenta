@@ -1,0 +1,178 @@
+//! What the window measured of a drawn design, and the part of it that a picture shows.
+
+use crate::{doc::Doc, error::EditError, node::Node, value::Id};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The longest side of a picture in pixels. Every current Claude model takes this without making it smaller.
+const MAX_SIDE: f64 = 1568.0;
+
+/// Text is easier to read at twice its size.
+const MAX_SCALE: f64 = 2.0;
+
+/// Room around the design, so that its edges and shadows are in the picture.
+const MARGIN: f64 = 32.0;
+
+/// What was drawn, by the id of its node. Nodes that were not drawn are missing.
+pub type Drawing = BTreeMap<String, Drawn>;
+
+/// Where a node is, in the design's own pixels.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(deny_unknown_fields)]
+pub struct Drawn {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// Only for a text.
+    pub text: Option<Written>,
+}
+
+/// How a text is laid out. Its height follows from its lines, because WebKit measures letters and not lines.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Written {
+    /// From the first word on the left to the last on the right.
+    pub x: f64,
+    pub w: f64,
+    pub lines: u32,
+    /// The last paragraph has more than one line, and the last of them is a single word.
+    pub last_word_alone: bool,
+}
+
+/// The part of the design that a picture shows, and how much larger than the design it is.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+pub struct Crop {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub scale: f64,
+}
+
+/// A box with its sides, not its size.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Rect {
+    pub(crate) left: f64,
+    pub(crate) top: f64,
+    pub(crate) right: f64,
+    pub(crate) bottom: f64,
+}
+
+/// WebKit rounds, so a pixel is not a mistake.
+const TOLERANCE: f64 = 1.0;
+
+impl Rect {
+    fn new(x: f64, y: f64, w: f64, h: f64) -> Self {
+        Self {
+            left: x,
+            top: y,
+            right: x + w,
+            bottom: y + h,
+        }
+    }
+
+    pub(crate) fn union(self, other: Self) -> Self {
+        Self {
+            left: self.left.min(other.left),
+            top: self.top.min(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+
+    /// What both have in common, or `None` when they do not touch.
+    pub(crate) fn intersection(self, other: Self) -> Option<Self> {
+        let both = Self {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.min(other.right),
+            bottom: self.bottom.min(other.bottom),
+        };
+        (both.left <= both.right && both.top <= both.bottom).then_some(both)
+    }
+
+    /// The width and height that both cover, unless it is too little to count.
+    pub(crate) fn overlap(self, other: Self) -> Option<(f64, f64)> {
+        let both = self.intersection(other)?;
+        let (w, h) = (both.right - both.left, both.bottom - both.top);
+        (w > TOLERANCE && h > TOLERANCE).then_some((w, h))
+    }
+
+    /// How far `inner` sticks out on the left, right, top and bottom, where it is more than a pixel.
+    pub(crate) fn beyond(self, inner: Self) -> [Option<f64>; 4] {
+        [
+            self.left - inner.left,
+            inner.right - self.right,
+            self.top - inner.top,
+            inner.bottom - self.bottom,
+        ]
+        .map(|px| (px > TOLERANCE).then_some(px))
+    }
+
+    pub(crate) fn contains(self, inner: Self) -> bool {
+        self.beyond(inner) == [None; 4]
+    }
+}
+
+impl Doc {
+    /// The box of a node, when it was drawn.
+    pub(crate) fn area(&self, id: &Id, drawing: &Drawing) -> Option<Rect> {
+        drawing.get(id.as_str()).map(|d| Rect::new(d.x, d.y, d.w, d.h))
+    }
+
+    /// Where the words of a text are, without the empty part of its box. `None` when there are none.
+    pub(crate) fn words(&self, node: &Node, drawing: &Drawing) -> Option<Rect> {
+        let Node::Text(text) = node else { return None };
+        let drawn = drawing.get(text.id.as_str())?;
+        let written = drawn.text.as_ref().filter(|written| written.lines > 0)?;
+        let height = f64::from(written.lines) * self.measure(&text.size) * text.line_height.get();
+        Some(Rect::new(written.x, drawn.y, written.w, height))
+    }
+
+    /// Where a node paints: only the words of a text, because the rest of its box is empty.
+    pub(crate) fn painted(&self, node: &Node, drawing: &Drawing) -> Option<Rect> {
+        match node {
+            Node::Text(_) => self.words(node, drawing),
+            Node::Frame(_) | Node::Vector(_) => self.area(node.id(), drawing),
+        }
+    }
+
+    /// The part of the design to show: one node with what is in it, or everything.
+    ///
+    /// # Errors
+    /// When the node does not exist, or nothing can be seen.
+    pub fn crop(&self, node: Option<&str>, drawing: &Drawing) -> Result<Crop, EditError> {
+        let asked_for = node.map(|id| self.find(id).map(Node::id)).transpose()?;
+        let mut left: Vec<(&Id, Option<Rect>)> = match asked_for {
+            Some(id) => vec![(id, None)],
+            None => self.roots.iter().map(|id| (id, None)).collect(),
+        };
+        let mut all: Option<Rect> = None;
+        while let Some((id, clip)) = left.pop() {
+            let node = &self.nodes[id];
+            // Something far away that nobody can see would make the rest too small to read.
+            if node.opacity() == 0.0 && asked_for != Some(id) {
+                continue;
+            }
+            let Some(area) = self.area(id, drawing) else { continue };
+            let whole = self.words(node, drawing).map_or(area, |words| area.union(words));
+            let Some(seen) = clip.map_or(Some(whole), |clip| clip.intersection(whole)) else {
+                continue;
+            };
+            all = Some(all.map_or(seen, |all| all.union(seen)));
+            let clips = matches!(&**node, Node::Frame(frame) if frame.clip);
+            let clip = if clips { Some(seen) } else { clip };
+            left.extend(node.children().iter().map(|child| (child, clip)));
+        }
+        let all =
+            all.ok_or_else(|| EditError::Batch("there is nothing to see. Is the opacity of everything 0?".to_owned()))?;
+        let (x, y) = ((all.left - MARGIN).floor(), (all.top - MARGIN).floor());
+        let (w, h) = ((all.right + MARGIN).ceil() - x, (all.bottom + MARGIN).ceil() - y);
+        let scale = MAX_SCALE.min(MAX_SIDE / w.max(h));
+        Ok(Crop { x, y, w, h, scale })
+    }
+}

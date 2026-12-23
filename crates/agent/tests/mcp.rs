@@ -1,6 +1,6 @@
 //! The real `magenta-mcp`, started as Claude Code does, with a stand-in for the app.
 
-use magenta_agent::{Listening, Part, Reply, Request, listen, socket_path};
+use magenta_agent::{Answer, Listening, Part, Reply, Request, listen, socket_path};
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -128,7 +128,7 @@ fn speaks_the_newest_protocol() {
     );
     let instructions = discovered["instructions"].as_str().expect("has instructions");
     assert!(
-        instructions.contains("Inter") && instructions.len() < 1_000,
+        instructions.contains("Inter") && instructions.contains("call look") && instructions.len() < 1_000,
         "{instructions}"
     );
 
@@ -137,7 +137,7 @@ fn speaks_the_newest_protocol() {
         assert!(result["ttlMs"].is_u64() && result["cacheScope"].is_string(), "{result}");
     }
     assert_eq!(listed["resultType"], "complete");
-    assert_eq!(listed["tools"].as_array().map(Vec::len), Some(3));
+    assert_eq!(listed["tools"].as_array().map(Vec::len), Some(4));
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn describes_the_tools() {
         .iter()
         .map(|tool| tool["name"].as_str().expect("a name"))
         .collect();
-    assert_eq!(names, ["read_design", "edit_design", "undo"]);
+    assert_eq!(names, ["read_design", "edit_design", "look", "undo"]);
     for tool in &tools {
         let schema = &tool["inputSchema"];
         assert_eq!(
@@ -190,7 +190,8 @@ fn describes_the_tools() {
             (&json!("object"), &json!(false))
         );
         assert!(tool["description"].as_str().is_some_and(|text| text.len() < 2_000));
-        assert_eq!(tool["annotations"]["readOnlyHint"], tool["name"] == "read_design");
+        let changes_nothing = tool["name"] == "read_design" || tool["name"] == "look";
+        assert_eq!(tool["annotations"]["readOnlyHint"], changes_nothing);
     }
     let edit = &tools[1]["inputSchema"];
     assert_eq!(edit["required"], json!(["design", "ops"]));
@@ -233,7 +234,7 @@ fn stops_when_its_input_ends() {
 #[test]
 fn passes_calls_to_the_app_and_answers_back() {
     let mut mcp = Mcp::start("calls");
-    let (app, asked) = mcp.app(Ok("done: “1”\n".to_owned()));
+    let (app, asked) = mcp.app(Ok("done: “1”\n".to_owned().into()));
     let done = (false, "done: “1”\n".to_owned());
     let next = || asked.recv().expect("was asked");
     assert_eq!(mcp.call("read_design", "{}"), done);
@@ -249,6 +250,14 @@ fn passes_calls_to_the_app_and_answers_back() {
             design: "Brand".to_owned()
         }
     );
+    for (arguments, id) in [
+        (r#"{"design":"Brand"}"#, None),
+        (r#"{"design":"Brand","id":"card"}"#, Some("card".to_owned())),
+    ] {
+        assert_eq!(mcp.call("look", arguments), done);
+        let design = "Brand".to_owned();
+        assert_eq!(next(), Request::Look { design, id });
+    }
     assert_eq!(
         mcp.call("edit_design", r#"{"design":"Brand","ops":[{"op":"nonsense","x":0.1}]}"#),
         done
@@ -277,9 +286,28 @@ fn passes_calls_to_the_app_and_answers_back() {
 }
 
 #[test]
+fn a_picture_comes_after_the_text() {
+    let mut mcp = Mcp::start("picture");
+    let (_app, _asked) = mcp.app(Ok(Answer {
+        text: "a card".to_owned(),
+        picture: Some("iVBORw0KGgo=".to_owned()),
+    }));
+    let params = json!({ "name": "look", "arguments": { "design": "Brand" } });
+    let result = mcp.ask_new("tools/call", params)["result"].clone();
+    assert_eq!(result["isError"], false);
+    assert_eq!(
+        result["content"],
+        json!([
+            { "type": "text", "text": "a card" },
+            { "type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png" },
+        ])
+    );
+}
+
+#[test]
 fn arguments_that_are_wrong_never_reach_the_app() {
     let mut mcp = Mcp::start("strict");
-    let (_app, asked) = mcp.app(Ok(String::new()));
+    let (_app, asked) = mcp.app(Ok(String::new().into()));
     let cases = [
         ("read_design", r#"{"node":"a"}"#, vec!["\"node\"", "id"]),
         ("read_design", r#"{"id":5}"#, vec!["\"id\"", "text"]),
@@ -290,6 +318,8 @@ fn arguments_that_are_wrong_never_reach_the_app() {
         ),
         ("read_design", "[]", vec!["object"]),
         ("undo", "{}", vec!["\"design\"", "read_design"]),
+        ("look", "{}", vec!["\"design\"", "read_design"]),
+        ("look", r#"{"design":"a","scale":3}"#, vec!["\"scale\"", "design", "id"]),
         ("undo", r#"{"desing":"a"}"#, vec!["\"desing\"", "design"]),
         ("edit_design", r#"{"design":"a"}"#, vec!["\"ops\"", "operations"]),
         (

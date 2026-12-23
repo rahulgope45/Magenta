@@ -2,7 +2,10 @@
 //!
 //! Pure on purpose. Nothing here opens files, talks to a network or draws.
 
+mod check;
+mod contrast;
 mod doc;
+mod drawing;
 mod error;
 mod history;
 mod json;
@@ -14,7 +17,9 @@ mod schema;
 mod typescript;
 mod value;
 
+pub use check::{Check, Finding, Findings};
 pub use doc::{Doc, Version};
+pub use drawing::{Crop, Drawing, Drawn, Written};
 pub use error::EditError;
 pub use history::History;
 pub use json::parse_json;

@@ -4,11 +4,12 @@ use crate::{
     error::EditError,
     json::{self, Object, located},
     node::{Node, name},
-    value::{Color, Id, Measure, TokenName, TokenValue, shown},
+    value::{Color, HexColor, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use serde_json::Value;
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
@@ -180,17 +181,21 @@ impl Doc {
     /// Every "$token" must exist and hold the kind of value its property needs.
     pub(crate) fn check_tokens(&self) -> Result<(), EditError> {
         for node in self.nodes.values() {
-            for token_use in token_uses(node) {
-                let TokenUse { property, wants, name } = token_use;
-                let id = node.id();
-                let (fits, wanted) = match (wants, self.tokens.get(name)) {
-                    (_, None) => {
-                        return Err(EditError::Token(format!("{id}.{property} uses missing token ${name}")));
-                    }
-                    (Wants::Color, Some(value)) => (matches!(value, TokenValue::Color(_)), "color"),
-                    (Wants::Number, Some(value)) => (matches!(value, TokenValue::Number(_)), "number"),
+            for Style { property, value } in styles(node) {
+                let (name, wanted) = match value {
+                    StyleValue::Color(Color::Token(name)) => (name, "color"),
+                    StyleValue::Measure(Measure::Token(name)) => (name, "number"),
+                    StyleValue::Color(Color::Hex(_)) | StyleValue::Measure(Measure::Px(_)) => continue,
                 };
-                if !fits {
+                let id = node.id();
+                let Some(held) = self.tokens.get(name) else {
+                    return Err(EditError::Token(format!("{id}.{property} uses missing token ${name}")));
+                };
+                let is = match held {
+                    TokenValue::Color(_) => "color",
+                    TokenValue::Number(_) => "number",
+                };
+                if is != wanted {
                     return Err(EditError::Token(format!(
                         "{id}.{property} needs a {wanted}, but ${name} is not one"
                     )));
@@ -199,68 +204,76 @@ impl Doc {
         }
         Ok(())
     }
-}
 
-enum Wants {
-    Color,
-    Number,
-}
-
-struct TokenUse<'a> {
-    property: String,
-    wants: Wants,
-    name: &'a TokenName,
-}
-
-impl<'a> TokenUse<'a> {
-    fn color(property: impl Into<String>, color: &'a Color) -> Option<Self> {
+    /// The color itself, or the one its token holds.
+    pub(crate) fn color<'a>(&'a self, color: &'a Color) -> &'a HexColor {
         match color {
-            Color::Token(name) => Some(Self {
-                property: property.into(),
-                wants: Wants::Color,
-                name,
-            }),
-            Color::Hex(_) => None,
+            Color::Hex(hex) => hex,
+            Color::Token(name) => match self.tokens.get(name) {
+                Some(TokenValue::Color(hex)) => hex,
+                _ => unreachable!("check_tokens accepted ${name} as a color"),
+            },
         }
     }
 
-    fn number(property: impl Into<String>, measure: &'a Measure) -> Option<Self> {
+    /// The number itself, or the one its token holds.
+    pub(crate) fn measure(&self, measure: &Measure) -> f64 {
         match measure {
-            Measure::Token(name) => Some(Self {
-                property: property.into(),
-                wants: Wants::Number,
-                name,
-            }),
-            Measure::Px(_) => None,
+            Measure::Px(number) => number.get(),
+            Measure::Token(name) => match self.tokens.get(name) {
+                Some(TokenValue::Number(number)) => number.get(),
+                _ => unreachable!("check_tokens accepted ${name} as a number"),
+            },
         }
     }
 }
 
-/// Every property that refers to a token. A new property that accepts tokens must be added here.
-fn token_uses(node: &Node) -> Vec<TokenUse<'_>> {
-    let fill = |color| TokenUse::color("fill", color);
-    let stroke = |color| TokenUse::color("stroke", color);
-    let mut uses = match node {
-        Node::Frame(n) => vec![
-            n.fill.as_ref().and_then(fill),
-            n.stroke.as_ref().and_then(stroke),
-            TokenUse::number("strokeWidth", &n.stroke_width),
-            TokenUse::number("radius", &n.radius),
-            TokenUse::number("gap", &n.gap),
-            TokenUse::number("padding", &n.padding),
-        ],
-        Node::Text(n) => vec![TokenUse::color("color", &n.color), TokenUse::number("size", &n.size)],
-        Node::Vector(n) => vec![
-            n.fill.as_ref().and_then(fill),
-            n.stroke.as_ref().and_then(stroke),
-            TokenUse::number("strokeWidth", &n.stroke_width),
-        ],
+/// A property that accepts tokens.
+pub(crate) struct Style<'a> {
+    pub(crate) property: Cow<'static, str>,
+    pub(crate) value: StyleValue<'a>,
+}
+
+pub(crate) enum StyleValue<'a> {
+    Color(&'a Color),
+    Measure(&'a Measure),
+}
+
+/// Every property of a node that accepts tokens. A new one must be added here.
+pub(crate) fn styles(node: &Node) -> Vec<Style<'_>> {
+    let color = |property: &'static str, color| Style {
+        property: property.into(),
+        value: StyleValue::Color(color),
     };
-    if let Node::Frame(n) = node {
-        let shadows = n.shadows.iter().enumerate();
-        uses.extend(shadows.map(|(i, shadow)| TokenUse::color(format!("shadows[{i}].color"), &shadow.color)));
+    let measure = |property: &'static str, measure| Style {
+        property: property.into(),
+        value: StyleValue::Measure(measure),
+    };
+    let fill_and_stroke = |fill, stroke| {
+        let fill = Option::into_iter(fill).map(move |fill| color("fill", fill));
+        fill.chain(Option::into_iter(stroke).map(move |stroke| color("stroke", stroke)))
+    };
+    match node {
+        Node::Frame(n) => {
+            let shadows = n.shadows.iter().enumerate().map(|(i, shadow)| Style {
+                property: format!("shadows[{i}].color").into(),
+                value: StyleValue::Color(&shadow.color),
+            });
+            fill_and_stroke(n.fill.as_ref(), n.stroke.as_ref())
+                .chain([
+                    measure("strokeWidth", &n.stroke_width),
+                    measure("radius", &n.radius),
+                    measure("gap", &n.gap),
+                    measure("padding", &n.padding),
+                ])
+                .chain(shadows)
+                .collect()
+        }
+        Node::Text(n) => vec![color("color", &n.color), measure("size", &n.size)],
+        Node::Vector(n) => fill_and_stroke(n.fill.as_ref(), n.stroke.as_ref())
+            .chain([measure("strokeWidth", &n.stroke_width)])
+            .collect(),
     }
-    uses.into_iter().flatten().collect()
 }
 
 #[cfg(test)]

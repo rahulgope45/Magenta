@@ -3,7 +3,7 @@
 
 use crate::{
     tools::{self, Refused},
-    wire::{Reply, Request},
+    wire::{Answer, Reply, Request},
 };
 use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
@@ -205,6 +205,10 @@ fn call(params: Option<&RawValue>, app: &impl Fn(&Request) -> Reply) -> Result<V
         }
     };
     let failed = reply.is_err();
-    let (Ok(text) | Err(text)) = reply;
-    Ok(json!({ "content": [{ "type": "text", "text": text }], "isError": failed }))
+    let Answer { text, picture } = reply.unwrap_or_else(Answer::from);
+    let mut content = vec![json!({ "type": "text", "text": text })];
+    if let Some(data) = picture {
+        content.push(json!({ "type": "image", "data": data, "mimeType": "image/png" }));
+    }
+    Ok(json!({ "content": content, "isError": failed }))
 }

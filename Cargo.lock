@@ -1582,6 +1582,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "magenta"
 version = "0.0.0"
 dependencies = [
+ "cairo-rs",
  "magenta-agent",
  "magenta-core",
  "magenta-store",
@@ -1589,6 +1590,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "webkit2gtk",
 ]
 
 [[package]]

@@ -1,0 +1,767 @@
+//! Likely mistakes in a drawn design, and what a picture of it has to show.
+
+use magenta_core::{Crop, Doc, Drawing, Findings, apply_ops, parse_ops};
+use serde_json::{Value, json};
+
+fn build(tokens: &Value, ops: Vec<Value>) -> Doc {
+    let tokens = tokens.as_object().expect("tokens are an object").iter();
+    let set = tokens.map(|(name, value)| json!({ "op": "set_token", "name": name, "value": value }));
+    let ops: Vec<Value> = set.chain(ops).collect();
+    let empty = Doc::empty("T").expect("has a name");
+    ops.chunks(500).fold(empty, |doc, batch| {
+        let batch = parse_ops(Value::Array(batch.to_vec())).expect("valid operations");
+        apply_ops(&doc, &batch).expect("applies")
+    })
+}
+
+/// Creates a node that is called what its id is. `more` are its other properties.
+fn node(kind: &str, id: &str, parent: Option<&str>, more: Value) -> Value {
+    let mut node = json!({ "id": id, "name": id, "type": kind });
+    match kind {
+        "text" => node["text"] = json!("Some words"),
+        "vector" => {
+            node["viewBox"] = json!([0, 0, 24, 24]);
+            node["path"] = json!("M0 0h24v24z");
+        }
+        _ => {}
+    }
+    let Value::Object(more) = more else {
+        panic!("not an object: {more}")
+    };
+    node.as_object_mut().expect("is an object").extend(more);
+    json!({ "op": "create", "parent": parent, "node": node })
+}
+
+fn frame(id: &str, parent: Option<&str>, more: Value) -> Value {
+    node("frame", id, parent, more)
+}
+
+fn text(id: &str, parent: Option<&str>, more: Value) -> Value {
+    node("text", id, parent, more)
+}
+
+/// Boxes as `[x, y, w, h]`. `lines` are the texts, as `[x, w, lines, last word alone]`.
+fn drawn(boxes: Value, lines: Value) -> Drawing {
+    let mut all = serde_json::Map::new();
+    for (id, b) in boxes.as_object().expect("boxes are an object") {
+        let text = lines
+            .get(id)
+            .map(|t| json!({ "x": t[0], "w": t[1], "lines": t[2], "lastWordAlone": t[3] }));
+        all.insert(
+            id.clone(),
+            json!({ "x": b[0], "y": b[1], "w": b[2], "h": b[3], "text": text }),
+        );
+    }
+    serde_json::from_value(Value::Object(all)).expect("a drawing")
+}
+
+fn check(doc: &Doc, node: Option<&str>, drawing: &Drawing) -> Findings {
+    doc.check(node, drawing).expect("checks")
+}
+
+/// Every finding as "check id: message".
+fn found(findings: &Findings) -> Vec<String> {
+    let json = serde_json::to_value(findings).expect("serializes");
+    let text = |value: &Value| value.as_str().expect("is text").to_owned();
+    let list = json["findings"].as_array().expect("is a list").iter();
+    list.map(|f| format!("{} {}: {}", text(&f["check"]), text(&f["id"]), text(&f["message"])))
+        .collect()
+}
+
+fn not_checked(findings: &Findings) -> Value {
+    serde_json::to_value(findings).expect("serializes")["contrastNotChecked"].clone()
+}
+
+fn found_in(ops: Vec<Value>, boxes: Value, lines: Value) -> Vec<String> {
+    found(&check(&build(&json!({}), ops), None, &drawn(boxes, lines)))
+}
+
+const NOTHING: [&str; 0] = [];
+
+#[test]
+fn a_node_that_sticks_out_of_its_frame_is_found() {
+    let ops = |clip: bool| {
+        vec![
+            frame("card", None, json!({ "clip": clip })),
+            frame("in", Some("card"), json!({ "fill": "#FF0000" })),
+        ]
+    };
+    let boxes = |x: f64, w: f64| json!({ "card": [0, 0, 100, 100], "in": [x, 10, w, 20] });
+    assert_eq!(
+        found_in(ops(false), boxes(12.0, 100.0), json!({})),
+        [r#"overflow in: "in" sticks out 12 px on the right of "card" (card)."#]
+    );
+    assert_eq!(
+        found_in(ops(true), boxes(12.0, 100.0), json!({})),
+        [r#"overflow in: "in" is cut off by "card" (card): 12 px on the right."#]
+    );
+    assert_eq!(
+        found_in(
+            ops(false),
+            json!({ "card": [0, 0, 100, 100], "in": [-5, -2.5, 120, 200] }),
+            json!({})
+        ),
+        [
+            r#"overflow in: "in" sticks out 5 px on the left, 15 px on the right, 2.5 px at the top and 97.5 px at the bottom of "card" (card)."#
+        ]
+    );
+    assert_eq!(
+        found_in(ops(false), boxes(1.0, 100.0), json!({})),
+        NOTHING,
+        "WebKit rounds"
+    );
+}
+
+#[test]
+fn a_text_that_needs_more_room_than_its_box_is_found() {
+    let ops = || {
+        vec![text(
+            "t",
+            None,
+            json!({ "w": 100, "h": 48, "size": 16, "lineHeight": 1.5 }),
+        )]
+    };
+    let of = |h: f64, x: f64, w: f64| found_in(ops(), json!({ "t": [0, 0, 100, h] }), json!({ "t": [x, w, 2, false] }));
+    assert_eq!(of(48.0, 0.0, 100.0), NOTHING);
+    assert_eq!(
+        of(40.0, 0.0, 100.0),
+        [r#"overflow t: The text of "t" is 48 px high, but its box is 40 px."#]
+    );
+    assert_eq!(
+        of(48.0, 0.0, 130.0),
+        [r#"overflow t: The text of "t" sticks out 30 px on the right of its own box."#]
+    );
+}
+
+#[test]
+fn nodes_that_partly_cover_each_other_are_found() {
+    let ops = |a: &str, b: &str| {
+        let fill = |kind: &str| {
+            if kind == "text" {
+                json!({})
+            } else {
+                json!({ "fill": "#FF0000" })
+            }
+        };
+        vec![
+            frame("p", None, json!({})),
+            node(a, "a", Some("p"), fill(a)),
+            node(b, "b", Some("p"), fill(b)),
+        ]
+    };
+    let lines = json!({ "a": [0, 50, 1, false], "b": [40, 50, 1, false] });
+    let of = |a, b, boxes: Value| {
+        let mut boxes = boxes;
+        boxes["p"] = json!([0, 0, 500, 500]);
+        found_in(ops(a, b), boxes, lines.clone())
+    };
+    let corner = json!({ "a": [0, 0, 50, 50], "b": [40, 40, 50, 50] });
+    assert_eq!(
+        of("frame", "frame", corner.clone()),
+        [r#"overlap b: "b" covers 10 x 10 px of "a" (a)."#]
+    );
+    assert_eq!(of("vector", "vector", corner), NOTHING, "several paths can be one icon");
+    let inside = json!({ "a": [0, 0, 50, 50], "b": [10, 10, 20, 20] });
+    assert_eq!(of("frame", "frame", inside), NOTHING, "a badge in a card");
+    let touching = json!({ "a": [0, 0, 50, 50], "b": [49, 0, 50, 50] });
+    assert_eq!(of("frame", "frame", touching), NOTHING);
+    // The box of "a" is wide, but its words end at 50.
+    let wide = json!({ "a": [0, 0, 400, 22], "b": [60, 0, 400, 22] });
+    assert_eq!(of("text", "frame", wide), NOTHING);
+}
+
+#[test]
+fn a_text_under_something_with_a_fill_is_found() {
+    let of = |cover: Value| {
+        found_in(
+            vec![text("t", None, json!({})), frame("cover", None, cover)],
+            json!({ "t": [10, 10, 50, 22], "cover": [0, 0, 100, 100] }),
+            json!({ "t": [10, 50, 1, false] }),
+        )
+    };
+    assert_eq!(
+        of(json!({ "fill": "#FF0000" })),
+        [r#"overlap cover: "cover" lies over the text "t" (t)."#]
+    );
+    assert_eq!(of(json!({ "fill": "#FF000000" })), NOTHING, "it shines through");
+    assert_eq!(of(json!({ "stroke": "#FF0000" })), NOTHING);
+    assert_eq!(of(json!({ "fill": "#FF0000", "opacity": 0 })), NOTHING);
+}
+
+/// A badge on a heading can be much smaller than the heading, and still hide a word.
+#[test]
+fn something_with_a_fill_inside_of_a_text_is_found() {
+    let of = |kind: &str, cover: Value| {
+        found_in(
+            vec![text("t", None, json!({ "size": 32 })), node(kind, "badge", None, cover)],
+            json!({ "t": [10, 10, 300, 45], "badge": [100, 15, 120, 25] }),
+            json!({ "t": [10, 300, 1, false], "badge": [100, 120, 1, false] }),
+        )
+    };
+    let covers = [r#"overlap badge: "badge" covers 120 x 25 px of "t" (t)."#];
+    assert_eq!(of("frame", json!({ "fill": "#FF0000" })), covers);
+    assert_eq!(of("vector", json!({ "fill": "#FF0000" })), covers);
+    assert_eq!(
+        of("frame", json!({ "stroke": "#FF0000" })),
+        NOTHING,
+        "a line around a word"
+    );
+}
+
+/// Nodes without a place all start at the top left, so two of them can cover each other exactly.
+#[test]
+fn a_frame_that_hides_the_words_in_another_one_is_found() {
+    let of = |first: Value, second: Value, words: Value, dot: Value| {
+        found_in(
+            vec![
+                frame("a", None, first),
+                text("t", Some("a"), json!({})),
+                frame("b", None, second),
+                frame("dot", Some("b"), json!({ "fill": "#FF0000" })),
+            ],
+            json!({ "a": [0, 0, 300, 200], "t": words, "b": [0, 0, 300, 200], "dot": dot }),
+            json!({ "t": [words[0], words[2], 1, false] }),
+        )
+    };
+    let (white, clear) = (|| json!({ "fill": "#FFFFFF" }), || json!({}));
+    let (words, over, beside) = (
+        json!([10, 10, 80, 22]),
+        json!([0, 0, 50, 50]),
+        json!([200, 100, 50, 50]),
+    );
+    let covers = [r#"overlap b: "b" covers 300 x 200 px of "a" (a)."#];
+    assert_eq!(of(white(), white(), words.clone(), beside.clone()), covers);
+    assert_eq!(
+        of(clear(), clear(), words.clone(), over.clone()),
+        covers,
+        "with what is in it"
+    );
+    assert_eq!(
+        of(white(), clear(), words.clone(), beside.clone()),
+        NOTHING,
+        "next to the words"
+    );
+    let faded = json!({ "fill": "#FFFFFF", "opacity": 0 });
+    assert_eq!(of(white(), faded, words, over), NOTHING);
+
+    // The words are outside of a frame that cuts them off, so nobody could see them before either.
+    let clip = json!({ "fill": "#FFFFFF", "clip": true });
+    let cut = of(clip, white(), json!([400, 10, 80, 22]), beside);
+    assert!(!cut.iter().any(|finding| finding.starts_with("overlap")), "{cut:?}");
+}
+
+#[test]
+fn two_texts_on_top_of_each_other_are_found() {
+    let of = |caption: Value| {
+        found_in(
+            vec![text("title", None, json!({})), text("caption", None, json!({}))],
+            json!({ "title": [0, 0, 200, 22], "caption": caption }),
+            json!({ "title": [0, 200, 1, false], "caption": [caption[0], 80, 1, false] }),
+        )
+    };
+    assert_eq!(
+        of(json!([0, 0, 80, 22])),
+        [r#"overlap caption: "caption" covers 80 x 22.4 px of "title" (title)."#]
+    );
+    assert_eq!(of(json!([0, 30, 80, 22])), NOTHING);
+}
+
+#[test]
+fn what_cannot_be_seen_does_not_overlap() {
+    let of = |more: Value| {
+        found_in(
+            vec![frame("a", None, json!({ "fill": "#FF0000" })), frame("b", None, more)],
+            json!({ "a": [0, 0, 50, 50], "b": [40, 40, 50, 50] }),
+            json!({}),
+        )
+    };
+    assert_eq!(of(json!({})), NOTHING);
+    assert_eq!(of(json!({ "fill": "#FF0000", "opacity": 0 })), NOTHING);
+    assert_eq!(of(json!({ "stroke": "#FF0000" })).len(), 1);
+    let shadow = json!([{ "blur": 4, "color": "#000000" }]);
+    assert_eq!(of(json!({ "shadows": shadow })).len(), 1);
+}
+
+/// A white card with one text, and what is found about it.
+fn on_white(more: Value) -> Vec<String> {
+    found_in(
+        vec![
+            frame("card", None, json!({ "fill": "#FFFFFF" })),
+            text("t", Some("card"), more),
+        ],
+        json!({ "card": [0, 0, 100, 100], "t": [10, 10, 80, 40] }),
+        json!({ "t": [10, 80, 1, false] }),
+    )
+}
+
+#[test]
+fn a_text_that_is_hard_to_read_is_found() {
+    assert_eq!(
+        on_white(json!({ "color": "#777777" })),
+        [r##"contrast t: "t" has a contrast of 4.47, but needs 4.5: #777777 on #FFFFFF."##]
+    );
+    assert_eq!(on_white(json!({ "color": "#767676" })), NOTHING);
+    assert_eq!(on_white(json!({ "color": "#777777", "size": 24 })), NOTHING);
+    assert_eq!(
+        on_white(json!({ "color": "#777777", "size": 19, "weight": 700 })),
+        NOTHING
+    );
+    assert_eq!(
+        on_white(json!({ "color": "#777777", "size": 19, "weight": 600 })).len(),
+        1
+    );
+    assert_eq!(
+        on_white(json!({ "color": "#AAAAAA", "size": 24 })),
+        [r##"contrast t: "t" has a contrast of 2.32, but needs 3: #AAAAAA on #FFFFFF."##]
+    );
+    // Half transparent, so really grey.
+    assert_eq!(
+        on_white(json!({ "color": "#00000080" })),
+        [r##"contrast t: "t" has a contrast of 4, but needs 4.5: #7F7F7F on #FFFFFF."##]
+    );
+    assert_eq!(on_white(json!({ "color": "#FFFFFF", "opacity": 0 })), NOTHING);
+}
+
+/// The opacity of a frame mixes both the text and its background with what is behind.
+#[test]
+fn opacity_and_tokens_count_for_contrast() {
+    let of = |opacity: f64| {
+        let ops = vec![
+            frame("back", None, json!({ "fill": "$night" })),
+            frame("card", Some("back"), json!({ "fill": "#FFFFFF", "opacity": opacity })),
+            text("t", Some("card"), json!({ "color": "#777777", "size": "$small" })),
+        ];
+        let doc = build(&json!({ "night": "#000000", "small": 14 }), ops);
+        let boxes = json!({ "back": [0, 0, 200, 200], "card": [0, 0, 100, 100], "t": [10, 10, 80, 20] });
+        found(&check(&doc, None, &drawn(boxes, json!({ "t": [10, 80, 1, false] }))))
+    };
+    assert!(of(1.0)[0].contains("4.47"), "{:?}", of(1.0));
+    assert!(of(0.5)[0].contains("2.79"), "{:?}", of(0.5));
+}
+
+#[test]
+fn an_unclear_background_is_not_guessed() {
+    let of = |ops: Vec<Value>, boxes: Value| {
+        let findings = check(
+            &build(&json!({}), ops),
+            None,
+            &drawn(boxes, json!({ "t": [10, 80, 1, false] })),
+        );
+        let contrast = found(&findings)
+            .into_iter()
+            .filter(|f| f.starts_with("contrast"))
+            .count();
+        (contrast, not_checked(&findings))
+    };
+    let white = || json!({ "color": "#FFFFFF" });
+    let unclear = (0, json!(["t"]));
+    let inside = || json!({ "card": [0, 0, 100, 100], "t": [10, 10, 80, 20], "behind": [0, 0, 100, 100] });
+    let card = |more| frame("card", None, more);
+    assert_eq!(
+        of(vec![card(json!({})), text("t", Some("card"), white())], inside()),
+        unclear,
+        "no fill"
+    );
+    assert_eq!(
+        of(
+            vec![card(json!({ "fill": "#FFFFFF80" })), text("t", Some("card"), white())],
+            inside()
+        ),
+        unclear
+    );
+    let half_out = json!({ "card": [0, 0, 50, 100], "t": [10, 10, 80, 20] });
+    assert_eq!(
+        of(
+            vec![card(json!({ "fill": "#FFFFFF" })), text("t", Some("card"), white())],
+            half_out
+        ),
+        unclear
+    );
+    let over = |kind: &str| {
+        let behind = node(kind, "behind", Some("card"), json!({ "fill": "#FFFFFF" }));
+        vec![
+            card(json!({ "fill": "#000000" })),
+            behind,
+            text("t", Some("card"), white()),
+        ]
+    };
+    assert_eq!(of(over("vector"), inside()), unclear, "a vector can have any shape");
+    assert_eq!(
+        of(over("frame"), inside()),
+        (1, json!([])),
+        "a box behind the text is its background"
+    );
+    // A picture made of parts lies behind the text.
+    let mut parts = over("frame");
+    parts.insert(2, frame("part", Some("behind"), json!({ "fill": "#000000" })));
+    let mut boxes = inside();
+    boxes["part"] = json!([0, 0, 50, 50]);
+    assert_eq!(of(parts, boxes), unclear);
+    // Later nodes are in front, not behind.
+    let mut front = over("vector");
+    front.swap(1, 2);
+    assert_eq!(of(front, inside()), (0, json!([])));
+}
+
+/// The box of a text can be much wider than its words, and a color can be there without painting anything.
+#[test]
+fn what_paints_nothing_behind_a_text_is_not_its_background() {
+    let price = |color: &str| text("t", Some("card"), json!({ "color": color }));
+    let white = || frame("card", None, json!({ "fill": "#FFFFFF" }));
+    let about = |ops: Vec<Value>, boxes: Value, lines: Value| {
+        let findings = check(&build(&json!({}), ops), None, &drawn(boxes, lines));
+        let contrast = found(&findings)
+            .into_iter()
+            .filter(|f| f.starts_with("contrast t"))
+            .count();
+        (contrast, not_checked(&findings))
+    };
+    let title = text("title", Some("card"), json!({ "w": 300 }));
+    let beside = about(
+        vec![white(), title, price("#CCCCCC")],
+        json!({ "card": [0, 0, 300, 100], "title": [0, 0, 300, 23], "t": [200, 0, 50, 23] }),
+        json!({ "title": [0, 60, 1, false], "t": [200, 50, 1, false] }),
+    );
+    assert_eq!(beside, (1, json!([])), "next to the words of the title");
+
+    let clear = frame("wrapper", Some("card"), json!({ "fill": "#FFFFFF00", "w": 100 }));
+    let around = about(
+        vec![
+            white(),
+            clear,
+            text("t", Some("wrapper"), json!({ "color": "#AAAAAA" })),
+        ],
+        json!({ "card": [0, 0, 300, 100], "wrapper": [0, 0, 100, 100], "t": [0, 0, 120, 23] }),
+        json!({ "t": [0, 120, 1, false] }),
+    );
+    assert_eq!(around, (1, json!([])), "in a frame that is clear");
+}
+
+/// Claude Code does not show an answer that is too long. Names have no limit, and are often a copy of the text.
+#[test]
+fn long_names_are_cut_in_messages() {
+    let long = "“word” ".repeat(200);
+    let mut ops = vec![frame("p", None, json!({ "name": long }))];
+    let mut boxes = json!({ "p": [0, 0, 100, 100] });
+    for i in 0..60 {
+        let id = format!("n{i}");
+        ops.push(frame(&id, Some("p"), json!({ "name": long, "fill": "#FF0000" })));
+        boxes[&id] = json!([i, i, 120, 120]);
+    }
+    let findings = check(&build(&json!({}), ops), None, &drawn(boxes, json!({})));
+    let length = serde_json::to_string(&findings).expect("serializes").chars().count();
+    assert!(findings.findings.len() == 50 && length < 20_000, "{length}");
+}
+
+#[test]
+fn values_that_have_a_token_are_found() {
+    let of = |tokens: Value, node: Value| {
+        let doc = build(&tokens, vec![node]);
+        found(&check(
+            &doc,
+            None,
+            &drawn(json!({ "a": [0, 0, 100, 100] }), json!({ "a": [0, 0, 0, false] })),
+        ))
+    };
+    assert_eq!(
+        of(
+            json!({ "white": "#FFFFFFFF" }),
+            frame("a", None, json!({ "fill": "#ffffff" }))
+        ),
+        [r##"fixedValue a: The fill of "a" is #ffffff, the value of $white. Use the token if it means the same."##]
+    );
+    assert_eq!(
+        of(
+            json!({ "space": 16, "text": 16, "none": 0, "line": 1 }),
+            frame("a", None, json!({ "gap": 16, "stroke": "#000000" }))
+        ),
+        [r#"fixedValue a: The gap of "a" is 16, the value of $space and $text. Use the token if one means the same."#]
+    );
+    let shadows = json!({ "shadows": [{ "color": "#000000" }, { "color": "#00000033" }] });
+    assert_eq!(
+        of(json!({ "shade": "#00000033" }), frame("a", None, shadows)),
+        [
+            r##"fixedValue a: The shadows[1].color of "a" is #00000033, the value of $shade. Use the token if it means the same."##
+        ]
+    );
+    let all = of(
+        json!({ "red": "#FF0000", "n": 7 }),
+        frame(
+            "a",
+            None,
+            json!({ "fill": "#FF0000", "stroke": "#FF0000", "strokeWidth": 7, "radius": 7, "gap": 7, "padding": 7 }),
+        ),
+    );
+    assert_eq!(all.len(), 6, "{all:?}");
+    assert_eq!(
+        of(
+            json!({ "red": "#FF0000", "n": 7 }),
+            text("a", None, json!({ "color": "#FF0000", "size": 7 }))
+        )
+        .len(),
+        2
+    );
+    let vector = json!({ "fill": "#FF0000", "stroke": "#FF0000", "strokeWidth": 7 });
+    assert_eq!(
+        of(json!({ "red": "#FF0000", "n": 7 }), node("vector", "a", None, vector)).len(),
+        3
+    );
+    assert_eq!(
+        of(json!({ "red": "#FF0000" }), frame("a", None, json!({ "fill": "$red" }))),
+        NOTHING
+    );
+}
+
+/// Nobody chose a default value, and an agent does not even see it when it reads the design.
+#[test]
+fn a_default_value_is_not_a_fixed_one() {
+    let of = |more: Value| {
+        let ops = vec![
+            frame("card", None, json!({ "fill": "$white" })),
+            text("a", Some("card"), more),
+        ];
+        let doc = build(
+            &json!({ "white": "#FFFFFF", "space": 16, "ink": "#1A1A1A", "big": 20 }),
+            ops,
+        );
+        let boxes = json!({ "card": [0, 0, 100, 100], "a": [0, 0, 50, 28] });
+        found(&check(&doc, None, &drawn(boxes, json!({ "a": [0, 50, 1, false] }))))
+    };
+    assert_eq!(of(json!({})), NOTHING);
+    assert_eq!(of(json!({ "size": 20 })).len(), 1);
+}
+
+#[test]
+fn a_last_line_of_one_word_is_found() {
+    let of = |alone: bool| {
+        let doc = build(&json!({}), vec![text("t", None, json!({ "w": 100 }))]);
+        found(&check(
+            &doc,
+            None,
+            &drawn(json!({ "t": [0, 0, 100, 100] }), json!({ "t": [0, 90, 2, alone] })),
+        ))
+    };
+    assert_eq!(of(true), [r#"lastLine t: "t" ends in a line of one word."#]);
+    assert_eq!(of(false), NOTHING);
+}
+
+#[test]
+fn the_worst_come_first_and_the_rest_is_counted() {
+    let mut ops = vec![frame("p", None, json!({}))];
+    let mut boxes = json!({ "p": [0, 0, 100, 10_000] });
+    for i in 0..60 {
+        let id = format!("n{i}");
+        ops.push(frame(&id, Some("p"), json!({ "fill": "#FF0000" })));
+        boxes[&id] = json!([0, i * 100, 100, 50]);
+    }
+    ops.push(frame("wide", Some("p"), json!({ "stroke": "#000000" })));
+    boxes["wide"] = json!([0, 9_000, 300, 50]);
+    let doc = build(&json!({ "red": "#FF0000" }), ops);
+    let findings = check(&doc, None, &drawn(boxes, json!({})));
+    let list = found(&findings);
+    assert_eq!((list.len(), findings.not_shown), (50, 11));
+    assert!(
+        list[0].starts_with("overflow wide") && list[1].starts_with("fixedValue n0"),
+        "{list:?}"
+    );
+    assert!(list[49].starts_with("fixedValue n48"), "in drawing order: {}", list[49]);
+}
+
+#[test]
+fn only_what_was_asked_for_is_reported() {
+    let red = || json!({ "fill": "#FF0000" });
+    let ops = vec![
+        frame("a", None, json!({})),
+        frame("b", Some("a"), red()),
+        frame("c", Some("b"), red()),
+        frame("d", Some("a"), red()),
+    ];
+    let doc = build(&json!({ "red": "#FF0000" }), ops);
+    // "d" is not measured, as when only a part is drawn. "b" is under "d2", which is outside of "b".
+    let drawing = drawn(
+        json!({ "a": [0, 0, 100, 100], "b": [0, 0, 50, 50], "c": [0, 0, 50, 50] }),
+        json!({}),
+    );
+    let ids = |node| -> Vec<String> {
+        let list = found(&check(&doc, node, &drawing));
+        list.iter()
+            .map(|f| f.split(':').next().unwrap_or_default().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        ids(None),
+        ["fixedValue b", "fixedValue c"],
+        "nothing about a node that was not drawn"
+    );
+    assert_eq!(ids(Some("c")), ["fixedValue c"]);
+    let drawing = drawn(
+        json!({ "a": [0, 0, 100, 100], "b": [0, 0, 50, 50], "c": [0, 0, 50, 50], "d": [40, 40, 50, 50] }),
+        json!({}),
+    );
+    let about = |node| {
+        found(&check(&doc, node, &drawing))
+            .iter()
+            .filter(|f| f.starts_with("overlap d"))
+            .count()
+    };
+    assert_eq!(
+        (about(Some("b")), about(Some("d")), about(Some("c"))),
+        (1, 1, 0),
+        "either of the two"
+    );
+    assert!(
+        doc.check(Some("x"), &drawing)
+            .expect_err("no such node")
+            .to_string()
+            .contains("\"x\"")
+    );
+    assert!(
+        doc.crop(Some("x"), &drawing)
+            .expect_err("no such node")
+            .to_string()
+            .contains("\"x\"")
+    );
+}
+
+/// A picture has every node in it, with 32 px of room around.
+#[test]
+fn the_crop_holds_all_that_can_be_seen() {
+    let of = |clip: bool, node: Option<&str>, x: f64| {
+        let ops = vec![
+            frame("a", None, json!({ "clip": clip })),
+            frame("b", Some("a"), json!({})),
+        ];
+        let drawing = drawn(json!({ "a": [0, 0, 100, 100], "b": [x, 10, 50, 50] }), json!({}));
+        let Crop { x, y, w, h, scale } = build(&json!({}), ops).crop(node, &drawing).expect("crops");
+        (x, y, w, h, scale)
+    };
+    assert_eq!(of(false, None, 0.0), (-32.0, -32.0, 164.0, 164.0, 2.0));
+    assert_eq!(of(false, None, 80.0), (-32.0, -32.0, 194.0, 164.0, 2.0));
+    assert_eq!(
+        of(true, None, 80.0),
+        (-32.0, -32.0, 164.0, 164.0, 2.0),
+        "the rest is hidden"
+    );
+    assert_eq!(of(false, Some("b"), 80.0), (48.0, -22.0, 114.0, 114.0, 2.0));
+    let (_, _, w, _, scale) = of(false, None, 20_000.0);
+    assert!(scale < 0.1 && (w * scale - 1568.0).abs() < 0.001, "{w} at {scale}");
+    assert_eq!(of(false, None, -1000.0).4, 1568.0 / 1164.0);
+}
+
+/// Otherwise something far away that nobody can see makes everything else too small to read.
+#[test]
+fn what_cannot_be_seen_is_not_in_the_crop() {
+    let hidden = |id: &str, parent| frame(id, parent, json!({ "opacity": 0 }));
+    let ops = vec![
+        frame("a", None, json!({})),
+        hidden("far", None),
+        frame("in", Some("far"), json!({})),
+    ];
+    let boxes = json!({ "a": [0, 0, 100, 100], "far": [20_000, 0, 100, 100], "in": [30_000, 0, 100, 100] });
+    let (doc, drawing) = (build(&json!({}), ops), drawn(boxes, json!({})));
+    let of = |node| doc.crop(node, &drawing).map(|crop| (crop.x, crop.w));
+    assert_eq!(of(None), Ok((-32.0, 164.0)));
+    assert_eq!(of(Some("far")).expect("was asked for").0, 19_968.0);
+    let alone = build(&json!({}), vec![hidden("far", None)]);
+    let error = alone.crop(None, &drawing).expect_err("nothing to see").to_string();
+    assert!(error.contains("opacity"), "{error}");
+}
+
+#[test]
+fn the_crop_holds_words_outside_of_their_box_and_is_never_empty() {
+    let doc = build(&json!({}), vec![text("t", None, json!({}))]);
+    let of = |boxes: Value, lines: Value| {
+        let Crop { x, y, w, h, .. } = doc.crop(None, &drawn(boxes, lines)).expect("crops");
+        (x, y, w, h)
+    };
+    assert_eq!(
+        of(json!({ "t": [0, 0, 10, 10] }), json!({ "t": [-20, 60, 1, false] })),
+        (-52.0, -32.0, 124.0, 87.0)
+    );
+    assert_eq!(
+        of(json!({ "t": [5.5, 0, 0, 0] }), json!({})),
+        (-27.0, -32.0, 65.0, 64.0),
+        "whole pixels"
+    );
+}
+
+/// Checks 5,000 nodes or more, which has to take less than 200 ms.
+fn check_in_time(what: &str, ops: Vec<Value>, boxes: Value, lines: Value) -> Findings {
+    let (doc, drawing) = (build(&json!({}), ops), drawn(boxes, lines));
+    let start = std::time::Instant::now();
+    let findings = check(&doc, None, &drawing);
+    let time = start.elapsed();
+    assert!(time.as_millis() < 200, "{what}: {time:?}");
+    findings
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "measures a release build")]
+fn large_designs_are_checked_quickly() {
+    let page = || vec![frame("p", None, json!({ "fill": "#FFFFFF" }))];
+    let grey = || json!({ "color": "#777777" });
+
+    // Every text partly covers every other one.
+    let (mut ops, mut boxes, mut lines) = (page(), json!({ "p": [0, 0, 100, 100] }), json!({}));
+    for i in 0..5_000 {
+        let (id, at) = (format!("n{i}"), f64::from(i) / 100.0);
+        ops.push(text(&id, Some("p"), grey()));
+        boxes[&id] = json!([at, at, 60, 60]);
+        lines[&id] = json!([at, 60, 1, true]);
+    }
+    let findings = check_in_time("a heap", ops, boxes, lines);
+    assert!(findings.not_shown > 1_000_000, "{}", findings.not_shown);
+
+    // Cards that all lie in the same place, each hiding the text in every one before it.
+    let (mut ops, mut boxes, mut lines) = (page(), json!({ "p": [0, 0, 100, 100] }), json!({}));
+    for i in 0..2_500 {
+        let (id, card) = (format!("n{i}"), format!("card{i}"));
+        ops.push(frame(&card, Some("p"), json!({ "fill": "#FFFFFF" })));
+        ops.push(text(&id, Some(&card), json!({})));
+        boxes[&card] = json!([0, 0, 100, 100]);
+        boxes[&id] = json!([0, 0, 60, 22.4]);
+        lines[&id] = json!([0, 60, 1, false]);
+    }
+    let findings = check_in_time("a pile", ops, boxes, lines);
+    assert!(findings.not_shown > 1_000_000, "{}", findings.not_shown);
+
+    // A long page: one column of texts, straight in the page or each in a row of its own.
+    for rows in [false, true] {
+        let (mut ops, mut boxes, mut lines) = (page(), json!({ "p": [0, 0, 100, 150_000] }), json!({}));
+        for i in 0..5_000 {
+            let (id, row) = (format!("n{i}"), format!("r{i}"));
+            let at = json!([0, i * 30, 60, 22.4]);
+            if rows {
+                ops.push(frame(&row, Some("p"), json!({})));
+                boxes[&row] = at.clone();
+            }
+            ops.push(text(&id, Some(if rows { &row } else { "p" }), grey()));
+            boxes[&id] = at;
+            lines[&id] = json!([0, 60, 1, false]);
+        }
+        let findings = check_in_time(if rows { "rows" } else { "a column" }, ops, boxes, lines);
+        assert_eq!(
+            (findings.findings.len(), findings.not_shown),
+            (50, 4_950),
+            "all are too light"
+        );
+    }
+
+    // A picture of many parts behind many texts.
+    let (mut ops, mut boxes, mut lines) = (page(), json!({ "p": [0, 0, 100, 150_000] }), json!({}));
+    ops.push(frame("parts", Some("p"), json!({})));
+    boxes["parts"] = json!([0, 0, 100, 150_000]);
+    for i in 0..5_000 {
+        let (id, part) = (format!("n{i}"), format!("part{i}"));
+        ops.push(frame(&part, Some("parts"), json!({ "fill": "#000000" })));
+        boxes[&part] = json!([70, i * 30, 20, 30]);
+        ops.push(text(&id, Some("p"), grey()));
+        boxes[&id] = json!([0, i * 30, 60, 22.4]);
+        lines[&id] = json!([0, 60, 1, false]);
+    }
+    let findings = check_in_time("parts", ops, boxes, lines);
+    assert!(
+        findings.contrast_not_checked.is_empty(),
+        "the parts are next to the texts"
+    );
+}

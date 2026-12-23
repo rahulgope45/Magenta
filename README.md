@@ -1,6 +1,6 @@
 # Magenta
 
-A desktop design app for Linux, shared by you and your coding agent. Early days: your agent draws in the design you have open, while you watch, look around and undo. See [docs/status.md](docs/status.md).
+A desktop design app for Linux, shared by you and your coding agent. Early days: your agent draws in the design you have open and checks its own work, while you watch, look around and undo. See [docs/status.md](docs/status.md).
 
 ## Run it
 
@@ -21,7 +21,7 @@ Connect it once, from this folder, after `npm start` has built the app:
 claude mcp add --transport stdio --scope user magenta -- "$PWD/target/release/magenta-mcp"
 ```
 
-Then open a design in Magenta and ask Claude Code to draw in it. Ctrl+Z undoes what it did, one call at a time. To disconnect it: `claude mcp remove --scope user magenta`.
+Then open a design in Magenta and ask Claude Code to draw in it, or to look at it and fix what is wrong. Ctrl+Z undoes what it did, one call at a time. To disconnect it: `claude mcp remove --scope user magenta`.
 
 ## Your designs
 

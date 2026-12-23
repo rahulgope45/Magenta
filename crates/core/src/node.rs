@@ -211,6 +211,22 @@ impl Node {
         }
     }
 
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Self::Frame(node) => &node.name,
+            Self::Text(node) => &node.name,
+            Self::Vector(node) => &node.name,
+        }
+    }
+
+    pub(crate) fn opacity(&self) -> f64 {
+        match self {
+            Self::Frame(node) => node.opacity.get(),
+            Self::Text(node) => node.opacity.get(),
+            Self::Vector(node) => node.opacity.get(),
+        }
+    }
+
     /// The node's type as the format spells it.
     pub fn kind(&self) -> &'static str {
         match self {
@@ -273,16 +289,16 @@ pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializ
 fn one() -> Number {
     Number::new(1.0)
 }
-fn one_px() -> Measure {
+pub(crate) fn one_px() -> Measure {
     Measure::Px(one())
 }
-fn ink() -> Color {
+pub(crate) fn ink() -> Color {
     Color::Hex(HexColor::ink())
 }
 fn inter() -> String {
     "Inter".to_owned()
 }
-fn body_size() -> Measure {
+pub(crate) fn body_size() -> Measure {
     Measure::Px(Number::new(16.0))
 }
 fn regular() -> u16 {

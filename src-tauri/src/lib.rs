@@ -2,12 +2,17 @@
 
 mod agents;
 mod commands;
+mod look;
 mod state;
 
 use agents::Agents;
+use look::Look;
 use state::State;
 use std::{mem, sync::Mutex};
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
+
+/// The window the user sees, as it is called in `tauri.conf.json`.
+const MAIN: &str = "main";
 
 /// Opens the window and runs until it is closed.
 ///
@@ -25,15 +30,28 @@ pub fn run() {
             commands::undo,
             commands::redo,
             commands::select,
+            look::look_design,
+            look::look_measured,
+            look::look_ready,
+            look::look_failed,
         ])
         .setup(|app| {
             let folder = magenta_store::designs_folder()?;
             app.manage(Agents::default());
+            app.manage(Look::default());
             let mut state = State::new(folder);
             let handle = app.handle().clone();
             state.when_held(move |folder| handle.state::<Agents>().start(&handle, folder));
             app.manage(Mutex::new(state));
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::Destroyed = event
+                && window.label() == MAIN
+            {
+                // The app ends when its last window is gone, also a hidden one.
+                look::close_all(window.app_handle());
+            }
         })
         .build(tauri::generate_context!())
         .expect("the system can open a window")

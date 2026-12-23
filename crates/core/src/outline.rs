@@ -125,7 +125,7 @@ impl Doc {
             .unwrap_or_default()
     }
 
-    fn find(&self, id: &str) -> Result<&Node, EditError> {
+    pub(crate) fn find(&self, id: &str) -> Result<&Node, EditError> {
         let id = Id::try_from(id.to_owned()).map_err(EditError::Batch)?;
         let node = self.nodes.get(&id).map(AsRef::as_ref);
         node.ok_or_else(|| EditError::Batch(format!("No node \"{id}\"")))

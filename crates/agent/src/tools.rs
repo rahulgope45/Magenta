@@ -14,7 +14,8 @@ Magenta is a design app on this computer. The user watches while you draw in the
 - \"This\" usually means the selected node, which read_design gives.
 - Only the font Inter is included; others may look different.
 - When the user gives you a design to follow, ask whether to copy it closely or to redesign it.
-- You cannot see the result, so say what you made and ask the user to look at it.";
+- After drawing, call look. Fix what is wrong and look again; some findings are deliberate, so judge them by the \
+picture.";
 
 /// Why a call never reached the app.
 #[derive(Debug)]
@@ -64,6 +65,23 @@ pub(crate) fn list() -> Value {
             "annotations": { "readOnlyHint": false },
         },
         {
+            "name": "look",
+            "description": "See the open design as it is drawn: a picture, and a list of likely mistakes in it. They \
+                are overflow, overlap, contrast that is too low, a last line of one word, and fixed values that a \
+                token already holds. With id, the picture is cut to that node, with what is around and behind it. \
+                Look at one part when the text in a picture is too small to read.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "design": design,
+                    "id": { "type": "string", "description": "Look only at this node and what is in it." },
+                },
+                "required": ["design"],
+                "additionalProperties": false,
+            },
+            "annotations": { "readOnlyHint": true },
+        },
+        {
             "name": "undo",
             "description": "Undo the latest step in the open design, whether you or the user made it.",
             "inputSchema": {
@@ -94,6 +112,10 @@ pub(crate) fn read(tool: &str, arguments: Option<&RawValue>) -> Result<Request, 
             let ops = given.0.remove("ops");
             let ops = ops.ok_or("\"ops\" is missing; send a list of operations")?;
             Ok(Request::Edit { design, ops })
+        }),
+        "look" => Arguments::read(text, tool, &["design", "id"]).and_then(|mut given| {
+            let (design, id) = (given.design()?, given.text("id")?);
+            Ok(Request::Look { design, id })
         }),
         "undo" => Arguments::read(text, tool, &["design"]).and_then(|mut given| {
             let design = given.design()?;

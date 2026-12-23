@@ -1,6 +1,9 @@
 //! What the window can ask for. All of it runs off the main thread, so saving never freezes the window.
 
-use crate::state::{Current, State};
+use crate::{
+    MAIN,
+    state::{Current, State},
+};
 use magenta_store::DesignInfo;
 use serde_json::Value;
 use std::{
@@ -40,7 +43,7 @@ pub(crate) fn change<T>(
         return Ok(answer);
     };
     app.emit(CHANGED, ()).map_err(|e| e.to_string())?;
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window(MAIN) {
         // The change is saved and shown. An old title is not worth an error.
         let _ = window.set_title(&title);
     }

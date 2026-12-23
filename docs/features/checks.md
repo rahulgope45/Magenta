@@ -1,16 +1,33 @@
-# Screenshot and checks
+# Look: picture and checks
 
 **Goal:** Let the agent see its work and catch mistakes before the person does.
 
 ## Works now
-- Nothing yet
+- `look`: a picture of the design, or of one node in its place, and the likely mistakes in it. The picture is up to 2x and at most 1,568 px on its long side.
+- It works while the user edits, and when Magenta is minimised. The user sees nothing of it.
+- Tried with Claude Code: it found and fixed three planted mistakes without help ([results](../decisions.md#stage-6-results-2026-12-23)).
 
 ## To do
-- Screenshot of a node or the page, returned as an image
-- Checks: overlap, overflow, contrast, fixed values where a token exists, a single word on the last line
+- Nothing planned. Ideas: warn about fonts that are not installed; compare with a reference picture.
 
-## Done when
-The agent draws a card, looks at it, and fixes a planted mistake without help.
+## Approaches
+Approved 2026-12-23: **one tool, `look`**, that returns the picture and the mistakes together. An agent cannot skip the checks, and both describe the same drawing. Each look costs an image, up to about 3,100 tokens. The other way was two tools: checks alone would be cheaper, but agents have to remember both.
+
+## What is checked
+Hints for the agent. Nothing is ever refused because of them: some overlaps are deliberate. A difference of 1 px or less is ignored, and so is anything with opacity 0.
+
+| Check | Reported when | Not reported |
+|---|---|---|
+| `overflow` | A node sticks out of the frame it is in, or is cut off by it (`clip`). Text needs more room than its own box has | |
+| `overlap` | Two nodes in the same frame, or at the top level, partly cover each other. A later node paints a fill or words over the words of an earlier one, also when either is deeper inside | One fully inside the other, unless it hides words. Two vectors, which are often one icon. Frames without fill, stroke, shadow or children |
+| `contrast` | Text is below 4.5:1, or below 3:1 from 24 px, or from 18.66 px at weight 700 | Text whose background is unclear: see below |
+| `fixedValue` | A color or measure is exactly the value of a token | 0, and a default nobody chose: text size 16, text color `#1A1A1A`, stroke width 1 |
+| `lastLine` | A paragraph that wraps ends in a line of one word | A line the author ended with a line break |
+
+**Background of a text:** the fills behind it, from the inside out, with their transparency and opacity, until nothing shines through. It is unclear when that never happens, when a frame on the way does not hold the whole text, or when a vector or a partly covering node lies between. The ids of these texts are listed as not checked.
 
 ## Notes
-Capture uses WebKit's own `snapshot` function in a hidden second window (decision 13), so it also works for off-screen nodes and a minimised window. The app must be running.
+- A look waits at most 15 s for the ones before it and draws for at most 10 s, because `magenta-mcp` gives up after 30 s.
+- The picture has to be tried at a display scale of 200% too: `GDK_SCALE=2 GDK_BACKEND=x11`. WebKit captures in the pixels of the screen, so the page divides by `devicePixelRatio`.
+- Sizes and line breaks are not in the document; only WebKit knows them. So a hidden second window (decisions 13 and 21) draws and measures everything, also for a look at one node, and `crates/core` applies the rules above. The app must be running.
+- `src-tauri/src/look.rs` opens the window, `src/web/look.tsx` is its page. It draws with the same `NodeView` as the canvas.
