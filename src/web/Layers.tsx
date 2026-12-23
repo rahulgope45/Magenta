@@ -1,5 +1,5 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Change } from './Editor.tsx'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Change, Fail } from './Editor.tsx'
 import { around, icon, rows, type Icon } from './layers.ts'
 import type { Branch, Tree } from './tree.ts'
 import { isUndo, undoTyping } from './typing.ts'
@@ -15,79 +15,118 @@ const ICONS: Record<Icon, string> = {
 /** Deeper layers are not moved further to the right, or no room would be left for their names. */
 const DEEPEST = 8
 
-/** Takes the place of a name while it is changed. Null leaves it as it was. */
-function Name({ name, done }: { name: string; done: (name: string | null) => void }) {
-  const field = useRef<HTMLInputElement>(null), over = useRef(false)
-  useLayoutEffect(() => { field.current!.select() }, [])
-  const finish = (typed: string | null) => {
+/** The layer whose name is changed, with what was typed before if that could not be saved. */
+type Naming = { id: string; typed: string | null }
+/** Null leaves the name as it was. */
+type Done = (name: string | null, how: 'key' | 'left') => void
+
+/** Takes the place of a name while it is changed. */
+function Name({ name, typed, done }: { name: string; typed: string | null; done: Done }) {
+  const field = useRef<HTMLInputElement>(null), before = useRef(''), over = useRef(false)
+  useLayoutEffect(() => {
+    const el = field.current!
+    // As the field has it, because it leaves out line breaks. Not the name of later on, which an agent can have changed.
+    before.current = el.value
+    el.focus({ preventScroll: true })
+    if (typed === null) el.select()
+    else el.value = typed
+    // A field that goes away with its layer has nothing to save.
+    return () => { over.current = true }
+  }, [])
+  const finish = (text: string | null, how: 'key' | 'left') => {
     if (over.current) return
     over.current = true
-    done(typed?.trim() && typed !== name ? typed.trim() : null)
+    done(text?.trim() && text !== before.current ? text.trim() : null, how)
   }
   return (
-    <input ref={field} autoFocus defaultValue={name} aria-label="Layer name" spellCheck={false} onBlur={(e) => finish(e.currentTarget.value)}
+    <input ref={field} defaultValue={name} aria-label="Layer name" spellCheck={false} onBlur={(e) => finish(e.currentTarget.value, 'left')}
+      onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         // The window's own keys, such as Delete, are not for someone who is typing.
         e.stopPropagation()
         if (e.nativeEvent.isComposing) return
-        if (e.key === 'Escape') finish(null)
-        else if (e.key === 'Enter') finish(e.currentTarget.value)
+        if (e.key === 'Escape') finish(null, 'key')
+        else if (e.key === 'Enter') finish(e.currentTarget.value, 'key')
         else if (isUndo(e)) undoTyping(e)
       }} />
   )
 }
 
-type Act = { select: (id: string) => void; fold: (id: string) => void; rename: (id: string | null) => void; change: Change }
+type Act = { select: (id: string) => void; fold: (id: string) => void; rename: (id: string) => void; named: (id: string, ...done: Parameters<Done>) => void }
 
-const Layer = memo(function Layer({ branch: { node }, depth, open, selected, naming, act }: { branch: Branch; depth: number; open: boolean | null; selected: boolean; naming: boolean; act: Act }) {
+const Layer = memo(function Layer({ branch: { node }, depth, open, selected, naming, act }: { branch: Branch; depth: number; open: boolean | null; selected: boolean; naming: Naming | null; act: Act }) {
   const { id, name } = node
   return (
-    <div className="layer" data-layer={id} data-selected={selected || undefined} style={{ '--depth': Math.min(depth, DEEPEST) } as object}>
+    <div className="layer" data-layer={id} data-selected={selected || undefined} onClick={() => act.select(id)} onDoubleClick={() => act.rename(id)}
+      style={{ '--depth': Math.min(depth, DEEPEST) } as object}>
       {open === null ? <i /> : (
-        <button className="fold" aria-expanded={open} aria-label={`${open ? 'Fold' : 'Open'} ${name}`} onClick={() => act.fold(id)}>
+        <button className="fold" aria-expanded={open} aria-label={`${open ? 'Fold' : 'Open'} ${name}`} onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); act.fold(id) }}>
           <svg viewBox="0 0 14 14"><path d="M5.5 4 8.5 7 5.5 10" /></svg>
         </button>
       )}
       <svg viewBox="0 0 14 14" aria-hidden="true"><path d={ICONS[icon(node)]} /></svg>
-      {naming ? <Name name={name} done={(next) => { act.rename(null); if (next) void act.change(id, { name: next }) }} />
-        : <button aria-pressed={selected} onClick={() => act.select(id)} onDoubleClick={() => act.rename(id)} onKeyDown={(e) => { if (e.key === 'F2') act.rename(id) }}>{name}</button>}
+      {naming ? <Name name={name} typed={naming.typed} done={(...done) => act.named(id, ...done)} />
+        : <button aria-pressed={selected} onKeyDown={(e) => { if (e.key === 'F2') act.rename(id) }}>{name}</button>}
     </div>
   )
 })
 
-type Props = { tree: Tree; selected: string | null; select: (id: string) => void; change: Change; /** Shows on the canvas where a layer is. */ point: (id: string | null) => void }
+type Props = {
+  tree: Tree
+  selected: string | null
+  /** Goes up each time the user selects a layer on the canvas, also the same one again. */
+  picked: number
+  select: (id: string) => void
+  change: Change
+  fail: Fail
+  /** Shows on the canvas where a layer is. */
+  point: (id: string | null) => void
+}
 
 /** Not drawn again while something is dragged: only the preview changes then. */
-export const Layers = memo(function Layers({ tree, selected, select, change, point }: Props) {
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set()), [naming, setNaming] = useState<string | null>(null)
-  const list = useRef<HTMLElement>(null), reveal = useRef<string | null>(null), now = useRef(tree)
+export const Layers = memo(function Layers({ tree, selected, picked, select, change, fail, point }: Props) {
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set()), [naming, setNaming] = useState<Naming | null>(null)
+  const list = useRef<HTMLElement>(null), reveal = useRef<string | null>(null), focus = useRef<string | null>(null)
   const act = useMemo<Act>(() => ({
-    select, change, rename: setNaming,
+    select,
+    rename: (id) => setNaming({ id, typed: null }),
+    named: (id, name, how) => {
+      setNaming(null)
+      if (how === 'key') focus.current = id
+      // What could not be saved is not thrown away, unless another name is being changed by then.
+      if (name) void change(id, { name }).then((worked) => { if (!worked) setNaming((other) => other ?? { id, typed: name }) })
+    },
     fold: (id) => setOpened((old) => {
       const next = new Set(old)
       if (!next.delete(id)) next.add(id)
       return next
     }),
   }), [select, change])
-  useLayoutEffect(() => { now.current = tree })
-  // A layer that was selected on the canvas can be in a folded frame, or far down in the list.
+  // A layer that was selected on the canvas can be in a folded frame, or far down in the list. An agent can also move it into one.
+  const path = JSON.stringify(selected ? around(tree, selected) : [])
   useLayoutEffect(() => {
     reveal.current = selected
-    const frames = selected ? around(now.current, selected) : []
+    const frames: string[] = JSON.parse(path)
     setOpened((old) => (frames.every((id) => old.has(id)) ? old : new Set([...old, ...frames])))
-  }, [selected])
+  }, [selected, path, picked])
   useLayoutEffect(() => {
-    const row = reveal.current && list.current!.querySelector(`[data-layer="${reveal.current}"]`)
-    if (!row) return
-    reveal.current = null
-    row.scrollIntoView({ block: 'nearest' })
+    const row = (id: string | null) => (id ? list.current!.querySelector<HTMLElement>(`[data-layer="${id}"]`) : null)
+    const shown = row(reveal.current), named = row(focus.current)?.querySelector<HTMLElement>('[aria-pressed]')
+    if (shown) { reveal.current = null; shown.scrollIntoView({ block: 'nearest' }) }
+    if (named) { focus.current = null; named.focus({ preventScroll: true }) }
   })
   const lines = useMemo(() => rows(tree.roots, opened), [tree.roots, opened])
+  useEffect(() => {
+    if (!naming || lines.some(({ branch }) => branch.node.id === naming.id)) return
+    setNaming(null)
+    fail('This layer was deleted or moved while you were renaming it.')
+  }, [lines, naming, fail])
   return (
     <nav ref={list} aria-label="Layers" onPointerLeave={() => point(null)}
       onPointerOver={(e) => point((e.target as Element).closest('[data-layer]')?.getAttribute('data-layer') ?? null)}>
       {lines.map(({ branch, depth, open }) => (
-        <Layer key={branch.node.id} branch={branch} depth={depth} open={open} selected={branch.node.id === selected} naming={branch.node.id === naming} act={act} />
+        <Layer key={branch.node.id} branch={branch} depth={depth} open={open} selected={branch.node.id === selected} naming={branch.node.id === naming?.id ? naming : null} act={act} />
       ))}
     </nav>
   )

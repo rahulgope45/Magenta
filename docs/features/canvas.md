@@ -15,7 +15,7 @@
 - A design opens folded to its pages. Selecting a layer on the canvas opens the frames around it and scrolls to its row.
 - **Order:** where layers can cover each other, the front one is at the top. A row or column is in reading order, because nothing in it overlaps.
 - Pointing at a row outlines that layer on the canvas.
-- Double-click a name, or press F2 on it, to change it. Enter or a click elsewhere saves, Escape or an empty name leaves it as it was.
+- Double-click a name, or press F2 on it, to change it. Enter or a click elsewhere saves, Escape or an empty name leaves it as it was. A name that could not be saved opens again with what was typed. If the layer goes away meanwhile, Magenta says so.
 - Which frames are open is not saved.
 - Memory with 500 layers: 345 to 350 MB folded, where the old list took 344 to 355. With all 100 frames unfolded, 370 to 375 MB.
 
@@ -31,7 +31,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 
 **Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed, once no other text is being edited.
 
-**Delete:** Delete or Backspace removes the selected layer with everything in it. Ctrl+Z brings it back. In a field, and during a drag, these keys do not delete a layer.
+**Delete:** Delete or Backspace removes the selected layer with everything in it. Ctrl+Z brings it back. Someone who goes through the layer list with Tab deletes the layer they are at. These keys do not delete a layer in the side panel, during a drag, or when an agent has just taken away the field that was typed in.
 
 **Side panel**
 - A field for each property: numbers, choices, switches, and colors with a swatch. A vector's path and view box are only shown.

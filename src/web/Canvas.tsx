@@ -46,13 +46,15 @@ type Props = {
   fail: (message: string) => void
   selected: string | null
   select: (id: string | null) => void
+  /** Selects what a press was on, once it ends. */
+  pick: (id: string | null) => void
   /** Shows how far the canvas is zoomed. */
   percent: RefObject<HTMLElement | null>
   ref: Ref<View>
 }
 
 export function Canvas(props: Props) {
-  const { tree, preview, selected, select, percent, ref } = props
+  const { tree, preview, selected, pick, percent, ref } = props
   const shown = useMemo(() => overlay(tree, preview), [tree, preview])
   const canvas = useRef<HTMLElement>(null), world = useRef<HTMLDivElement>(null), outline = useRef<HTMLDivElement>(null)
   const line = useRef<HTMLDivElement>(null), hint = useRef<HTMLDivElement>(null)
@@ -166,12 +168,12 @@ export function Canvas(props: Props) {
     const p = press.current
     if (p?.pointer !== e.pointerId || e.button !== 0) return
     p.at = { x: e.clientX, y: e.clientY }
-    if (!p.dragging && !far(p.from, p.at)) { release(); return select(p.under) }
+    if (!p.dragging && !far(p.from, p.at)) { release(); return pick(p.under) }
     const found = p.drag && result(p, p.drag)
     release()
     if (!p.drag || !found) return
     const { id, parent } = p.drag
-    select(id)
+    pick(id)
     if (found.props) void props.change(id, found.props)
     else if (parent && found.index !== null) props.reorder(id, parent, found.index)
   }
