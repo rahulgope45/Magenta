@@ -14,9 +14,14 @@ Update this when a stage or feature changes state.
 | 6 Look, picture and checks: first daily-use version | Done: [results](decisions.md#stage-6-results-2026-12-23), [plan](plans/06-look.md) |
 | 7 Editing by hand | Done: [results](decisions.md#stage-7-results-2026-12-23), [plan](plans/07-hand-editing.md) |
 | 8A Text styles and a token panel | Done: [results](decisions.md#stage-8a-results-2026-12-24), [plan](plans/08-text-styles.md) |
-| 8B Components | **Next** |
-| 9 Images, adding layers by hand, dragging into another frame | Planned |
-| 10 Export and install | Planned |
+| 9A Layer list: folding, renaming, deleting | Done: [plan](plans/09-striking-designs.md) |
+| 9B Light and shape: gradients, glass, glow, blending, rotation, clipping | **Next** |
+| 9C Pictures | Planned |
+| 9D Type: letter spacing, italics, more fonts | Planned |
+| 9E The agent as a designer | Planned |
+| 10 Composing by hand: adding layers, dragging into another frame, selecting several, snapping | Planned |
+| 11 Components (was 8B) | Planned |
+| 12 Export and install | Planned |
 
 ## Features
 

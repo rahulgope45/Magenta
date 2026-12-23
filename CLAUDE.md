@@ -8,7 +8,7 @@ Linux desktop design app shared by a person and a coding agent. Personal project
 3. `docs/decisions.md` before changing the stack, the document format or the tool list.
 
 ## Where the code is going
-A desktop app: Tauri 2, Rust, React. Stages are in `docs/status.md`, the reasons in decisions 8 to 12. Next is components (stage 8B).
+A desktop app: Tauri 2, Rust, React. Stages are in `docs/status.md`, the reasons in decisions 8 to 12. Next is light and shape (stage 9B).
 - Skills to load: `rust-best-practices` for Rust, `tauri-v2` for the app. Check the official Tauri docs too; the skill can be out of date.
 
 ## Map

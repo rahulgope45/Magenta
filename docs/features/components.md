@@ -13,4 +13,4 @@
 Editing a component updates every instance and keeps each instance's own text.
 
 ## Notes
-Settle the document format first and record it in `docs/decisions.md`.
+Stage 11, see decision 24. Settle the document format first and record it in `docs/decisions.md`.
