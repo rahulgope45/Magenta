@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import { Layers } from './Layers.tsx'
 import { Panel } from './Panel.tsx'
-import type { Preview } from './tree.ts'
+import { overlay, type Preview } from './tree.ts'
 
 /** Does an action, and shows why if it fails. Says whether it worked. */
 export type Run = (action: Promise<unknown>) => Promise<boolean>
@@ -16,18 +16,20 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const { name, tree } = design
   const [selected, setSelected] = useState<string | null>(null)
   // `until` is the revision that has the change. Until it is shown, the preview stays, so that nothing jumps back.
-  const [pending, setPending] = useState<{ preview: Preview; until: number } | null>(null)
+  const [pending, setPending] = useState<{ preview: Preview; until: number; saving: boolean } | null>(null)
   const preview = pending && revision < pending.until ? pending.preview : null
+  // The panel shows a change once it is being saved. During a drag it would only slow the drag down.
+  const saving = pending?.saving ? preview : null, settled = useMemo(() => overlay(tree, saving), [tree, saving])
   const saved = useRef(tree), view = useRef<View>(null), percent = useRef<HTMLButtonElement>(null)
   useEffect(() => { saved.current = tree }, [tree])
 
-  const setPreview = useCallback((next: Preview | null) => setPending(next && { preview: next, until: Infinity }), [])
+  const setPreview = useCallback((next: Preview | null) => setPending(next && { preview: next, until: Infinity, saving: false }), [])
   const change: Change = useCallback(async (id, props) => {
     const node = saved.current.branches.get(id)?.node as Record<string, unknown> | undefined
     const changed = Object.entries(props).filter(([key, value]) => !same(node?.[key], value))
     if (!changed.length) { setPending(null); return true }
     // Null asks for the default, which only Rust knows.
-    const mine = { preview: { id, props: Object.fromEntries(changed.filter(([, value]) => value !== null)) }, until: Infinity }
+    const mine = { preview: { id, props: Object.fromEntries(changed.filter(([, value]) => value !== null)) }, until: Infinity, saving: true }
     setPending(mine)
     const action = edit([{ op: 'update', id, props: Object.fromEntries(changed) }])
     const worked = await run(action)
@@ -65,7 +67,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       <Layers tree={tree} selected={selected} select={setSelected} />
       <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
         selected={selected} select={setSelected} percent={percent} />
-      <Panel tree={tree} selected={selected} />
+      <Panel tree={settled} selected={selected} change={change} />
     </div>
   )
 }

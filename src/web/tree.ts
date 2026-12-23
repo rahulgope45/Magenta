@@ -1,3 +1,4 @@
+import type { Layout } from './generated/Layout.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
 import type { Tokens } from './token.ts'
@@ -47,4 +48,10 @@ export function overlay(tree: Tree, preview: Preview | null): Tree {
     now = next
   }
   return { ...tree, branches, roots: swap(tree.roots) }
+}
+
+/** The layout of the frame a node is in. At the top level there is none. */
+export const layoutAround = (tree: Tree, id: string): Layout => {
+  const frame = tree.branches.get(tree.parents.get(id) ?? '')?.node
+  return frame?.type === 'frame' ? frame.layout : 'none'
 }

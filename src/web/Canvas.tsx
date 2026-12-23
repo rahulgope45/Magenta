@@ -4,7 +4,7 @@ import { dropIndex, dropLine, far, moved, resized, type Box, type Handle, type P
 import type { Change } from './Editor.tsx'
 import type { Layout } from './generated/Layout.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
-import { overlay, type Preview, type Tree } from './tree.ts'
+import { layoutAround, overlay, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
 
@@ -25,11 +25,6 @@ type Press = {
 
 const idOf = (el: Element | null | undefined) => el?.closest('[data-id]')?.getAttribute('data-id') ?? null
 const HANDLES = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const
-
-export const layoutAround = (tree: Tree, id: string): Layout => {
-  const frame = tree.branches.get(tree.parents.get(id) ?? '')?.node
-  return frame?.type === 'frame' ? frame.layout : 'none'
-}
 
 const World = memo(function World({ tree }: { tree: Tree }) {
   return tree.roots.map((branch) => <NodeView key={branch.node.id} branch={branch} tokens={tree.tokens} />)

@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fields, fitting, typed, type Field } from './fields.ts'
+import type { FrameNode } from './generated/FrameNode.ts'
+import type { Node } from './generated/Node.ts'
+
+const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1 } as const
+const frame = (more: Partial<FrameNode> = {}): Node => ({
+  ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, shadows: [], children: [], ...more,
+})
+const text: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, textAlign: 'left' }
+const vector: Node = { ...base, type: 'vector', strokeWidth: 1, viewBox: [0, 0, 24, 24], path: 'M0 0', fillRule: 'nonzero' }
+const keys = (node: Node, parent: 'none' | 'row' | 'column' = 'none') => fields(node, parent).map(([key]) => key)
+const field = (node: Node, key: string) => new Map(fields(node, 'none')).get(key)!
+const FLOW = ['gap', 'padding', 'align', 'justify']
+
+test('a frame has the properties of a layout only with a layout', () => {
+  assert.deepEqual(FLOW.filter((key) => keys(frame()).includes(key)), [])
+  assert.deepEqual(FLOW.filter((key) => keys(frame({ layout: 'row' })).includes(key)), FLOW)
+})
+test('a position only shows where it does something', () => {
+  for (const node of [frame(), text, vector]) {
+    assert.deepEqual(keys(node).slice(0, 3), ['name', 'x', 'y'])
+    for (const parent of ['row', 'column'] as const) assert.deepEqual(keys(node, parent).slice(0, 3), ['name', 'w', 'h'])
+  }
+})
+test('a fill and stroke that are not there can still be added', () => {
+  for (const node of [frame(), vector]) assert.ok(keys(node).includes('fill') && keys(node).includes('stroke'))
+})
+test('each type of layer has its own properties', () => {
+  assert.deepEqual(['text', 'color', 'size', 'weight'].filter((key) => !keys(text).includes(key)), [])
+  assert.deepEqual(['path', 'viewBox'].map((key) => field(vector, key).kind), ['shown', 'shown'])
+  for (const node of [frame(), text, vector]) assert.deepEqual(['id', 'type', 'children'].filter((key) => keys(node).includes(key)), [])
+})
+
+const of = (kind: Exclude<Field['kind'], 'choice'>, draft: string) => typed({ kind, label: '' }, draft)
+test('numbers are read, with spaces around them', () => {
+  for (const kind of ['number', 'size', 'measure'] as const) assert.deepEqual([' 12 ', '1.5', '-3', '0'].map((draft) => of(kind, draft)), [12, 1.5, -3, 0])
+})
+test('an empty field asks for the default, but a text may be empty', () => {
+  assert.deepEqual((['number', 'size', 'measure', 'color', 'word'] as const).map((kind) => of(kind, ' ')), [null, null, null, null, null])
+  assert.deepEqual([of('text', ''), of('lines', ''), of('lines', ' 12 ')], ['', '', ' 12 '])
+})
+test('words and tokens stay as they are', () => {
+  assert.deepEqual([of('size', 'hug'), of('measure', '$space'), of('color', ' $ink '), of('color', '#FFF')], ['hug', '$space', '$ink', '#FFF'])
+})
+test('what makes no sense is passed on, so that Rust can say why', () => {
+  assert.deepEqual(['1,5', 'big', 'Infinity', '12px'].map((draft) => of('number', draft)), ['1,5', 'big', 'Infinity', '12px'])
+})
+test('only tokens that fit a field are offered', () => {
+  const tokens = { ink: '#111111', space: 8 }, fit = (kind: Exclude<Field['kind'], 'choice'>) => fitting({ kind, label: '' }, tokens)
+  assert.deepEqual(fit('color'), [['$ink', '#111111']])
+  assert.deepEqual(fit('measure'), [['$space', 8]])
+  assert.deepEqual([...fit('number'), ...fit('size'), ...fit('text')], [])
+})

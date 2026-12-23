@@ -148,21 +148,21 @@ export function fitting(field: Field, tokens: Tokens): [string, string | number]
 ```
 The tables behind `fields` are typed `Record<Exclude<keyof FrameNode, 'id' | 'type' | 'children'>, Field>`, and the same for texts and vectors, so a new property in Rust does not compile until it has a field.
 
-- [ ] Failing tests for `fields`: a frame without layout has no `gap`, `padding`, `align` or `justify`; a node in a row has no `x` and `y`; a text has `text`, `size`, `weight`; `path` and `viewBox` are `shown`.
-- [ ] Failing tests for `typed`: `" 12 "` is 12; `1.5` is 1.5; an empty field is `null`, but `""` for `text` and `name`; `hug` stays a word; `$space` stays; `1,5`, `big` and `Infinity` are passed on as text.
-- [ ] Failing tests for `fitting`: a measure gets the numbers, a color the colors, a plain number none.
-- [ ] Implement the panel with native fields. A draft is kept until Enter or leaving the field, and belongs to the layer it was typed for. A field nobody is typing in follows the design. A refused value stays, with `aria-invalid`. Every field has a label.
-- [ ] Colors: a native color input as the swatch, which saves on `change` and keeps the old transparency; the text field takes hex and tokens. A list of tokens next to it. Picking `No token` writes the token's value.
-- [ ] Shadows: one row each with x, y, blur, spread and color, a button to remove it, and one to add `{ y: 4, blur: 16, color: "#00000033" }`. The whole list is sent.
-- [ ] Try in the finished app:
+- [x] Failing tests for `fields`: a frame without layout has no `gap`, `padding`, `align` or `justify`; a node in a row has no `x` and `y`; a text has `text`, `size`, `weight`; `path` and `viewBox` are `shown`.
+- [x] Failing tests for `typed`: `" 12 "` is 12; `1.5` is 1.5; an empty field is `null`, but `""` for `text` and `name`; `hug` stays a word; `$space` stays; `1,5`, `big` and `Infinity` are passed on as text.
+- [x] Failing tests for `fitting`: a measure gets the numbers, a color the colors, a plain number none.
+- [x] Implement the panel with native fields. A draft is kept until Enter or leaving the field, and belongs to the layer it was typed for. A field nobody is typing in follows the design. A refused value stays, with `aria-invalid`. Every field has a label.
+- [x] Colors: a native color input as the swatch, which saves on `change` and keeps the old transparency; the text field takes hex and tokens. A list of tokens next to it. Picking `No token` writes the token's value.
+- [x] Shadows: one row each with x, y, blur, spread and color, a button to remove it, and one to add `{ y: 4, blur: 16, color: "#00000033" }`. The whole list is sent.
+- [x] Try in the finished app:
   - change one property of every kind, and check the file;
   - `red` as a color: the message says what is allowed, without an operation number, and the field keeps `red`; Escape restores it;
   - type a gap, then click another layer, `Undo` and `All designs`: it is saved to the right layer first;
   - Ctrl+Z in a field; Escape in a field keeps the selection;
   - everything with the keyboard only;
   - an agent changes a field that is shown, one that is being typed in, and deletes the layer;
-  - the native color window opens, and closing it without choosing changes nothing (by hand: WebDriver cannot reach it).
-- [ ] Commit: `Edit properties in the side panel`
+  - the native color window opens, and closing it without choosing changes nothing (by hand: WebDriver cannot reach it). **Still to do by the user.**
+- [x] Commit: `Edit properties in the side panel`
 
 ### Task 5: Measure and document
 - [ ] Measure every limit above, `main` and this branch in turn, and write the results in `docs/decisions.md`. Add decision 22: a preview in the window, one operation at the end.

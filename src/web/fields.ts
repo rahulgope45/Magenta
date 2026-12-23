@@ -1,0 +1,91 @@
+import type { FrameNode } from './generated/FrameNode.ts'
+import type { Layout } from './generated/Layout.ts'
+import type { Node } from './generated/Node.ts'
+import type { Shadow } from './generated/Shadow.ts'
+import type { TextNode } from './generated/TextNode.ts'
+import type { VectorNode } from './generated/VectorNode.ts'
+import type { Tokens } from './token.ts'
+
+/**
+ * How a property is edited. `text` and `lines` may be empty, and a `word` then goes back to the default.
+ * A `size` is a number, hug or fill. A `measure` is a number or a token.
+ */
+export type Field =
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'switch' | 'shadows' | 'shown'; label: string }
+  | { kind: 'choice'; label: string; options: readonly string[] }
+
+/** One for every property, so that a new one in Rust does not compile until it has a field. */
+type Table<T> = Record<Exclude<keyof T, 'id' | 'type' | 'children'>, Field>
+
+const ALL = {
+  name: { kind: 'text', label: 'Name' },
+  x: { kind: 'number', label: 'X' },
+  y: { kind: 'number', label: 'Y' },
+  w: { kind: 'size', label: 'Width' },
+  h: { kind: 'size', label: 'Height' },
+  opacity: { kind: 'number', label: 'Opacity' },
+} as const satisfies Record<string, Field>
+const PAINT = {
+  fill: { kind: 'color', label: 'Fill' },
+  stroke: { kind: 'color', label: 'Stroke' },
+  strokeWidth: { kind: 'measure', label: 'Stroke width' },
+} as const satisfies Record<string, Field>
+
+const FRAME: Table<FrameNode> = {
+  ...ALL,
+  ...PAINT,
+  radius: { kind: 'measure', label: 'Radius' },
+  layout: { kind: 'choice', label: 'Layout', options: ['none', 'row', 'column'] },
+  gap: { kind: 'measure', label: 'Gap' },
+  padding: { kind: 'measure', label: 'Padding' },
+  align: { kind: 'choice', label: 'Align', options: ['start', 'center', 'end', 'stretch'] },
+  justify: { kind: 'choice', label: 'Justify', options: ['start', 'center', 'end', 'between'] },
+  clip: { kind: 'switch', label: 'Clip' },
+  shadows: { kind: 'shadows', label: 'Shadows' },
+}
+const TEXT: Table<TextNode> = {
+  ...ALL,
+  text: { kind: 'lines', label: 'Text' },
+  color: { kind: 'color', label: 'Color' },
+  font: { kind: 'word', label: 'Font' },
+  size: { kind: 'measure', label: 'Font size' },
+  weight: { kind: 'number', label: 'Weight' },
+  lineHeight: { kind: 'number', label: 'Line height' },
+  textAlign: { kind: 'choice', label: 'Align', options: ['left', 'center', 'right'] },
+}
+const VECTOR: Table<VectorNode> = {
+  ...ALL,
+  ...PAINT,
+  fillRule: { kind: 'choice', label: 'Fill rule', options: ['nonzero', 'evenodd'] },
+  viewBox: { kind: 'shown', label: 'View box' },
+  path: { kind: 'shown', label: 'Path' },
+}
+export const SHADOW: Record<keyof Shadow, Field> = {
+  x: { kind: 'number', label: 'X' },
+  y: { kind: 'number', label: 'Y' },
+  blur: { kind: 'number', label: 'Blur' },
+  spread: { kind: 'number', label: 'Spread' },
+  color: { kind: 'color', label: 'Color' },
+}
+
+/** The fields of a node in the order they are shown, without those that do nothing. `parent` is its frame's layout. */
+export function fields(node: Node, parent: Layout): [string, Field][] {
+  const table = node.type === 'frame' ? FRAME : node.type === 'text' ? TEXT : VECTOR
+  const idle = [...(parent === 'none' ? [] : ['x', 'y']), ...(node.type === 'frame' && node.layout === 'none' ? ['gap', 'padding', 'align', 'justify'] : [])]
+  return Object.entries(table).filter(([key]) => !idle.includes(key))
+}
+
+/** What was typed, as the format spells it. What makes no sense is passed on, so that Rust can say why. */
+export function typed({ kind }: Field, draft: string): unknown {
+  if (kind === 'text' || kind === 'lines') return draft
+  const word = draft.trim()
+  if (!word) return null
+  const number = Number(word)
+  return (kind === 'number' || kind === 'size' || kind === 'measure') && Number.isFinite(number) ? number : word
+}
+
+/** Tokens that fit the field, as `$name` and value. */
+export function fitting({ kind }: Field, tokens: Tokens): [string, string | number][] {
+  const fits = kind === 'color' ? 'string' : kind === 'measure' ? 'number' : null
+  return Object.entries(tokens).filter(([, value]) => typeof value === fits).map(([name, value]) => [`$${name}`, value])
+}
