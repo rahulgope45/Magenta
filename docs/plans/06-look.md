@@ -160,11 +160,11 @@ export function measure(): Drawing
 - [x] Commit: `Let agents look at the open design`
 
 ### Task 4: Try it with Claude Code, and document it
-- [ ] Run Claude Code twice (`claude -p --strict-mcp-config --mcp-config <file>`) on a scratch folder. This uses the user's plan, so not more often without asking. First: draw a card and look at it. Second: a card with planted mistakes, namely a title that is cut off, grey text on grey and a color that has a token, with only `Look at this card and fix what is wrong`.
-- [ ] Done when the second run finds and fixes all three without help, and leaves a deliberate overlap alone. If an agent stumbles on a description or a message, improve the text and add a test where one fits.
-- [ ] Measure every limit above, and write the results in `docs/decisions.md`. Change decision 13: a node is drawn in its place, not alone and transparent. Add decision 21: one tool, and rules in Rust over sizes measured in the window.
-- [ ] Update `README.md`, `CLAUDE.md` (map, next stage), `docs/features/{checks,agent-tools}.md` and `docs/status.md`.
-- [ ] Commit: `Document looking at a design`
+- [x] Run Claude Code twice (`claude -p --strict-mcp-config --mcp-config <file>`) on a scratch folder. This uses the user's plan, so not more often without asking. First: draw a card and look at it. Second: a card with planted mistakes, namely a title that is cut off, grey text on grey and a color that has a token, with only `Look at this card and fix what is wrong`.
+- [x] Done when the second run finds and fixes all three without help, and leaves a deliberate overlap alone. If an agent stumbles on a description or a message, improve the text and add a test where one fits.
+- [x] Measure every limit above, and write the results in `docs/decisions.md`. Change decision 13: a node is drawn in its place, not alone and transparent. Add decision 21: one tool, and rules in Rust over sizes measured in the window.
+- [x] Update `README.md`, `CLAUDE.md` (map, next stage), `docs/features/{checks,agent-tools}.md` and `docs/status.md`.
+- [x] Commit: `Document looking at a design`
 
 ## Not in this stage
 Showing findings to the user in the window. Fixing anything automatically. Saving pictures as files (stage 9). Pictures at more than 2x. Comparing with a reference picture. Warning about fonts that are not installed.
