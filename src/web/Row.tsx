@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { fitting, SHADOW, typed, type Field } from './fields.ts'
 import type { Shadow } from './generated/Shadow.ts'
 import { resolve, type Styles, type Tokens } from './token.ts'
-import { isUndo, undoTyping } from './typing.ts'
+import { isHistory, isUndo, undoTyping } from './typing.ts'
 
 type Save = (value: unknown) => Promise<boolean>
 type Control = {
@@ -25,12 +25,14 @@ function Typed({ field, label, value, save }: Control) {
   /** The saved value at the time the draft was refused. */
   const [refused, setRefused] = useState<string | null>(null)
   const sent = useRef<string | null>(null)
-  const forget = () => { setDraft(null); setRefused(null); sent.current = null }
+  /** The saved value when the typing began, and whether all typing since then was undone. Then the saved value counts, whatever it is by now. */
+  const start = useRef(saved), [undone, setUndone] = useState(false)
+  const forget = () => { setDraft(null); setUndone(false); setRefused(null); sent.current = null }
   // Put right in another way, such as with a token. What was refused is of no use any more.
   useEffect(() => { if (refused !== null && refused !== saved) forget() }, [refused, saved])
   const keep = async () => {
     if (draft === null) return
-    if (draft === saved) return forget()
+    if (undone || draft === saved) return forget()
     sent.current = draft
     setRefused(null)
     const worked = await save(typed(field, draft))
@@ -40,8 +42,14 @@ function Typed({ field, label, value, save }: Control) {
     else setRefused(saved)
   }
   const props = {
-    'aria-label': label, 'aria-invalid': refused !== null, spellCheck: false, value: draft ?? saved,
-    onChange: (e: { currentTarget: { value: string } }) => { setDraft(e.currentTarget.value); setRefused(null); sent.current = null },
+    'aria-label': label, 'aria-invalid': refused !== null, spellCheck: false, value: undone ? saved : draft ?? saved,
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (draft === null || undone) start.current = saved
+      setDraft(e.currentTarget.value)
+      setUndone(isHistory(e) && e.currentTarget.value === start.current)
+      setRefused(null)
+      sent.current = null
+    },
     // What Enter has just sent, or what was refused, is not sent again.
     onBlur: () => { if (sent.current !== draft) void keep() },
     onKeyDown: (e: KeyboardEvent) => {
@@ -50,7 +58,7 @@ function Typed({ field, label, value, save }: Control) {
       if (e.key === 'Escape') forget()
       else if (e.key === 'Enter' && (field.kind !== 'lines' || command)) { e.preventDefault(); void keep() }
       // Undoes the typing if there is any. Otherwise the last change, as everywhere else.
-      else if (isUndo(e) && draft !== null && (e.shiftKey || draft !== saved)) undoTyping(e)
+      else if (isUndo(e) && draft !== null && (e.shiftKey || !(undone || draft === saved))) undoTyping(e)
     },
   }
   return field.kind === 'lines' ? <textarea {...props} rows={3} /> : <input {...props} />

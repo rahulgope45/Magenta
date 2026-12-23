@@ -4,7 +4,7 @@ import { LETTERS, typed, type Field } from './fields.ts'
 import type { TextStyle } from './generated/TextStyle.ts'
 import { Row } from './Row.tsx'
 import type { Styles, Tokens } from './token.ts'
-import { isUndo, undoTyping } from './typing.ts'
+import { isHistory, isUndo, undoTyping } from './typing.ts'
 
 const NO_TOKENS: Tokens = {}, NO_STYLES: Styles = {}
 /** Only a layer is drawn before it is saved. */
@@ -15,18 +15,26 @@ type AddProps = { what: string; names: object; add: (name: string, form: FormDat
 /** A name, and what else a new one needs. */
 function Add({ what, names, add, fail, children }: AddProps) {
   const first = useRef<HTMLInputElement>(null)
+  /** The field whose typing was undone last, so that it can come back, also when the field is empty now. */
+  const undone = useRef<EventTarget>(null)
   return (
     <form className="field" onKeyDown={(e) => {
       // Undoes the typing if there is any. Otherwise the last change, as everywhere else.
-      if (isUndo(e) && e.target instanceof HTMLInputElement && e.target.value) undoTyping(e)
-    }} onSubmit={async (e) => {
+      if (!isUndo(e) || !(e.target instanceof HTMLInputElement)) return
+      if (!e.target.value && !(e.shiftKey && undone.current === e.target)) return
+      undoTyping(e)
+      undone.current = e.target
+    }} onInput={(e) => { if (!isHistory(e)) undone.current = null }} onSubmit={async (e) => {
       e.preventDefault()
       const form = e.currentTarget, data = new FormData(form), name = String(data.get('name')).trim()
       // Setting it would replace the old one without a word.
       if (Object.hasOwn(names, name)) return fail(`There is already a ${what} "${name}". Choose another name, or change that one.`)
       if (!(await add(name, data))) return
-      form.reset()
-      first.current?.focus()
+      // Saving takes a moment. What was typed since then is for the next one, and stays.
+      const inputs = [...form.querySelectorAll('input')], old = inputs.filter((input) => input.value === data.get(input.name))
+      old.forEach((input) => { input.value = '' })
+      undone.current = null
+      if (old.length === inputs.length) first.current?.focus()
     }}>
       <input ref={first} name="name" aria-label={`Name of the new ${what}`} placeholder="Name" spellCheck={false} />
       {children}
