@@ -1,6 +1,6 @@
 # Magenta
 
-A desktop design app for Linux, shared by you and your coding agent. Early days: your agent draws in the design you have open and checks its own work, while you watch, look around and undo. See [docs/status.md](docs/status.md).
+A desktop design app for Linux, shared by you and your coding agent. Early days: your agent draws in the design you have open and checks its own work, while you watch, make changes by hand and undo. See [docs/status.md](docs/status.md).
 
 ## Run it
 
@@ -22,6 +22,10 @@ claude mcp add --transport stdio --scope user magenta -- "$PWD/target/release/ma
 ```
 
 Then open a design in Magenta and ask Claude Code to draw in it, or to look at it and fix what is wrong. Ctrl+Z undoes what it did, one call at a time. To disconnect it: `claude mcp remove --scope user magenta`.
+
+## Change things by hand
+
+Drag a layer to move it, or to change the order in a row or column. Drag its handles to resize it. Double-click a text to edit it: Ctrl+Enter or a click elsewhere saves, Escape cancels. Everything else is in the panel on the right.
 
 ## Your designs
 

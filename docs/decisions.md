@@ -73,6 +73,25 @@ Agents cannot create, open or close designs: the user decides what is on screen.
 ## 21. One tool to look, with the rules in Rust (2026-12-23)
 `look` gives the picture and the likely mistakes together, so an agent cannot skip the checks. The hidden window only draws and measures, because only WebKit knows sizes and line breaks. The rules are in `crates/core`, tested without a window. Findings are hints: nothing is refused because of them.
 
+## 22. A preview in the window, one operation at the end (2026-12-23)
+While you drag or type, the window draws the change over the saved design. The operation is sent when you let go or leave the field, so each edit is one save and one undo step. Only the properties that were touched are sent. The preview stays until the saved design with that change is on screen, so nothing jumps back. Sending every movement would fill the 200 undo steps with one drag and write the file 60 times a second.
+
+## Stage 7 results (2026-12-23)
+Measured with the finished app, on the same laptop, with 500 nodes and a layer selected.
+
+| Limit | Result |
+|---|---|
+| Dragging: median 17 ms for each frame, 95% under 34 ms | 17 ms and 17 ms, for both moving and resizing; worst 19 ms |
+| Let go to the saved design on screen within 50 ms | Median 15 ms, worst 16 ms |
+| At most 350 MB, and at most 10 MB more than before this stage | 338 to 349 MB, and 338 to 348 MB before, in three runs in turn. In one earlier pair 352 and 351 MB, so slightly over both ways |
+| Less than 1% of a core when idle | 0, as before. While the mouse moves over the window up to 20%, also as before |
+
+- 374 MB after 20 seconds of dragging in those 500 nodes. Not compared with the version before, which cannot drag.
+- The pictures that `look` makes are the same as before, byte for byte.
+- Not tried by a script: the system's color window, which a script cannot reach.
+
+For testing: a window that loses the focus also leaves its field, which saves. Try one window at a time.
+
 ## Stage 6 results (2026-12-23)
 Measured with the finished app, on the same laptop and in the same way as stage 4.
 

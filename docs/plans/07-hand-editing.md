@@ -165,10 +165,10 @@ The tables behind `fields` are typed `Record<Exclude<keyof FrameNode, 'id' | 'ty
 - [x] Commit: `Edit properties in the side panel`
 
 ### Task 5: Measure and document
-- [ ] Measure every limit above, `main` and this branch in turn, and write the results in `docs/decisions.md`. Add decision 22: a preview in the window, one operation at the end.
-- [ ] Try `look` once more: the hidden window draws with the same `NodeView`, and its picture must be the same as before.
-- [ ] Update `docs/features/canvas.md` (to do becomes works now), `docs/status.md`, `README.md` and `CLAUDE.md` (map, next stage).
-- [ ] Commit: `Document editing by hand`
+- [x] Measure every limit above, `main` and this branch in turn, and write the results in `docs/decisions.md`. Add decision 22: a preview in the window, one operation at the end.
+- [x] Try `look` once more: the hidden window draws with the same `NodeView`, and its picture must be the same as before.
+- [x] Update `docs/features/canvas.md` (to do becomes works now), `docs/status.md`, `README.md` and `CLAUDE.md` (map, next stage).
+- [x] Commit: `Document editing by hand`
 
 ## Not in this stage
 Dragging into another frame, selecting several layers, snapping, adding or deleting layers, moving with the arrow keys, keeping proportions while resizing, a token panel (stage 8), editing vector paths.

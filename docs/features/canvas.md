@@ -5,10 +5,11 @@
 ## Works now
 - Frames, text and vectors, with row and column auto-layout
 - Shadows, and the Inter font included
-- Pan (scroll), zoom (Ctrl+scroll), select, layer list, read-only properties
+- Pan (scroll), zoom (Ctrl+scroll), select, layer list
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z)
+- Editing by hand, as follows
 
-## To do (stage 7, approved 2026-12-23)
+## Editing by hand
 A nudge of a gap, a color or a word should not need a request to an agent.
 
 **Dragging**
@@ -18,7 +19,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - **Resize:** handles on the selected layer. In a row or column only right, bottom and their corner, because the frame decides where a layer starts. A side set to `hug` or `fill` becomes a number only when that side is dragged.
 - Escape cancels. A press that moves less than 3 px is a click.
 
-**Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line.
+**Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed.
 
 **Side panel**
 - A field for each property: numbers, choices, switches, and colors with a swatch. A vector's path and view box are only shown.
@@ -31,7 +32,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - Only the properties that were touched are sent, so an agent's work on the same layer stays.
 - If the layer disappears during a drag or text edit, for example because an agent deletes it, the edit stops and Magenta says so.
 
-**Not in this stage:** dragging into another frame, selecting several layers, snapping, adding or deleting layers, moving with the arrow keys, editing tokens.
+**Not yet:** dragging into another frame, selecting several layers, snapping, adding or deleting layers, moving with the arrow keys, editing tokens.
 
 ## Approaches
 1. **Preview in the window, one operation at the end (chosen).** The window draws a preview over the saved design. Smooth, and nothing is saved until the user lets go.
@@ -42,6 +43,8 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. Two things keep it fast: pan and zoom move one element without React (`Editor.tsx`), and unchanged nodes stay the same object so React skips them (`tree.ts`).
+Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel. Two things keep it fast: pan and zoom move one element without React (`Canvas.tsx`), and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+
+Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 
 Tried in WebKitGTK 2.54: a `textarea` with `field-sizing: content` takes the place of a text at exactly the same size, and grows with it. Pressing a button or the canvas takes the focus out of a field. A captured pointer keeps sending moves outside the canvas.

@@ -12,15 +12,15 @@ Update this when a stage or feature changes state.
 | 4 App: window, canvas, files, autosave | Done: [results](decisions.md#stage-4-results-2026-12-22), [plan](plans/04-app.md) |
 | 5 Agent tools | Done: [results](decisions.md#stage-5-results-2026-12-23), [plan](plans/05-agent-tools.md) |
 | 6 Look, picture and checks: first daily-use version | Done: [results](decisions.md#stage-6-results-2026-12-23), [plan](plans/06-look.md) |
-| 7 Editing by hand | **Next**: [plan](plans/07-hand-editing.md) |
-| 8 Text styles and components | Planned |
+| 7 Editing by hand | Done: [results](decisions.md#stage-7-results-2026-12-23), [plan](plans/07-hand-editing.md) |
+| 8 Text styles and components | **Next** |
 | 9 Export and install | Planned |
 
 ## Features
 
 | Feature | State |
 |---|---|
-| [Canvas](features/canvas.md) | Started: draws, pans, zooms, selects |
+| [Canvas](features/canvas.md) | Works: draws, pans, zooms, and edits by hand |
 | [Agent tools](features/agent-tools.md) | Started: read, edit, look and undo from Claude Code |
 | [Storage](features/storage.md) | Started: many designs, autosave, undo |
 | [Tokens and text styles](features/tokens.md) | Started: color and number tokens |
