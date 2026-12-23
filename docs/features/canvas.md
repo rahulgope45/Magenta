@@ -5,9 +5,19 @@
 ## Works now
 - Frames, text and vectors, with row and column auto-layout
 - Shadows, and the Inter font included
-- Pan (scroll), zoom (Ctrl+scroll), select, layer list
+- Pan (scroll), zoom (Ctrl+scroll), select
+- A layer list, as follows
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z)
 - Editing by hand, as follows
+
+## Layer list
+- An icon says what a layer is, and how a frame lays out what is in it.
+- A design opens folded to its pages. Selecting a layer on the canvas opens the frames around it and scrolls to its row.
+- **Order:** where layers can cover each other, the front one is at the top. A row or column is in reading order, because nothing in it overlaps.
+- Pointing at a row outlines that layer on the canvas.
+- Double-click a name, or press F2 on it, to change it. Enter or a click elsewhere saves, Escape or an empty name leaves it as it was. A name that could not be saved opens again with what was typed. If the layer goes away meanwhile, Magenta says so.
+- Which frames are open is not saved.
+- Memory with 500 layers: 345 to 350 MB folded, where the old list took 344 to 355. With all 100 frames unfolded, 370 to 375 MB.
 
 ## Editing by hand
 A nudge of a gap, a color or a word should not need a request to an agent.
@@ -20,6 +30,8 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - Escape cancels. A press that moves less than 3 px is a click.
 
 **Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed, once no other text is being edited.
+
+**Delete:** Delete or Backspace removes the selected layer with everything in it. Ctrl+Z brings it back. Someone who goes through the layer list with Tab deletes the layer they are at. These keys do not delete a layer in the side panel, during a drag, or when an agent has just taken away the field that was typed in.
 
 **Side panel**
 - A field for each property: numbers, choices, switches, and colors with a swatch. A vector's path and view box are only shown.
@@ -36,7 +48,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - Only the properties that were touched are sent, so an agent's work on the same layer stays.
 - If the layer disappears during a drag or text edit, for example because an agent deletes it, the edit stops and Magenta says so.
 
-**Not yet:** dragging into another frame, selecting several layers, snapping, adding or deleting layers, moving with the arrow keys.
+**Not yet:** dragging into another frame, selecting several layers, snapping, adding, hiding or locking layers, moving with the arrow keys.
 
 ## Approaches
 1. **Preview in the window, one operation at the end (chosen).** The window draws a preview over the saved design. Smooth, and nothing is saved until the user lets go.
@@ -47,7 +59,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property and `Design.tsx` for nothing selected. Two things keep it fast: pan and zoom move one element without React (`Canvas.tsx`), and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. Two things keep it fast: pan and zoom move one element without React (`Canvas.tsx`), and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
 
 Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 

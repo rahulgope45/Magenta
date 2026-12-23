@@ -9,7 +9,7 @@ Everything stays on your computer: no account, no hosting, no network port. Desi
 | Works | Not yet |
 |---|---|
 | Frames, text, vector shapes, shadows, row and column layout | Components, such as one button used in many places |
-| Moving, resizing, reordering and editing by hand | Images, adding or deleting layers by hand, dragging into another frame |
+| Moving, resizing, reordering, renaming, deleting and editing by hand | Gradients, glass, images, adding layers by hand, dragging into another frame |
 | Color and number tokens, text styles | Light and dark values |
 | Reading, drawing and checking by an agent | Export to PNG, SVG or code, and an installer |
 
@@ -31,7 +31,7 @@ npm install
 npm start
 ```
 
-The first start builds the app. That takes a few minutes and up to 2.3 GB of memory. The finished app takes about 360 MB with a design of 500 layers.
+The first start builds the app. That takes a few minutes and up to 2.3 GB of memory. The finished app takes about 350 MB with a design of 500 layers.
 
 Only one Magenta can be open at a time, so that two copies never overwrite each other's work.
 
@@ -63,10 +63,15 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 ## Change things by hand
 
 **On the canvas**
-- Click a layer to select it, here or in the list on the left.
+- Click a layer to select it.
 - Drag it to move it. In a row or column, dragging changes the order.
 - Drag its handles to resize it.
 - Double-click a text to edit it. Ctrl+Enter or a click elsewhere saves.
+
+**In the list on the left**
+- Open a frame with its arrow to see what is in it. Layers in front are at the top.
+- Point at a name to see where that layer is on the canvas. Click it to select the layer.
+- Double-click a name to change it.
 
 **In the panel on the right**, a selected layer shows its properties. Enter or leaving a field saves it. If a value is not allowed, it stays in the field and a message says what is.
 
@@ -74,6 +79,8 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 |---|---|
 | Scroll, Ctrl+scroll | Pan, zoom |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo: the last 200 changes, until you close the design |
+| Delete | Deletes the selected layer and everything in it |
+| F2 | Renames the layer, in the list |
 | Escape | Cancels a drag or what you are typing. Otherwise clears the selection |
 | Ctrl+Enter | Saves a text of more than one line |
 

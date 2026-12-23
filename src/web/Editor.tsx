@@ -60,20 +60,51 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   }, [run])
 
   const reorder = useCallback((id: string, parent: string, index: number) => void run(edit([{ op: 'move', id, parent, index }])), [run])
+  /** Deletes a layer. It is selected again if that was refused. */
+  const remove = useCallback(async (id: string) => {
+    setSelected((now) => (now === id ? null : now))
+    if (!(await run(edit([{ op: 'delete', id }])))) setSelected((now) => now ?? id)
+  }, [run])
+  /** Selects what the user pressed on the canvas, and shows it in the layer list even if it was selected already. */
+  const [picked, setPicked] = useState(0)
+  const pick = useCallback((id: string | null) => { setSelected(id); setPicked((times) => times + 1) }, [])
+  const point = useCallback((id: string | null) => view.current?.point(id), [])
   const fail: Fail = useCallback((message) => void run(Promise.reject(message)), [run])
 
   // The user is not waiting for this, and whatever breaks it also breaks their next action, which says so.
   useEffect(() => { select(selected).catch(() => {}) }, [selected])
+  /** The field that had the focus last, until the user presses something else. */
+  const field = useRef<Element | null>(null)
+  /** Whether the user goes through the window with Tab. `:focus-visible` is no help: any key turns it on, also after a click. */
+  const tabbing = useRef(false)
+  useEffect(() => {
+    const focus = (e: FocusEvent) => { field.current = (e.target as Element).closest('aside :is(input, textarea, select), nav input') }
+    const press = () => { field.current = null; tabbing.current = false }
+    addEventListener('focusin', focus)
+    addEventListener('pointerdown', press, true)
+    return () => { removeEventListener('focusin', focus); removeEventListener('pointerdown', press, true) }
+  }, [])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSelected(null)
+      // Not the name of the key, which WebKit on Linux does not know for Shift+Tab.
+      if (e.code === 'Tab') tabbing.current = true
+      const target = e.target instanceof Element ? e.target : document.body
+      // In the panel these keys are for its fields. An agent can take away the one that is typed in, and then they do nothing.
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !target.closest('input, textarea, select, aside') && field.current?.isConnected !== false) {
+        // Someone who goes through the list with the keyboard means the layer they are at.
+        const at = tabbing.current && target.closest('[data-layer]')?.getAttribute('data-layer'), id = at || selected
+        if (!id || !tree.branches.has(id)) return
+        e.preventDefault()
+        return void remove(id)
+      }
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return
       e.preventDefault()
       void run(e.shiftKey ? redo() : undo())
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [run])
+  }, [run, remove, selected, tree])
 
   return (
     <div className="app">
@@ -84,9 +115,9 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <button onClick={() => run(redo())}>Redo</button>
         <button ref={percent} title="Back to 100%" onClick={() => view.current?.reset()} />
       </header>
-      <Layers tree={tree} selected={selected} select={setSelected} />
+      <Layers tree={settled} selected={selected} picked={picked} select={setSelected} change={change} fail={fail} point={point} />
       <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
-        selected={selected} select={setSelected} percent={percent} />
+        selected={selected} select={setSelected} pick={pick} percent={percent} />
       <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} save={save} fail={fail} />
     </div>
   )

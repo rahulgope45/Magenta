@@ -128,7 +128,10 @@ fn speaks_the_newest_protocol() {
     );
     let instructions = discovered["instructions"].as_str().expect("has instructions");
     assert!(
-        instructions.contains("Inter") && instructions.contains("call look") && instructions.len() < 1_000,
+        instructions.contains("Inter")
+            && instructions.contains("plain names")
+            && instructions.contains("call look")
+            && instructions.len() < 1_000,
         "{instructions}"
     );
 
