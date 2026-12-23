@@ -79,8 +79,8 @@ pub fn current(state: Shared<'_>) -> Result<Current, String> {
 }
 
 #[tauri::command(async)]
-pub fn edit(app: AppHandle, state: Shared<'_>, ops: Value) -> Result<(), String> {
-    change(&app, &state, |state| state.edit(ops))
+pub fn edit(app: AppHandle, state: Shared<'_>, ops: Value) -> Result<u64, String> {
+    change(&app, &state, |state| state.edit_by_hand(ops))
 }
 
 #[tauri::command(async)]

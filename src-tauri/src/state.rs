@@ -1,7 +1,7 @@
 //! What the app holds in memory: the designs folder and the open design. Knows nothing about windows.
 
 use magenta_agent::Request;
-use magenta_core::{Doc, Outline};
+use magenta_core::{Doc, EditError, Outline};
 use magenta_store::{DesignInfo, DesignName, Folder, Session, StoreError};
 use serde::Serialize;
 use serde_json::Value;
@@ -125,15 +125,21 @@ impl State {
     }
 
     pub fn edit(&mut self, ops: Value) -> Result<(), String> {
-        self.change(|session| session.edit(ops).map(|()| true))
+        self.change(|session| session.edit(ops).map(|()| true), message)
+    }
+
+    /// An edit from the window. The answer is the revision that has it; a refusal is worded for a person.
+    pub fn edit_by_hand(&mut self, ops: Value) -> Result<u64, String> {
+        self.change(|session| session.edit(ops).map(|()| true), message_for_a_person)?;
+        Ok(self.revision)
     }
 
     pub fn undo(&mut self) -> Result<(), String> {
-        self.change(|session| session.undo())
+        self.change(|session| session.undo(), message)
     }
 
     pub fn redo(&mut self) -> Result<(), String> {
-        self.change(|session| session.redo())
+        self.change(|session| session.redo(), message)
     }
 
     /// Remembers what the user selected, for agents. Not a change: it is not saved or drawn.
@@ -195,11 +201,15 @@ impl State {
         }
     }
 
-    /// `run` returns whether anything changed.
-    fn change(&mut self, run: impl FnOnce(&mut Session) -> Result<bool, StoreError>) -> Result<(), String> {
+    /// `run` returns whether anything changed. `refusal` words what went wrong.
+    fn change(
+        &mut self,
+        run: impl FnOnce(&mut Session) -> Result<bool, StoreError>,
+        refusal: fn(StoreError) -> String,
+    ) -> Result<(), String> {
         self.folder()?;
         let session = self.session.as_mut().ok_or("Open a design first.")?;
-        let changed = run(session).map_err(message)?;
+        let changed = run(session).map_err(refusal)?;
         self.revision += u64::from(changed);
         Ok(())
     }
@@ -237,6 +247,14 @@ fn another_is_open(design: &str, name: &DesignName) -> String {
 
 fn message(error: StoreError) -> String {
     error.to_string()
+}
+
+/// Without the number of the operation: a person made one change, and never saw a list.
+fn message_for_a_person(error: StoreError) -> String {
+    match error {
+        StoreError::Edit(EditError::Operation { message, .. }) => message,
+        error => message(error),
+    }
 }
 
 #[cfg(test)]
@@ -281,6 +299,37 @@ mod tests {
         for error in [state.edit(frame()), state.undo(), state.redo()] {
             assert_eq!(error, Err("Open a design first.".to_owned()));
         }
+    }
+
+    #[test]
+    fn an_edit_by_hand_says_which_revision_has_it() {
+        let mut scratch = Scratch::new("by-hand");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        let before = state.revision();
+        let saved = state.edit_by_hand(frame()).expect("edits");
+        assert_eq!((saved, state.revision()), (before + 1, before + 1));
+    }
+
+    /// A person made one change and never saw a list of operations.
+    #[test]
+    fn a_refused_edit_by_hand_does_not_speak_of_operations() {
+        let mut scratch = Scratch::new("refused");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        state.edit(frame()).expect("edits");
+        let color = |color: &str| json!([{ "op": "update", "id": "a", "props": { "fill": color } }]);
+        let refused = |answer: Result<u64, String>| answer.expect_err("is refused");
+        let red = refused(state.edit_by_hand(color("red")));
+        assert!(red.starts_with("fill: \"red\" is not a color; use #RRGGBB"), "{red}");
+        let missing = refused(state.edit_by_hand(color("$nope")));
+        assert!(missing.contains("missing token $nope"), "{missing}");
+        let design = "Brand".to_owned();
+        let agent = state.answer(Request::Edit {
+            design,
+            ops: color("red"),
+        });
+        assert!(agent.expect_err("is refused").starts_with("Operation 0 (update): fill"));
     }
 
     #[test]

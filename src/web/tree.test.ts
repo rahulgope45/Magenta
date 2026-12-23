@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { grow, type Tree } from './tree.ts'
+import { grow, overlay, type Tree } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', children, ...props })
 const make = (props: object = {}, tokens = { brand: '#D6006C' }) => ({
@@ -38,4 +38,23 @@ test('moving a node renews the frames it left and joined, not the node', () => {
   const second = grow({ ...doc, nodes: { ...doc.nodes, a: frame('a', ['a2']), b: frame('b', ['a1']) } } as unknown as Doc, first)
   assert.equal(second.roots[1]!.children[0], first.roots[0]!.children[0])
   assert.equal(second.roots[0]!.children[0], first.roots[0]!.children[1])
+})
+test('knows the frame that each node is in', () => {
+  const { parents } = grow(make())
+  assert.deepEqual([...parents], [['a', null], ['a1', 'a'], ['a2', 'a'], ['b', null]])
+})
+test('a preview changes one node, and renews only it and the frames around it', () => {
+  const tree = grow(make({ gap: 8 })), shown = overlay(tree, { id: 'a2', props: { x: 5 } })
+  assert.deepEqual(at(shown, a, 1).node, { ...at(tree, a, 1).node, x: 5 })
+  assert.equal(shown.branches.get('a2'), at(shown, a, 1))
+  assert.equal(shown.branches.get('a'), at(shown, a))
+  assert.notEqual(at(shown, a), at(tree, a))
+  assert.equal(at(shown, a, 0), at(tree, a, 0))
+  assert.equal(at(shown, b), at(tree, b))
+  assert.deepEqual(at(tree, a, 1).node, at(grow(make({ gap: 8 })), a, 1).node, 'the saved tree stays as it is')
+})
+test('without a preview, or for a node that is gone, the tree is the same', () => {
+  const tree = grow(make())
+  assert.equal(overlay(tree, null), tree)
+  assert.equal(overlay(tree, { id: 'gone', props: { x: 5 } }), tree)
 })

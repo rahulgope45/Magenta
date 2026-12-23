@@ -24,13 +24,13 @@ export function App() {
   const fail = useCallback((e: unknown) => setError(String(e)), [])
   const shown = useDesign(fail)
   /** Shows why an action failed, until the next one that works. Says whether it worked. */
-  const run = useCallback((action: Promise<void>) => action.then(() => { setError(null); return true }, (e) => { fail(e); return false }), [fail])
+  const run = useCallback((action: Promise<unknown>) => action.then(() => { setError(null); return true }, (e) => { fail(e); return false }), [fail])
   const design = shown?.design
   return (
     <>
       {error && <div className="error" role="alert"><p>{error}</p><button onClick={() => setError(null)}>Dismiss</button></div>}
       <Boundary key={design?.name}>
-        {shown && (design ? <Editor design={design} run={run} /> : <StartScreen run={run} />)}
+        {shown && (design ? <Editor design={design} revision={shown.revision} run={run} /> : <StartScreen run={run} />)}
       </Boundary>
     </>
   )

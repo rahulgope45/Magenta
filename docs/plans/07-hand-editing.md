@@ -63,12 +63,12 @@ export type Change = (id: string, props: Record<string, unknown>) => Promise<boo
 pub fn edit_by_hand(&mut self, ops: Value) -> Result<u64, String>;
 ```
 
-- [ ] Failing tests for `overlay`: `null` gives the same tree; the changed node has the new properties and the rest of its own; its siblings and their branches are the same objects; the frames around it are new, up to the root; a preview for a node that is gone gives the same tree; `branches` finds the changed node.
-- [ ] Failing tests for `State::edit_by_hand`: it returns `revision()` after the edit; a refused color says `color: "red" is not a color; use …` without `Operation 0 (update): `; a missing token still says so; `Request::Edit` from an agent keeps the operation's number.
-- [ ] Implement both. Match on `StoreError::Edit(EditError::Operation { message, .. })`; do not cut text. The command `edit` calls `edit_by_hand`.
-- [ ] Split `Editor.tsx` into the four parts with no change in behaviour. `Canvas` draws the overlaid tree, `Layers` and `Panel` the saved one, so a drag does not draw the list again.
-- [ ] `Editor` holds `{ preview, until: number | null }`. `Change` sets `until` to the revision from `edit`. The preview goes when the shown revision is at least `until`, or when the edit is refused. Properties equal to the saved ones are not sent; when none are left, nothing is.
-- [ ] Commit: `Show a change before it is saved`
+- [x] Failing tests for `overlay`: `null` gives the same tree; the changed node has the new properties and the rest of its own; its siblings and their branches are the same objects; the frames around it are new, up to the root; a preview for a node that is gone gives the same tree; `branches` finds the changed node.
+- [x] Failing tests for `State::edit_by_hand`: it returns `revision()` after the edit; a refused color says `color: "red" is not a color; use …` without `Operation 0 (update): `; a missing token still says so; `Request::Edit` from an agent keeps the operation's number.
+- [x] Implement both. Match on `StoreError::Edit(EditError::Operation { message, .. })`; do not cut text. The command `edit` calls `edit_by_hand`.
+- [x] Split `Editor.tsx` into the four parts with no change in behaviour. `Canvas` draws the overlaid tree, `Layers` and `Panel` the saved one, so a drag does not draw the list again.
+- [x] `Editor` holds `{ preview, until: number | null }`. `Change` sets `until` to the revision from `edit`. The preview goes when the shown revision is at least `until`, or when the edit is refused. Properties equal to the saved ones are not sent; when none are left, nothing is.
+- [x] Commit: `Show a change before it is saved`
 
 ### Task 2: Dragging
 **Files:** create `src/web/drag.ts`, `drag.test.ts`; modify `Canvas.tsx`, `styles.css`

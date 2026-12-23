@@ -12,14 +12,15 @@ export type Shown = { revision: number; design: { name: string; tree: Tree } | n
 
 // The app runs each command on a thread of its own, so commands sent together could overtake each other.
 const inOrder = queue()
-const change = (command: string, args?: Record<string, unknown>) => inOrder(() => invoke<void>(command, args))
+const change = <T = void>(command: string, args?: Record<string, unknown>) => inOrder(() => invoke<T>(command, args))
 
 // One function for each command in src-tauri/src/commands.rs. A failed one rejects with a message for the user.
 export const designs = () => invoke<DesignInfo[]>('designs')
 export const createDesign = (name: string) => change('create_design', { name })
 export const openDesign = (name: string) => change('open_design', { name })
 export const closeDesign = () => change('close_design')
-export const edit = (ops: Op[]) => change('edit', { ops })
+/** Answers with the revision that has the change. */
+export const edit = (ops: Op[]) => change<number>('edit', { ops })
 export const undo = () => change('undo')
 export const redo = () => change('redo')
 /** Tells agents what is selected. Nothing changes in the design. */
