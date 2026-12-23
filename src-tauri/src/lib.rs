@@ -11,8 +11,8 @@ use state::State;
 use std::{
     mem,
     sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
+        Mutex, PoisonError,
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
     time::Duration,
@@ -28,9 +28,27 @@ const CLOSING: &str = "closing";
 /// How long the window can take to save what is being typed. A frozen page never answers.
 const CLOSE_WITHIN: Duration = Duration::from_secs(1);
 
-/// Whether the user has already asked for the window to close.
+/// Holds something while the window saves what is being typed before it closes. Dropping that calls the closing off.
 #[derive(Default)]
-struct Closing(AtomicBool);
+struct Closing(Mutex<Option<Sender<()>>>);
+
+impl Closing {
+    /// Starts to wait for the window. None if that was already going on.
+    fn start(&self) -> Option<Receiver<()>> {
+        let mut waiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if waiting.is_some() {
+            return None;
+        }
+        let (sender, called_off) = mpsc::channel();
+        *waiting = Some(sender);
+        Some(called_off)
+    }
+
+    /// The window stays open, and is asked again the next time the user closes it.
+    fn call_off(&self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+    }
+}
 
 /// Opens the window and runs until it is closed.
 ///
@@ -48,6 +66,7 @@ pub fn run() {
             commands::undo,
             commands::redo,
             commands::leave,
+            commands::stay,
             commands::select,
             look::look_design,
             look::look_measured,
@@ -82,16 +101,20 @@ pub fn run() {
         });
 }
 
-/// Lets the window save what is being typed before it closes. Says no if it was asked before, and then it closes at once.
+/// Lets the window save what is being typed before it closes. Says no if it has not answered yet, and then it closes at once.
 fn asked_to_save(window: &Window) -> bool {
-    if window.state::<Closing>().0.swap(true, Ordering::Relaxed) || window.emit(CLOSING, ()).is_err() {
+    let Some(called_off) = window.state::<Closing>().start() else {
+        return false;
+    };
+    if window.emit(CLOSING, ()).is_err() {
         return false;
     }
     let window = window.clone();
     thread::spawn(move || {
-        thread::sleep(CLOSE_WITHIN);
-        // Fails if the window is already gone, as it should be.
-        let _ = window.destroy();
+        if called_off.recv_timeout(CLOSE_WITHIN) == Err(RecvTimeoutError::Timeout) {
+            // Fails if the window is already gone, as it should be.
+            let _ = window.destroy();
+        }
     });
     true
 }
@@ -101,4 +124,19 @@ fn asked_to_save(window: &Window) -> bool {
 fn finish_saving(state: &Mutex<State>) {
     // Never given back, so that no other change starts and is cut off halfway.
     mem::forget(state.lock());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_that_stays_open_is_asked_again_the_next_time() {
+        let closing = Closing::default();
+        let called_off = closing.start().expect("asks the window");
+        assert!(closing.start().is_none(), "no answer yet, so it closes at once");
+        closing.call_off();
+        assert_eq!(called_off.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+        assert!(closing.start().is_some());
+    }
 }

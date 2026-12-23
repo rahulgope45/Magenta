@@ -125,12 +125,13 @@ impl State {
     }
 
     pub fn edit(&mut self, ops: Value) -> Result<(), String> {
-        self.change(|session| session.edit(ops).map(|()| true), message)
+        self.change(|session| session.edit(ops), message)
     }
 
-    /// An edit from the window. The answer is the revision that has it; a refusal is worded for a person.
+    /// An edit from the window. The answer is the revision that has it, which is the current one if nothing changed.
+    /// A refusal is worded for a person.
     pub fn edit_by_hand(&mut self, ops: Value) -> Result<u64, String> {
-        self.change(|session| session.edit(ops).map(|()| true), message_for_a_person)?;
+        self.change(|session| session.edit(ops), message_for_a_person)?;
         Ok(self.revision)
     }
 
@@ -309,6 +310,21 @@ mod tests {
         let before = state.revision();
         let saved = state.edit_by_hand(frame()).expect("edits");
         assert_eq!((saved, state.revision()), (before + 1, before + 1));
+    }
+
+    /// The window keeps its preview until this revision is shown, so it must be one that comes.
+    #[test]
+    fn an_edit_by_hand_that_changes_nothing_is_already_shown() {
+        let mut scratch = Scratch::new("same");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        state.edit(frame()).expect("edits");
+        let before = state.revision();
+        let cleared = json!([{ "op": "update", "id": "a", "props": { "opacity": null } }]);
+        assert_eq!(state.edit_by_hand(cleared), Ok(before));
+        assert_eq!(state.revision(), before);
+        state.undo().expect("undoes");
+        assert_eq!(state.current().design.expect("open").doc.node_count(), 0, "one step");
     }
 
     /// A person made one change and never saw a list of operations.

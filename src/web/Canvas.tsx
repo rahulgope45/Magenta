@@ -190,16 +190,28 @@ export function Canvas(props: Props) {
   }, [tree])
 
   const [editing, setEditing] = useState<TextEdit | null>(null)
+  /** What was typed but could not be saved. */
+  const [refused, setRefused] = useState<{ id: string; text: string }[]>([])
   const write = (id: string, typed: string | null = null) => setEditing({
     id, typed,
     done: (text) => {
       setEditing(null)
       if (text === null) return
-      // What could not be saved is not thrown away.
-      void now.current.change(id, { text }).then((worked) => { if (!worked && now.current.tree.branches.has(id)) write(id, text) })
+      void now.current.change(id, { text }).then((worked) => {
+        setRefused((old) => [...old.filter((r) => r.id !== id), ...(worked ? [] : [{ id, text }])])
+      })
     },
   })
+  // It is not thrown away, but opens again once no other text is being edited.
+  useEffect(() => {
+    const [first, ...rest] = refused
+    if (editing || !first) return
+    setRefused(rest)
+    if (tree.branches.has(first.id)) write(first.id, first.text)
+  }, [refused, editing, tree])
   const open = (e: MouseEvent) => {
+    // The press has just tried to save this one. It could not be, so it is open again.
+    if (typeof editing?.typed === 'string') return
     // Not the target of the event, which is the canvas itself while it has the pointer.
     const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest('[data-handle]') ? selected : idOf(at)
     if (id && tree.branches.get(id)?.node.type === 'text') write(id)

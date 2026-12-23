@@ -1,7 +1,7 @@
 //! What the window can ask for. All of it runs off the main thread, so saving never freezes the window.
 
 use crate::{
-    MAIN,
+    Closing, MAIN,
     state::{Current, State},
 };
 use magenta_store::DesignInfo;
@@ -98,6 +98,12 @@ pub fn redo(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
 pub fn leave(app: AppHandle) -> Result<(), String> {
     app.get_webview_window(MAIN)
         .map_or(Ok(()), |window| window.destroy().map_err(|e| e.to_string()))
+}
+
+/// Something could not be saved, so the window stays open to say so.
+#[tauri::command(async)]
+pub fn stay(closing: Managed<'_, Closing>) {
+    closing.call_off();
 }
 
 #[tauri::command(async)]

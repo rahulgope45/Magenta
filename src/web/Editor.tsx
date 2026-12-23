@@ -10,8 +10,6 @@ export type Run = (action: Promise<unknown>) => Promise<boolean>
 /** Saves properties of one node. Says whether it worked. */
 export type Change = (id: string, props: Record<string, unknown>) => Promise<boolean>
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-
 export function Editor({ design, revision, run }: { design: NonNullable<Shown['design']>; revision: number; run: Run }) {
   const { name, tree } = design
   const [selected, setSelected] = useState<string | null>(null)
@@ -20,17 +18,16 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const preview = pending && revision < pending.until ? pending.preview : null
   // The panel shows a change once it is being saved. During a drag it would only slow the drag down.
   const saving = pending?.saving ? preview : null, settled = useMemo(() => overlay(tree, saving), [tree, saving])
-  const saved = useRef(tree), view = useRef<View>(null), percent = useRef<HTMLButtonElement>(null)
-  useEffect(() => { saved.current = tree }, [tree])
+  const view = useRef<View>(null), percent = useRef<HTMLButtonElement>(null)
 
   const setPreview = useCallback((next: Preview | null) => setPending(next && { preview: next, until: Infinity, saving: false }), [])
   const change: Change = useCallback(async (id, props) => {
-    const node = saved.current.branches.get(id)?.node as Record<string, unknown> | undefined
-    const changed = Object.entries(props).filter(([key, value]) => !same(node?.[key], value))
+    const changed = Object.entries(props)
     if (!changed.length) { setPending(null); return true }
     // Null asks for the default, which only Rust knows.
     const mine = { preview: { id, props: Object.fromEntries(changed.filter(([, value]) => value !== null)) }, until: Infinity, saving: true }
     setPending(mine)
+    // Also when it looks the same as before: an earlier change may still be on its way. Rust skips what changes nothing.
     const action = edit([{ op: 'update', id, props: Object.fromEntries(changed) }])
     const worked = await run(action)
     const until = worked ? await action : 0

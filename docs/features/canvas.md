@@ -19,14 +19,14 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - **Resize:** handles on the selected layer. In a row or column only right, bottom and their corner, because the frame decides where a layer starts. A side set to `hug` or `fill` becomes a number only when that side is dragged.
 - Escape cancels. A press that moves less than 3 px is a click.
 
-**Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed.
+**Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed, once no other text is being edited.
 
 **Side panel**
 - A field for each property: numbers, choices, switches, and colors with a swatch. A vector's path and view box are only shown.
 - Properties that do nothing are hidden: x and y in a row or column; gap, padding, align and justify without a layout.
 - Where tokens work, pick one from a list or type a value. An empty field goes back to the default, or removes a fill or stroke.
 - Enter or leaving the field saves, Escape restores it. A refused value stays in the field, and the message says what is allowed. It goes when the property is put right in another way, such as with a token.
-- Closing the window saves what is being typed, in a field or on the canvas.
+- Closing the window or the design saves what is being typed, in a field or on the canvas. If that is refused, it stays open once and says why.
 
 **Always**
 - Each drag, text edit or field change is one operation when it ends, so one save and one undo step.
