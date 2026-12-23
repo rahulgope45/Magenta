@@ -5,6 +5,7 @@ import type { Doc } from './generated/Doc.ts'
 import type { Op } from './generated/Op.ts'
 import { queue } from './queue.ts'
 import { grow, type Tree } from './tree.ts'
+import { unsaved } from './unsaved.ts'
 
 export type DesignInfo = { name: string; modified: number }
 type Current = { revision: number; design: { name: string; doc: Doc } | null }
@@ -12,18 +13,39 @@ export type Shown = { revision: number; design: { name: string; tree: Tree } | n
 
 // The app runs each command on a thread of its own, so commands sent together could overtake each other.
 const inOrder = queue()
-const change = (command: string, args?: Record<string, unknown>) => inOrder(() => invoke<void>(command, args))
+const change = <T = void>(command: string, args?: Record<string, unknown>) => inOrder(() => invoke<T>(command, args))
+const work = unsaved()
+/** Saves what is being typed, and then runs a command that closes something. Rejects once if that would lose work. */
+const closeWith = (command: string) => {
+  work.closing(document.querySelector('aside [aria-invalid="true"]') !== null)
+  // Leaving a field saves what was typed in it.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  return inOrder(async () => {
+    const objection = work.objection()
+    if (objection) throw objection
+    await invoke(command)
+  })
+}
 
 // One function for each command in src-tauri/src/commands.rs. A failed one rejects with a message for the user.
 export const designs = () => invoke<DesignInfo[]>('designs')
 export const createDesign = (name: string) => change('create_design', { name })
 export const openDesign = (name: string) => change('open_design', { name })
-export const closeDesign = () => change('close_design')
-export const edit = (ops: Op[]) => change('edit', { ops })
+export const closeDesign = () => closeWith('close_design')
+/** Answers with the revision that has the change. */
+export const edit = (ops: Op[]) => inOrder(() => work.save(() => invoke<number>('edit', { ops })))
 export const undo = () => change('undo')
 export const redo = () => change('redo')
 /** Tells agents what is selected. Nothing changes in the design. */
 export const select = (id: string | null) => change('select', { id })
+
+/** Saves what is being typed when the user closes the window. `fail` hears why the window stays open. */
+export function useClosing(fail: (error: unknown) => void) {
+  useEffect(() => {
+    const listening = listen('closing', () => closeWith('leave').catch((e) => { fail(e); return invoke('stay') }))
+    return () => { listening.then((stop) => stop(), () => {}) }
+  }, [fail])
+}
 
 /** What the app has open, or null until it first answers. `fail` hears why it could not be shown. */
 export function useDesign(fail: (error: unknown) => void) {

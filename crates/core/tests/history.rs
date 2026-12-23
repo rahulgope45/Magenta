@@ -66,6 +66,17 @@ fn a_new_change_clears_redo() {
     assert_eq!(history.redo(saved), Ok(false));
 }
 
+/// Such as clearing a field that already has its default.
+#[test]
+fn a_change_that_changes_nothing_is_no_step_and_keeps_redo() {
+    let mut history = after(2);
+    history.undo(saved).expect("undoes");
+    let never = |_: &Doc| -> Result<(), Failure> { panic!("nothing changed, so nothing should be saved") };
+    assert_eq!(history.apply(&set_space(0), never), Ok(false));
+    assert_eq!(history.redo(saved), Ok(true));
+    assert_eq!(history.doc(), after(2).doc());
+}
+
 #[test]
 fn keeps_the_last_200_changes() {
     let mut history = after(201);

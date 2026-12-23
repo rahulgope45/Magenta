@@ -34,19 +34,26 @@ impl History {
         &self.doc
     }
 
-    /// Applies a batch as one undo step.
+    /// Applies a batch as one undo step. Returns false when it changes nothing, and then there is no step.
     ///
     /// # Errors
     /// Returns why the batch was refused, or the error from `save`.
-    pub fn apply<E: From<EditError>>(&mut self, ops: &[Op], save: impl FnOnce(&Doc) -> Result<(), E>) -> Result<(), E> {
+    pub fn apply<E: From<EditError>>(
+        &mut self,
+        ops: &[Op],
+        save: impl FnOnce(&Doc) -> Result<(), E>,
+    ) -> Result<bool, E> {
         let next = apply_ops(&self.doc, ops)?;
+        if next == self.doc {
+            return Ok(false);
+        }
         save(&next)?;
         if self.past.len() == LIMIT {
             self.past.pop_front();
         }
         self.past.push_back(mem::replace(&mut self.doc, next));
         self.future.clear();
-        Ok(())
+        Ok(true)
     }
 
     /// Goes one change back. Returns false when there is nothing to undo.

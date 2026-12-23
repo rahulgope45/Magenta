@@ -8,11 +8,47 @@ mod state;
 use agents::Agents;
 use look::Look;
 use state::State;
-use std::{mem, sync::Mutex};
-use tauri::{Manager, RunEvent, WindowEvent};
+use std::{
+    mem,
+    sync::{
+        Mutex, PoisonError,
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    },
+    thread,
+    time::Duration,
+};
+use tauri::{Emitter, Manager, RunEvent, Window, WindowEvent};
 
 /// The window the user sees, as it is called in `tauri.conf.json`.
 const MAIN: &str = "main";
+
+/// Tells the window that the user is closing it.
+const CLOSING: &str = "closing";
+
+/// How long the window can take to save what is being typed. A frozen page never answers.
+const CLOSE_WITHIN: Duration = Duration::from_secs(1);
+
+/// Holds something while the window saves what is being typed before it closes. Dropping that calls the closing off.
+#[derive(Default)]
+struct Closing(Mutex<Option<Sender<()>>>);
+
+impl Closing {
+    /// Starts to wait for the window. None if that was already going on.
+    fn start(&self) -> Option<Receiver<()>> {
+        let mut waiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if waiting.is_some() {
+            return None;
+        }
+        let (sender, called_off) = mpsc::channel();
+        *waiting = Some(sender);
+        Some(called_off)
+    }
+
+    /// The window stays open, and is asked again the next time the user closes it.
+    fn call_off(&self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+    }
+}
 
 /// Opens the window and runs until it is closed.
 ///
@@ -29,6 +65,8 @@ pub fn run() {
             commands::edit,
             commands::undo,
             commands::redo,
+            commands::leave,
+            commands::stay,
             commands::select,
             look::look_design,
             look::look_measured,
@@ -39,19 +77,19 @@ pub fn run() {
             let folder = magenta_store::designs_folder()?;
             app.manage(Agents::default());
             app.manage(Look::default());
+            app.manage(Closing::default());
             let mut state = State::new(folder);
             let handle = app.handle().clone();
             state.when_held(move |folder| handle.state::<Agents>().start(&handle, folder));
             app.manage(Mutex::new(state));
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::Destroyed = event
-                && window.label() == MAIN
-            {
-                // The app ends when its last window is gone, also a hidden one.
-                look::close_all(window.app_handle());
-            }
+        .on_window_event(|window, event| match event {
+            _ if window.label() != MAIN => {}
+            WindowEvent::CloseRequested { api, .. } if asked_to_save(window) => api.prevent_close(),
+            // The app ends when its last window is gone, also a hidden one.
+            WindowEvent::Destroyed => look::close_all(window.app_handle()),
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("the system can open a window")
@@ -63,9 +101,42 @@ pub fn run() {
         });
 }
 
+/// Lets the window save what is being typed before it closes. Says no if it has not answered yet, and then it closes at once.
+fn asked_to_save(window: &Window) -> bool {
+    let Some(called_off) = window.state::<Closing>().start() else {
+        return false;
+    };
+    if window.emit(CLOSING, ()).is_err() {
+        return false;
+    }
+    let window = window.clone();
+    thread::spawn(move || {
+        if called_off.recv_timeout(CLOSE_WITHIN) == Err(RecvTimeoutError::Timeout) {
+            // Fails if the window is already gone, as it should be.
+            let _ = window.destroy();
+        }
+    });
+    true
+}
+
 /// Waits for a change that is being saved, because the process ends right after this.
 /// The window is already gone, so nobody waits for it.
 fn finish_saving(state: &Mutex<State>) {
     // Never given back, so that no other change starts and is cut off halfway.
     mem::forget(state.lock());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_that_stays_open_is_asked_again_the_next_time() {
+        let closing = Closing::default();
+        let called_off = closing.start().expect("asks the window");
+        assert!(closing.start().is_none(), "no answer yet, so it closes at once");
+        closing.call_off();
+        assert_eq!(called_off.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+        assert!(closing.start().is_some());
+    }
 }

@@ -108,14 +108,13 @@ impl Session {
         self.history.doc()
     }
 
-    /// Applies a batch of operations and saves it, as one undo step.
+    /// Applies a batch of operations and saves it, as one undo step. Returns false when it changes nothing.
     ///
     /// # Errors
     /// Says why the batch was refused or could not be saved. Then nothing has changed.
-    pub fn edit(&mut self, ops: Value) -> Result<(), StoreError> {
+    pub fn edit(&mut self, ops: Value) -> Result<bool, StoreError> {
         let ops = parse_ops(ops)?;
-        self.history.apply(&ops, |doc| self.file.write(&self.name, doc))?;
-        Ok(())
+        self.history.apply(&ops, |doc| self.file.write(&self.name, doc))
     }
 
     /// Undoes the latest change, whoever made it. Returns false when there is nothing to undo.

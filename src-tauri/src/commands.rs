@@ -1,7 +1,7 @@
 //! What the window can ask for. All of it runs off the main thread, so saving never freezes the window.
 
 use crate::{
-    MAIN,
+    Closing, MAIN,
     state::{Current, State},
 };
 use magenta_store::DesignInfo;
@@ -79,8 +79,8 @@ pub fn current(state: Shared<'_>) -> Result<Current, String> {
 }
 
 #[tauri::command(async)]
-pub fn edit(app: AppHandle, state: Shared<'_>, ops: Value) -> Result<(), String> {
-    change(&app, &state, |state| state.edit(ops))
+pub fn edit(app: AppHandle, state: Shared<'_>, ops: Value) -> Result<u64, String> {
+    change(&app, &state, |state| state.edit_by_hand(ops))
 }
 
 #[tauri::command(async)]
@@ -91,6 +91,19 @@ pub fn undo(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn redo(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
     change(&app, &state, State::redo)
+}
+
+/// The window has saved what was being typed, so now it can go.
+#[tauri::command(async)]
+pub fn leave(app: AppHandle) -> Result<(), String> {
+    app.get_webview_window(MAIN)
+        .map_or(Ok(()), |window| window.destroy().map_err(|e| e.to_string()))
+}
+
+/// Something could not be saved, so the window stays open to say so.
+#[tauri::command(async)]
+pub fn stay(closing: Managed<'_, Closing>) {
+    closing.call_off();
 }
 
 #[tauri::command(async)]
