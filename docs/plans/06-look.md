@@ -88,16 +88,16 @@ impl Doc {
 ```
 The types for the window are exported to `src/web/generated`, as in `typescript.rs`.
 
-- [ ] Failing tests for `crop`: it holds every box, also of nodes that stick out, but not what a `clip` frame hides; 32 px of room is added on each side; `scale` is `min(2, 1568 / longer side)`; a node 20,000 px away gives a scale under 0.1 and no error; an unknown `id` names it; boxes of 0 px still give at least 1 x 1.
-- [ ] Failing tests, one for each row and each exception in the table of `docs/features/checks.md`, with these values:
-  - `overflow`: 12 px on the right is reported with side and amount; 1 px is not; with `clip` the message says `is cut off`; text of 3 lines of 16 px at line height 1.5 in a box of 48 px is fine, and in one of 40 px is not.
+- [x] Failing tests for `crop`: it holds every box, also of nodes that stick out, but not what a `clip` frame hides; 32 px of room is added on each side; `scale` is `min(2, 1568 / longer side)`; a node 20,000 px away gives a scale under 0.1 and no error; an unknown `id` names it; boxes of 0 px still give at least 1 x 1.
+- [x] Failing tests, one for each row and each exception in the table of `docs/features/checks.md`, with these values:
+  - `overflow`: 12 px on the right is reported with side and amount; 1 px is not; with `clip` the message says `is cut off`; text of 2 lines of 16 px at line height 1.5 in a box of 48 px is fine, and in one of 40 px is not.
   - `overlap`: two cards sharing 10 x 10 px; a badge inside a card; an icon of three vectors; text under a later frame with a fill, and under one without; an empty frame without fill.
   - `fixedValue`: `#ffffff` with a token `#FFFFFFFF` is found; a gap of 16 with tokens `space` and `text` of 16 names both; 0 and a stroke width of 1 are not; shadow colors are.
   - `lastLine`: follows `last_word_alone`.
-- [ ] Failing tests for contrast: `#777777` on `#FFFFFF` is 4.47 and reported, never shown rounded up to 4.5; the same at 24 px is not; at 19 px it depends on weight 700; `#00000080` on white counts as mixed; opacity 0.5 on a white card with black text on black gives the mixed result; white text on a card without fill, text half outside its card, and text over a vector are in `contrast_not_checked` and not in `findings`.
-- [ ] Failing tests for the limits: 60 findings give 50 and `not_shown` 10; the order is as above; with `node`, findings about other nodes are left out; a node missing from the drawing is skipped; 5,000 nodes in one frame take under 200 ms in a release build.
-- [ ] Implement. For contrast, carry two colors outward, the text's and its background's. Put each fill under both, then apply the frame's opacity to both, and stop when both are opaque. The ratio is WCAG 2's.
-- [ ] Commit: `Find likely mistakes in a drawn design`
+- [x] Failing tests for contrast: `#777777` on `#FFFFFF` is 4.47 and reported, never shown rounded up to 4.5; the same at 24 px is not; at 19 px it depends on weight 700; `#00000080` on white counts as mixed; opacity 0.5 on a white card with black text on black gives the mixed result; white text on a card without fill, text half outside its card, and text over a vector are in `contrast_not_checked` and not in `findings`.
+- [x] Failing tests for the limits: 60 findings give 50 and `not_shown` 10; the order is as above; with `node`, findings about other nodes are left out; a node missing from the drawing is skipped; 5,000 nodes in one frame take under 200 ms in a release build.
+- [x] Implement. For contrast, carry two colors outward, the text's and its background's. Put each fill under both, then apply the frame's opacity to both, and stop when both are opaque. The ratio is WCAG 2's.
+- [x] Commit: `Find likely mistakes in a drawn design`
 
 ### Task 2: Answers with a picture
 **Files:** modify `crates/agent/src/{wire,tools,mcp,socket,lib}.rs`, `src-tauri/src/{state,agents}.rs`; tests in `crates/agent/tests/{mcp,socket}.rs`, `src-tauri/src/state.rs`
