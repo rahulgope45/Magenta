@@ -12,7 +12,7 @@ Update this when a stage or feature changes state.
 | 4 App: window, canvas, files, autosave | Done: [results](decisions.md#stage-4-results-2026-12-22), [plan](plans/04-app.md) |
 | 5 Agent tools | Done: [results](decisions.md#stage-5-results-2026-12-23), [plan](plans/05-agent-tools.md) |
 | 6 Look, picture and checks: first daily-use version | Done: [results](decisions.md#stage-6-results-2026-12-23), [plan](plans/06-look.md) |
-| 7 Editing by hand | **Next**: needs a plan |
+| 7 Editing by hand | **Next**: [plan](plans/07-hand-editing.md) |
 | 8 Text styles and components | Planned |
 | 9 Export and install | Planned |
 
