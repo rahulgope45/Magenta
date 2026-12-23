@@ -3,32 +3,45 @@ import type { Change } from './Editor.tsx'
 import { fields, fitting, SHADOW, typed, type Field } from './fields.ts'
 import type { Shadow } from './generated/Shadow.ts'
 import { resolve, type Tokens } from './token.ts'
-import { layoutAround, type Tree } from './tree.ts'
+import { layoutAround, type Preview, type Tree } from './tree.ts'
 
 type Save = (value: unknown) => Promise<boolean>
-type Control = { field: Field; label: string; value: unknown; tokens: Tokens; save: Save }
+type Control = {
+  field: Field
+  label: string
+  value: unknown
+  tokens: Tokens
+  save: Save
+  /** Draws a value without saving it, or the saved one again for null. */
+  show: (value: unknown) => void
+}
 
 const NEW_SHADOW: Shadow = { x: 0, y: 4, blur: 16, spread: 0, color: '#00000033' }
 
 /** A field to type in. What is typed stays here until Enter or leaving the field, and longer if it is refused. */
 function Typed({ field, label, value, save }: Control) {
   const saved = value === undefined ? '' : String(value)
-  const [draft, setDraft] = useState<string | null>(null), [refused, setRefused] = useState(false)
+  const [draft, setDraft] = useState<string | null>(null)
+  /** The saved value at the time the draft was refused. */
+  const [refused, setRefused] = useState<string | null>(null)
   const sent = useRef<string | null>(null)
-  const forget = () => { setDraft(null); setRefused(false); sent.current = null }
+  const forget = () => { setDraft(null); setRefused(null); sent.current = null }
+  // Put right in another way, such as with a token. What was refused is of no use any more.
+  useEffect(() => { if (refused !== null && refused !== saved) forget() }, [refused, saved])
   const keep = async () => {
     if (draft === null) return
     if (draft === saved) return forget()
     sent.current = draft
+    setRefused(null)
     const worked = await save(typed(field, draft))
     // Unless the user went on typing meanwhile.
     if (sent.current !== draft) return
     if (worked) forget()
-    else setRefused(true)
+    else setRefused(saved)
   }
   const props = {
-    'aria-label': label, 'aria-invalid': refused, spellCheck: false, value: draft ?? saved,
-    onChange: (e: { currentTarget: { value: string } }) => { setDraft(e.currentTarget.value); setRefused(false); sent.current = null },
+    'aria-label': label, 'aria-invalid': refused !== null, spellCheck: false, value: draft ?? saved,
+    onChange: (e: { currentTarget: { value: string } }) => { setDraft(e.currentTarget.value); setRefused(null); sent.current = null },
     // What Enter has just sent, or what was refused, is not sent again.
     onBlur: () => { if (sent.current !== draft) void keep() },
     onKeyDown: (e: KeyboardEvent) => {
@@ -43,19 +56,51 @@ function Typed({ field, label, value, save }: Control) {
   return field.kind === 'lines' ? <textarea {...props} rows={3} /> : <input {...props} />
 }
 
+/** What the color window starts with when there is no color. Not black, because choosing the same color again changes nothing. */
+const NO_COLOR = '#010101'
+
 /** The color itself. Opens the system's color window, which knows nothing of transparency. */
-function Swatch({ label, value, tokens, save }: Control) {
+function Swatch({ label, value, tokens, save, show }: Control) {
   const input = useRef<HTMLInputElement>(null), color = String(resolve(tokens, value as string | undefined) ?? '')
-  const now = useRef({ color, save })
+  const start = color.slice(0, 7).toLowerCase() || NO_COLOR
+  const now = useRef({ color, start, save, show })
+  /** What the color window started with, while it is open and something was chosen. */
+  const from = useRef<string | null>(null)
   useEffect(() => {
-    now.current = { color, save }
-    input.current!.value = color.slice(0, 7).toLowerCase() || '#000000'
-  }, [color, save])
+    now.current = { color, start, save, show }
+    // Not while it is open, because that would also move the choice in the color window.
+    if (from.current === null) input.current!.value = start
+  })
   useEffect(() => {
-    // React only has an event for every movement in the color window. This one comes when it is done.
-    const el = input.current!, chosen = () => void now.current.save(el.value.toUpperCase() + now.current.color.slice(7))
-    el.addEventListener('change', chosen)
-    return () => el.removeEventListener('change', chosen)
+    const el = input.current!, chosen = () => el.value.toUpperCase() + now.current.color.slice(7)
+    const stop = () => {
+      from.current = null
+      removeEventListener('focus', done)
+      removeEventListener('pointermove', done)
+    }
+    // Nothing says that the color window has closed, but until then this window cannot be used.
+    const done = () => {
+      const same = el.value === from.current
+      stop()
+      if (same) now.current.show(null)
+      else void now.current.save(chosen())
+    }
+    // Comes for every step in the color window, so it only shows the color. Cancel chooses the first one again.
+    const change = () => {
+      if (from.current === null) {
+        from.current = now.current.start
+        addEventListener('focus', done)
+        addEventListener('pointermove', done)
+      }
+      now.current.show(chosen())
+    }
+    el.addEventListener('change', change)
+    return () => {
+      el.removeEventListener('change', change)
+      if (from.current === null) return
+      stop()
+      now.current.show(null)
+    }
   }, [])
   return <input ref={input} type="color" aria-label={`${label}: choose a color`} data-empty={!color || undefined} />
 }
@@ -75,8 +120,10 @@ function Choices({ field, label, value, tokens, save }: Control) {
   )
 }
 
-function Shadows({ value, tokens, save }: Control) {
+function Shadows({ value, tokens, save, show }: Control) {
   const shadows = value as Shadow[]
+  // The list is saved as a whole, and has no nulls for what goes back to the default.
+  const put = (i: number, key: keyof Shadow, next: unknown) => shadows.map((old, other) => (other === i ? { ...old, [key]: next ?? (key === 'color' ? '' : 0) } : old))
   return (
     <>
       {shadows.map((shadow, i) => (
@@ -84,8 +131,7 @@ function Shadows({ value, tokens, save }: Control) {
           <h3>Shadow {i + 1}<button aria-label={`Remove shadow ${i + 1}`} title="Remove" onClick={() => void save(shadows.filter((_, other) => other !== i))}>×</button></h3>
           {(Object.entries(SHADOW) as [keyof Shadow, Field][]).map(([key, field]) => (
             <Row key={key} field={field} label={`Shadow ${i + 1} ${field.label.toLowerCase()}`} value={shadow[key]} tokens={tokens}
-              // The list is saved as a whole, and has no nulls for what goes back to the default.
-              save={(next) => save(shadows.map((old, other) => (other === i ? { ...old, [key]: next ?? (key === 'color' ? '' : 0) } : old)))} />
+              save={(next) => save(put(i, key, next))} show={(next) => show(next === null ? null : put(i, key, next))} />
           ))}
         </div>
       ))}
@@ -112,7 +158,9 @@ function Row(control: Control) {
   )
 }
 
-export const Panel = memo(function Panel({ tree, selected, change }: { tree: Tree; selected: string | null; change: Change }) {
+type Props = { tree: Tree; selected: string | null; change: Change; setPreview: (preview: Preview | null) => void }
+
+export const Panel = memo(function Panel({ tree, selected, change, setPreview }: Props) {
   const node = selected ? tree.branches.get(selected)?.node : undefined
   return (
     // Escape is for the field here, and does not clear the selection.
@@ -123,7 +171,8 @@ export const Panel = memo(function Panel({ tree, selected, change }: { tree: Tre
           <h2>{node.type} <small>{node.id}</small></h2>
           {fields(node, layoutAround(tree, node.id)).map(([key, field]) => (
             <Row key={key} field={field} label={field.label} value={(node as Record<string, unknown>)[key]} tokens={tree.tokens}
-              save={(value) => change(node.id, { [key]: value })} />
+              save={(value) => change(node.id, { [key]: value })}
+              show={(value) => setPreview(value === null ? null : { id: node.id, props: { [key]: value } })} />
           ))}
         </div>
       ) : <p>Select a layer to see its properties.</p>}

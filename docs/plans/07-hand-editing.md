@@ -161,7 +161,7 @@ The tables behind `fields` are typed `Record<Exclude<keyof FrameNode, 'id' | 'ty
   - Ctrl+Z in a field; Escape in a field keeps the selection;
   - everything with the keyboard only;
   - an agent changes a field that is shown, one that is being typed in, and deletes the layer;
-  - the native color window opens, and closing it without choosing changes nothing (by hand: WebDriver cannot reach it). **Still to do by the user.**
+  - the native color window opens, and closing it without choosing changes nothing (pressed through the accessibility interface, because WebDriver cannot reach it).
 - [x] Commit: `Edit properties in the side panel`
 
 ### Task 5: Measure and document

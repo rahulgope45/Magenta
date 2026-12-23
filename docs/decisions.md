@@ -76,6 +76,9 @@ Agents cannot create, open or close designs: the user decides what is on screen.
 ## 22. A preview in the window, one operation at the end (2026-12-23)
 While you drag or type, the window draws the change over the saved design. The operation is sent when you let go or leave the field, so each edit is one save and one undo step. Only the properties that were touched are sent. The preview stays until the saved design with that change is on screen, so nothing jumps back. Sending every movement would fill the 200 undo steps with one drag and write the file 60 times a second.
 
+- **The color window** reports every step in it and never says that it has closed. Each step is a preview, and the color is saved when the user is back in our window. Cancel saves nothing.
+- **Closing the window** first lets it save what is being typed. It closes after one second in any case, or at once if asked twice, so a frozen page cannot stop it.
+
 ## Stage 7 results (2026-12-23)
 Measured with the finished app, on the same laptop, with 500 nodes and a layer selected.
 
@@ -88,9 +91,9 @@ Measured with the finished app, on the same laptop, with 500 nodes and a layer s
 
 - 374 MB after 20 seconds of dragging in those 500 nodes. Not compared with the version before, which cannot drag.
 - The pictures that `look` makes are the same as before, byte for byte.
-- Not tried by a script: the system's color window, which a script cannot reach.
+- Closing the window takes 0.01 s, and 1 s when the page is frozen.
 
-For testing: a window that loses the focus also leaves its field, which saves. Try one window at a time.
+For testing: a window that loses the focus also leaves its field, which saves. Try one window at a time. The color window and the close button are GTK's, and a script can press them through the accessibility interface (AT-SPI).
 
 ## Stage 6 results (2026-12-23)
 Measured with the finished app, on the same laptop and in the same way as stage 4.

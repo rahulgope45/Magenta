@@ -93,6 +93,13 @@ pub fn redo(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
     change(&app, &state, State::redo)
 }
 
+/// The window has saved what was being typed, so now it can go.
+#[tauri::command(async)]
+pub fn leave(app: AppHandle) -> Result<(), String> {
+    app.get_webview_window(MAIN)
+        .map_or(Ok(()), |window| window.destroy().map_err(|e| e.to_string()))
+}
+
 #[tauri::command(async)]
 pub fn select(state: Shared<'_>, id: Option<String>) -> Result<(), String> {
     with(&state, |state| {

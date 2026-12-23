@@ -67,7 +67,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       <Layers tree={tree} selected={selected} select={setSelected} />
       <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
         selected={selected} select={setSelected} percent={percent} />
-      <Panel tree={settled} selected={selected} change={change} />
+      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} />
     </div>
   )
 }

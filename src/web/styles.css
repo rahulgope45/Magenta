@@ -54,7 +54,8 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .field select.more { flex: none; width: 24px; padding: 0; color: transparent; overflow: clip; }
 aside h3 { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 0; padding-top: 4px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 400; }
 .add { margin: 4px 0 0 -8px; color: var(--ink); }
-.error { display: flex; align-items: center; gap: 12px; padding: 4px 12px; color: #7a0c2e; background: #fde8ee; border-bottom: 1px solid #f3b9ca; }
+/* Over the canvas and not above it. If it moved the window, a button would be somewhere else when the mouse is let go. */
+.error { position: fixed; z-index: 1; left: 232px; right: 272px; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 4px 12px; color: #7a0c2e; background: #fde8ee; border: 1px solid #f3b9ca; border-radius: 4px; }
 .error p { flex: 1; margin: 0; overflow-wrap: anywhere; }
 .start { flex: 1; overflow: auto; padding: 48px max(24px, calc(50% - 280px)); }
 .start h1 { margin: 0 0 24px; font-size: 22px; line-height: 1.2; }
@@ -71,5 +72,5 @@ aside h3 { display: flex; align-items: center; justify-content: space-between; m
 .start li button { display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 12px 8px; text-align: left; border-radius: 0; }
 .start li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start time { flex: none; color: var(--quiet); }
-.start .error { margin-bottom: 24px; padding: 8px 12px; border: 1px solid #f3b9ca; border-radius: 4px; }
+.start .error { position: static; margin-bottom: 24px; padding: 8px 12px; }
 .start .error p { color: inherit; }

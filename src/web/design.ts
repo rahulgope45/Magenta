@@ -23,6 +23,8 @@ export const closeDesign = () => change('close_design')
 export const edit = (ops: Op[]) => change<number>('edit', { ops })
 export const undo = () => change('undo')
 export const redo = () => change('redo')
+/** Closes the window, once everything asked for before it is done. */
+export const leave = () => change('leave')
 /** Tells agents what is selected. Nothing changes in the design. */
 export const select = (id: string | null) => change('select', { id })
 
