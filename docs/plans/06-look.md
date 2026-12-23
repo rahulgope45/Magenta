@@ -113,12 +113,12 @@ pub struct Sight { pub design: DesignName, pub doc: Doc, pub id: Option<String> 
 impl State { pub fn sight(&self, design: &str, id: Option<String>) -> Result<Sight, String>; }
 ```
 
-- [ ] Failing tests in `mcp.rs`: `look` reaches the app with `design` and `id`; the result has a text item, then `{ "type": "image", "data": …, "mimeType": "image/png" }`; a text-only answer is unchanged; `look` without `design` and with an unknown argument is refused as for the other tools; `tools/list` marks it `readOnlyHint: true`.
-- [ ] Failing test in `socket.rs`: a picture of 8 MB arrives whole.
-- [ ] Failing tests on `State::sight`: no design open; another design open; an empty design; an unknown `id`; a later edit does not change the copy.
-- [ ] Implement. `State::answer` refuses `Look` with `Magenta could not draw this: no window`, because `agents.rs` handles it from task 3 on.
-- [ ] In the instructions, replace the line `You cannot see the result…` with `After drawing, call look. Fix what is wrong and look again; some findings are deliberate, so judge them by the picture.` Keep them under 1,000 characters.
-- [ ] Commit: `Let agents receive pictures`
+- [x] Failing tests in `mcp.rs`: `look` reaches the app with `design` and `id`; the result has a text item, then `{ "type": "image", "data": …, "mimeType": "image/png" }`; a text-only answer is unchanged; `look` without `design` and with an unknown argument is refused as for the other tools; `tools/list` marks it `readOnlyHint: true`.
+- [x] Failing test in `socket.rs`: a picture of 8 MB arrives whole.
+- [x] Failing tests on `State::sight`: no design open; another design open; an empty design; an unknown `id`; a later edit does not change the copy.
+- [x] Implement. `State::answer` refuses `Look` with `Magenta could not draw this: no window`, because `agents.rs` handles it from task 3 on.
+- [x] In the instructions, replace the line `You cannot see the result…` with `After drawing, call look. Fix what is wrong and look again; some findings are deliberate, so judge them by the picture.` Keep them under 1,000 characters.
+- [x] Commit: `Let agents receive pictures`
 
 ### Task 3: The hidden window
 **Files:** create `src-tauri/src/look.rs`, `src/web/{look.html,look.tsx,measure.ts,lines.ts,lines.test.ts}`; modify `src-tauri/{Cargo.toml,src/lib.rs,src/agents.rs,capabilities/default.json}`, `vite.config.ts`

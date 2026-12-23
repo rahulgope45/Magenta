@@ -1,6 +1,6 @@
 //! What the app holds in memory: the designs folder and the open design. Knows nothing about windows.
 
-use magenta_agent::{Reply, Request};
+use magenta_agent::Request;
 use magenta_core::{Doc, Outline};
 use magenta_store::{DesignInfo, DesignName, Folder, Session, StoreError};
 use serde::Serialize;
@@ -35,6 +35,16 @@ struct Reading<'a> {
     selected: Option<&'a str>,
     #[serde(flatten)]
     outline: Outline<'a>,
+}
+
+/// What an agent wants to see: a copy, so that the user can go on while it is drawn.
+#[derive(Debug)]
+#[cfg_attr(not(test), expect(dead_code, reason = "drawn by the next step"))]
+pub struct Sight {
+    pub design: DesignName,
+    pub doc: Doc,
+    /// Only this node and what is in it.
+    pub id: Option<String>,
 }
 
 /// What the window shows.
@@ -132,11 +142,29 @@ impl State {
         self.selected = id.filter(|_| self.session.is_some());
     }
 
-    /// Does what an agent asks. Its changes are the same as the user's.
-    pub fn answer(&mut self, request: Request) -> Reply {
-        let Some(session) = &self.session else {
-            return Err("No design is open in Magenta. Ask the user to open or create one.".to_owned());
-        };
+    /// What an agent looks at. Drawing it takes a window, so that happens elsewhere.
+    pub fn sight(&self, design: &str, id: Option<String>) -> Result<Sight, String> {
+        let session = self.session.as_ref().ok_or(NO_DESIGN)?;
+        let (name, doc) = (session.name(), session.doc());
+        if design != name.as_str() {
+            return Err(another_is_open(design, name));
+        }
+        if doc.node_count() == 0 {
+            return Err(format!("\"{name}\" is empty, so there is nothing to see."));
+        }
+        if let Some(id) = id.as_ref().filter(|id| !doc.contains(id)) {
+            return Err(format!("No node \"{id}\""));
+        }
+        Ok(Sight {
+            design: name.clone(),
+            doc: doc.clone(),
+            id,
+        })
+    }
+
+    /// Does what an agent asks, except looking: see [`Self::sight`]. Its changes are the same as the user's.
+    pub fn answer(&mut self, request: Request) -> Result<String, String> {
+        let session = self.session.as_ref().ok_or(NO_DESIGN)?;
         let name = session.name().clone();
         match request {
             Request::Read(part) => {
@@ -150,7 +178,7 @@ impl State {
                 serde_json::to_string(&reading).map_err(|e| e.to_string())
             }
             Request::Edit { design, .. } | Request::Undo { design } if design != name.as_str() => {
-                Err(format!("\"{design}\" is not open; \"{name}\" is. Read it first."))
+                Err(another_is_open(&design, &name))
             }
             Request::Edit { ops, .. } => {
                 self.edit(ops)?;
@@ -158,6 +186,7 @@ impl State {
                 let nodes = if count == 1 { "node" } else { "nodes" };
                 Ok(format!("Saved. \"{name}\" has {count} {nodes}."))
             }
+            Request::Look { .. } => Err("Magenta could not draw this: no window".to_owned()),
             Request::Undo { .. } => {
                 let before = self.revision;
                 self.undo()?;
@@ -198,6 +227,13 @@ impl State {
         };
         Ok(self.folder.insert(folder))
     }
+}
+
+const NO_DESIGN: &str = "No design is open in Magenta. Ask the user to open or create one.";
+
+/// The user can open another design while an agent works.
+fn another_is_open(design: &str, name: &DesignName) -> String {
+    format!("\"{design}\" is not open; \"{name}\" is. Read it first.")
 }
 
 fn message(error: StoreError) -> String {
@@ -501,6 +537,37 @@ mod tests {
             (35_000..=40_000).contains(&length) && text.contains("notShown"),
             "{length}"
         );
+    }
+
+    fn sight(state: &State, design: &str, id: Option<&str>) -> Result<Sight, String> {
+        state.sight(design, id.map(str::to_owned))
+    }
+
+    #[test]
+    fn an_agent_looks_at_a_copy_of_the_design_it_means() {
+        let mut scratch = Scratch::new("agent-look");
+        let state = &mut scratch.1;
+        let none = "No design is open in Magenta. Ask the user to open or create one.";
+        assert_eq!(sight(state, "Brand", None).expect_err("nothing is open"), none);
+        state.create("Shop").expect("creates");
+        let empty = "\"Shop\" is empty, so there is nothing to see.";
+        assert_eq!(sight(state, "Shop", None).expect_err("empty"), empty);
+        state.edit(frame()).expect("edits");
+        let other = "\"Brand\" is not open; \"Shop\" is. Read it first.";
+        assert_eq!(sight(state, "Brand", None).expect_err("another one is open"), other);
+        assert!(
+            sight(state, "Shop", Some("b"))
+                .expect_err("no such node")
+                .contains("\"b\"")
+        );
+
+        let before = state.revision();
+        let seen = sight(state, "Shop", Some("a")).expect("can be seen");
+        assert_eq!((seen.design.as_str(), seen.id.as_deref()), ("Shop", Some("a")));
+        assert_eq!(state.revision(), before, "looking is not a change");
+        // The user goes on while the picture is made.
+        state.edit(json!([{ "op": "delete", "id": "a" }])).expect("deletes");
+        assert_eq!(seen.doc.node_count(), 1);
     }
 
     /// Only one copy may answer agents: the one that can save.

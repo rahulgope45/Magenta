@@ -1,7 +1,7 @@
 //! Lets coding agents in, through the private socket. Their calls run as the window's own commands do.
 
 use crate::{commands, state::State};
-use magenta_agent::{Listening, listen, socket_path};
+use magenta_agent::{Answer, Listening, Request, listen, socket_path};
 use std::{
     io,
     path::Path,
@@ -20,7 +20,11 @@ impl Agents {
         let handle = app.clone();
         let answer = move |request| {
             let state = handle.state::<Mutex<State>>();
-            commands::change(&handle, &state, |state| state.answer(request))
+            match request {
+                Request::Look { design, id } => commands::change(&handle, &state, |state| state.sight(&design, id))
+                    .and_then(|_| Err("Magenta could not draw this: no window".to_owned())),
+                request => commands::change(&handle, &state, |state| state.answer(request)).map(Answer::from),
+            }
         };
         let listening = socket_path(folder)
             .and_then(|path| listen(&path, answer).map_err(|e: io::Error| format!("{}: {e}", path.display())));
