@@ -51,31 +51,31 @@ A text with `"style": "heading"` has no `font`, `size`, `weight` or `lineHeight`
 ### Task 1: The format and the operation
 **Files:** `crates/core/src/{value,node,doc,op,outline,check,contrast,drawing}.rs`, `ops.schema.json`, `typescript.rs`; tests next to them and in `crates/core/tests`
 
-- [ ] Failing tests: the table above; a version 1 file opens and saves as version 2; a style is read with its defaults and refuses unknown properties; a missing style and a missing token in a style are named; the outline lists styles and does not repeat them on each text; contrast and overflow use the size of the style.
-- [ ] Implement. `Doc::lettering` is the only place that decides between a style and a text's own values.
-- [ ] A hint in `look`: a text whose own four are exactly those of a style, apart from the defaults.
-- [ ] `ops.schema.json` and the instructions for agents. Commit the generated types.
-- [ ] Commit: `Give designs text styles`
+- [x] Failing tests: the table above; a version 1 file opens and saves as version 2; a style is read with its defaults and refuses unknown properties; a missing style and a missing token in a style are named; the outline lists styles and does not repeat them on each text; contrast and overflow use the size of the style.
+- [x] Implement. `Doc::letters` is the only place that decides between a style and a text's own values.
+- [x] A hint in `look`: a text whose own four are exactly those of a style, apart from the defaults.
+- [x] `ops.schema.json` and the instructions for agents. Commit the generated types.
+- [x] Commit: `Give designs text styles`
 
 ### Task 2: Styles in the window
 **Files:** `src/web/{token,tree,fields}.ts`, `NodeView.tsx`, `Canvas.tsx`, `Panel.tsx`, `look.tsx`
 
-- [ ] Failing tests: `lettering` takes the style, also in a preview that still has the old four; a change of a style renews the styles and no nodes; a text with a style shows no fields for the four.
-- [ ] Draw with it. A selected text gets a list of styles, with `No style`.
-- [ ] Commit: `Use text styles by hand`
+- [x] Failing tests: `letters` takes the style, also in a preview that still has the old four; a change of a style renews the styles and no nodes; a text with a style shows no fields for the four.
+- [x] Draw with it. A selected text gets a list of styles, with `No style`.
+- [x] Commit: with task 1, because the generated types tie them together
 
 ### Task 3: The panel for the design
-**Files:** `src/web/{Panel,Design}.tsx`, `Editor.tsx`, `design.ts`, `styles.css`
+**Files:** `src/web/{Panel,Design,Row,Editor}.tsx`, `whole.ts`, `styles.css`
 
-- [ ] With nothing selected, the panel lists colors, numbers and text styles. Each can be changed, added and deleted.
-- [ ] A saved value does not jump back while the design is fetched.
-- [ ] Try in the finished app: add, change and delete each kind; a refused value and name; deleting one in use; everything with the keyboard only; an agent changing what is being typed in; Ctrl+Z after each.
-- [ ] Commit: `Edit tokens and text styles in the panel`
+- [x] With nothing selected, the panel lists colors, numbers and text styles. Each can be changed, added and deleted.
+- [x] A saved value does not jump back while the design is fetched.
+- [x] Try in the finished app: add, change and delete each kind; a refused value and name; deleting one in use; everything with the keyboard only; an agent changing what is being typed in; Ctrl+Z after each.
+- [x] Commit: `Edit tokens and text styles in the panel`
 
 ### Task 4: Measure and document
-- [ ] Measure every limit, `main` and this branch in turn. One run with the real Claude Code.
-- [ ] Update `docs/features/tokens.md`, `docs/status.md`, `docs/decisions.md`, `CLAUDE.md` and the whole `README.md`.
-- [ ] Commit: `Document text styles`
+- [x] Measure every limit, `main` and this branch in turn. One run with the real Claude Code.
+- [x] Update `docs/features/tokens.md`, `docs/status.md`, `docs/decisions.md`, `CLAUDE.md` and the whole `README.md`.
+- [x] Commit: `Document text styles`
 
 ## Not in this stage
 Light and dark values, renaming a token or style, sharing them between designs, several styles in one text.

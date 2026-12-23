@@ -80,6 +80,23 @@ While you drag or type, the window draws the change over the saved design. The o
 - **Closing the window** first lets it save what is being typed. It closes after one second without an answer, or at once if asked twice before one, so a frozen page cannot stop it. If something could not be saved, the window or the design stays open once and says so. Closing again leaves without it, because a full disk must not keep Magenta open.
 - **An edit that changes nothing** is no undo step, and Rust decides that. The window sends what looks unchanged too, because an earlier change may still be on its way.
 
+## 23. A text has a style or its own letters, never both (2026-12-24)
+Text styles are in the document as `textStyles`, and the format is version 2. A text that names a style has no font, size, weight or line height of its own, and setting one is refused with a message that says how to go on. Exceptions on top of a style were the other way; they make texts drift from it unseen. Version 1 files open, and are written as version 2 at the next change. A new operation, `set_text_style`, replaces a whole style, as `set_token` does for a token.
+
+## Stage 8A results (2026-12-24)
+Measured with the finished app, on the same laptop, in turn with the version before.
+
+| Limit | Result |
+|---|---|
+| At most 350 MB with 500 nodes and a layer selected, and at most 10 MB more than before | 354 to 359 MB in three runs, and 349 to 358 MB before in four. So no real difference, but **over 350 MB both ways** |
+| Dragging: median 17 ms for each frame, 95% under 34 ms | 17 ms and 17 ms; worst 26 ms |
+| A changed style that 500 texts use, on screen within 100 ms | Median 30 ms, worst 34 ms |
+| Less than 1% of a core when idle | 0.17% in two runs, and 0 to 0.17% before. In the first run of each it was still 5 to 7% six seconds after opening |
+
+- 382 MB after dragging in those 500 nodes, and 376 to 378 MB before.
+
+One run with the real Claude Code (2.1.357), asked for a pricing section that is easy to restyle, and then for larger and bolder plan names: 59 nodes in one call, every text with one of six styles, and all plan names changed with one `set_text_style`. No findings, and no refused call.
+
 ## Stage 7 results (2026-12-23)
 Measured with the finished app, on the same laptop, with 500 nodes and a layer selected.
 

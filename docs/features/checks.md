@@ -21,7 +21,7 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 | `overflow` | A node sticks out of the frame it is in, or is cut off by it (`clip`). Text needs more room than its own box has | |
 | `overlap` | Two nodes in the same frame, or at the top level, partly cover each other. A later node paints a fill or words over the words of an earlier one, also when either is deeper inside | One fully inside the other, unless it hides words. Two vectors, which are often one icon. Frames without fill, stroke, shadow or children |
 | `contrast` | Text is below 4.5:1, or below 3:1 from 24 px, or from 18.66 px at weight 700 | Text whose background is unclear: see below |
-| `fixedValue` | A color or measure is exactly the value of a token | 0, and a default nobody chose: text size 16, text color `#1A1A1A`, stroke width 1 |
+| `fixedValue` | A color or measure is exactly the value of a token. A text has exactly the letters of a text style | 0, and a default nobody chose: text size 16, text color `#1A1A1A`, stroke width 1 |
 | `lastLine` | A paragraph that wraps ends in a line of one word | A line the author ended with a line break |
 
 **Background of a text:** the fills behind it, from the inside out, with their transparency and opacity, until nothing shines through. It is unclear when that never happens, when a frame on the way does not hold the whole text, or when a vector or a partly covering node lies between. The ids of these texts are listed as not checked.
