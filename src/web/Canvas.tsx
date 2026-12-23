@@ -8,7 +8,11 @@ import { layoutAround, overlay, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
 
-export type View = { reset: () => void }
+export type View = {
+  reset: () => void
+  /** Shows where a layer is, while the user points at it in the layer list. */
+  point: (id: string | null) => void
+}
 
 /** A press of the pointer, which becomes a drag once it goes far enough. */
 type Press = {
@@ -51,7 +55,7 @@ export function Canvas(props: Props) {
   const { tree, preview, selected, select, percent, ref } = props
   const shown = useMemo(() => overlay(tree, preview), [tree, preview])
   const canvas = useRef<HTMLElement>(null), world = useRef<HTMLDivElement>(null), outline = useRef<HTMLDivElement>(null)
-  const line = useRef<HTMLDivElement>(null)
+  const line = useRef<HTMLDivElement>(null), hint = useRef<HTMLDivElement>(null)
   // Not React state: moving the canvas must not render anything again.
   const view = useRef(START), frame = useRef(0), press = useRef<Press | null>(null)
   // What the handlers of the pointer see, which outlive the render they were made in.
@@ -59,17 +63,19 @@ export function Canvas(props: Props) {
   useLayoutEffect(() => { now.current = { ...props, shown } })
 
   const place = useCallback(() => {
-    const { x, y, zoom } = view.current, box = outline.current!
+    const { x, y, zoom } = view.current
     world.current!.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`
     percent.current!.textContent = `${Math.round(zoom * 100)}%`
-    const target = box.dataset.for && canvas.current!.querySelector(`[data-id="${box.dataset.for}"]`)
-    box.hidden = !target
-    if (!target) return
-    const a = target.getBoundingClientRect(), b = canvas.current!.getBoundingClientRect()
-    Object.assign(box.style, { left: `${a.x - b.x}px`, top: `${a.y - b.y}px`, width: `${a.width}px`, height: `${a.height}px` })
-    // Three handles fit from here, so a text of one line still has one for its width.
-    box.toggleAttribute('data-narrow', a.width < 20)
-    box.toggleAttribute('data-low', a.height < 20)
+    for (const box of [outline.current!, hint.current!]) {
+      const target = box.dataset.for && canvas.current!.querySelector(`[data-id="${box.dataset.for}"]`)
+      box.hidden = !target
+      if (!target) continue
+      const a = target.getBoundingClientRect(), b = canvas.current!.getBoundingClientRect()
+      Object.assign(box.style, { left: `${a.x - b.x}px`, top: `${a.y - b.y}px`, width: `${a.width}px`, height: `${a.height}px` })
+      // Three handles fit from here, so a text of one line still has one for its width.
+      box.toggleAttribute('data-narrow', a.width < 20)
+      box.toggleAttribute('data-low', a.height < 20)
+    }
   }, [percent])
 
   const element = (id: string) => canvas.current!.querySelector<HTMLElement>(`[data-id="${id}"]`)
@@ -172,9 +178,10 @@ export function Canvas(props: Props) {
   useEffect(() => {
     // Before the editor hears it, which would clear the selection.
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !press.current) return
+      if (!press.current || !['Escape', 'Delete', 'Backspace'].includes(e.key)) return
       e.stopPropagation()
-      cancel()
+      // A layer is not deleted while it is dragged.
+      if (e.key === 'Escape') cancel()
     }
     addEventListener('keydown', escape, true)
     return () => removeEventListener('keydown', escape, true)
@@ -222,7 +229,10 @@ export function Canvas(props: Props) {
     now.current.fail('This layer was deleted while you were editing it.')
   }, [tree, editing])
 
-  useImperativeHandle(ref, () => ({ reset: () => move(START) }), [move])
+  useImperativeHandle(ref, () => ({
+    reset: () => move(START),
+    point: (id) => { hint.current!.dataset.for = id ?? ''; place() },
+  }), [move, place])
   useLayoutEffect(place, [place, selected, shown, editing])
   useEffect(() => {
     const el = canvas.current!
@@ -257,6 +267,7 @@ export function Canvas(props: Props) {
       <div ref={outline} className="outline" data-for={selected ?? ''} hidden>
         {!editing && HANDLES.filter(([x, y]) => free || (x >= 0 && y >= 0)).map(([x, y]) => <i key={`${x} ${y}`} data-handle={`${x} ${y}`} />)}
       </div>
+      <div ref={hint} className="hint" hidden />
       <div ref={line} className="drop" hidden />
     </main>
   )

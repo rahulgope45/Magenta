@@ -60,6 +60,12 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   }, [run])
 
   const reorder = useCallback((id: string, parent: string, index: number) => void run(edit([{ op: 'move', id, parent, index }])), [run])
+  /** Deletes a layer. It is selected again if that was refused. */
+  const remove = useCallback(async (id: string) => {
+    setSelected(null)
+    if (!(await run(edit([{ op: 'delete', id }])))) setSelected((now) => now ?? id)
+  }, [run])
+  const point = useCallback((id: string | null) => view.current?.point(id), [])
   const fail: Fail = useCallback((message) => void run(Promise.reject(message)), [run])
 
   // The user is not waiting for this, and whatever breaks it also breaks their next action, which says so.
@@ -67,13 +73,19 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSelected(null)
+      // In a field these keys are for what is typed there.
+      const typing = (e.target as Element).closest?.('input, textarea, select')
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && selected && tree.branches.has(selected)) {
+        e.preventDefault()
+        return void remove(selected)
+      }
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return
       e.preventDefault()
       void run(e.shiftKey ? redo() : undo())
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [run])
+  }, [run, remove, selected, tree])
 
   return (
     <div className="app">
@@ -84,7 +96,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <button onClick={() => run(redo())}>Redo</button>
         <button ref={percent} title="Back to 100%" onClick={() => view.current?.reset()} />
       </header>
-      <Layers tree={tree} selected={selected} select={setSelected} />
+      <Layers tree={settled} selected={selected} select={setSelected} change={change} point={point} />
       <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
         selected={selected} select={setSelected} percent={percent} />
       <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} save={save} fail={fail} />

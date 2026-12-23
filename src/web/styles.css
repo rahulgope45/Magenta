@@ -10,13 +10,29 @@ button { font: inherit; color: inherit; background: none; border: 0; border-radi
 button:hover { background: #ecece8; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 nav, aside { overflow: auto; background: var(--panel); }
-nav { padding: 8px 0; border-right: 1px solid var(--line); }
+nav { padding: 8px 0; border-right: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
 aside { padding: 12px; border-left: 1px solid var(--line); color: var(--quiet); }
-.layer { display: block; width: 100%; border-radius: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.layer[aria-pressed='true'] { background: #fbe3ef; }
+/* The lines show what is in what. Each starts under the arrow of its frame. */
+.layer {
+  display: flex; align-items: center; height: 26px; padding-left: calc(6px + var(--depth) * 14px);
+  background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 14px) 14px 0 / calc(var(--depth) * 14px) 100% no-repeat;
+}
+.layer:hover { background-color: #f0f0ec; }
+.layer[data-selected] { background-color: #fbe3ef; }
+.layer svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--quiet); }
+.layer[data-selected] > svg { stroke: var(--accent); }
+.layer > i { flex: none; width: 18px; }
+.layer > button, .layer > input { flex: 1; min-width: 0; margin-right: 6px; padding: 2px 6px; }
+.layer > button { overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.layer > button:hover { background: none; }
+.layer > .fold { flex: none; width: 16px; height: 16px; margin-right: 2px; padding: 1px; }
+.layer > .fold:hover { background: #dededa; }
+.layer > .fold[aria-expanded='true'] svg { transform: rotate(90deg); }
+.layer > input { height: 22px; padding: 0 5px; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--accent); border-radius: 4px; outline: 0; }
 main { position: relative; overflow: clip; background: #ecece8; user-select: none; -webkit-user-select: none; }
 .world { position: absolute; transform-origin: 0 0; }
 #picture { position: relative; overflow: hidden; background: #ecece8; }
+.hint { position: absolute; border: 1px solid var(--accent); pointer-events: none; }
 .outline { position: absolute; top: 0; left: 0; border: 2px solid var(--accent); pointer-events: none; }
 main[data-dragging] { cursor: grabbing; }
 [data-dragged] { opacity: .5 !important; }
