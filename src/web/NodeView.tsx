@@ -1,5 +1,6 @@
-import { memo, type CSSProperties } from 'react'
+import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { Node } from './generated/Node.ts'
+import type { TextNode } from './generated/TextNode.ts'
 import { boxShadow } from './shadow.ts'
 import { resolve, type Tokens } from './token.ts'
 import type { Branch } from './tree.ts'
@@ -20,6 +21,48 @@ function size(node: Node, parent: Layout): CSSProperties {
   return css
 }
 
+export type TextEdit = {
+  id: string
+  /** What was typed so far, kept here in case the field has to be made again. Null as long as nothing was. */
+  typed: string | null
+  /** Ends it, with the new text or null to leave it as it was. */
+  done: (text: string | null) => void
+}
+/** The text being edited in place. Read only by texts. Null in the hidden window that draws for agents. */
+export const Editing = createContext<TextEdit | null>(null)
+
+/** A text while it is edited. React does not control the value, so an agent's change does not take away what was typed. */
+function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties; edit: TextEdit }) {
+  const field = useRef<HTMLTextAreaElement>(null), before = useRef(''), over = useRef(false)
+  useLayoutEffect(() => {
+    const el = field.current!
+    // As the field has it, because it changes the ends of lines.
+    before.current = el.value
+    el.focus({ preventScroll: true })
+    if (edit.typed === null) el.select()
+    else el.value = edit.typed
+  }, [edit])
+  const finish = (text: string | null) => {
+    if (over.current) return
+    over.current = true
+    edit.done(text === before.current ? null : text)
+  }
+  return (
+    <textarea ref={field} data-id={node.id} className="typing" style={style} defaultValue={node.text} aria-label={node.name} spellCheck={false}
+      onInput={(e) => { edit.typed = e.currentTarget.value }}
+      onBlur={(e) => finish(e.currentTarget.value)}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        // The window's own keys, such as undo, are not for someone who is typing.
+        e.stopPropagation()
+        if (e.nativeEvent.isComposing) return
+        if (e.key === 'Escape') finish(null)
+        else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) finish(e.currentTarget.value)
+      }} />
+  )
+}
+
 /** Draws a node and what is inside it. Skipped when none of that changed: see tree.ts. */
 export const NodeView = memo(function NodeView({ branch, tokens, parent = 'none' }: { branch: Branch; tokens: Tokens; parent?: Layout }) {
   const { node, children } = branch
@@ -35,6 +78,8 @@ export const NodeView = memo(function NodeView({ branch, tokens, parent = 'none'
       fontWeight: node.weight, lineHeight: node.lineHeight, textAlign: node.textAlign,
       whiteSpace: node.w === 'hug' ? 'pre' : 'pre-wrap',
     })
+    const edit = use(Editing)
+    if (edit?.id === node.id) return <TextField node={node} style={style} edit={edit} />
     return <div data-id={node.id} style={style}>{node.text}</div>
   }
   if (node.type === 'vector') {
@@ -49,7 +94,8 @@ export const NodeView = memo(function NodeView({ branch, tokens, parent = 'none'
   }
   Object.assign(style, {
     background: resolve(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: resolve(tokens, node.padding),
-    overflow: node.clip ? 'hidden' : 'visible', boxShadow: boxShadow(node, tokens),
+    // Not `hidden`, which the browser scrolls to follow someone typing.
+    overflow: node.clip ? 'clip' : 'visible', boxShadow: boxShadow(node, tokens),
     ...(node.layout !== 'none' && {
       display: 'flex', flexDirection: node.layout, gap: resolve(tokens, node.gap),
       alignItems: FLEX[node.align], justifyContent: FLEX[node.justify],

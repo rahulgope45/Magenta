@@ -14,7 +14,7 @@ nav { padding: 8px 0; border-right: 1px solid var(--line); }
 aside { padding: 12px; border-left: 1px solid var(--line); color: var(--quiet); }
 .layer { display: block; width: 100%; border-radius: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .layer[aria-pressed='true'] { background: #fbe3ef; }
-main { position: relative; overflow: hidden; background: #ecece8; user-select: none; -webkit-user-select: none; }
+main { position: relative; overflow: clip; background: #ecece8; user-select: none; -webkit-user-select: none; }
 .world { position: absolute; transform-origin: 0 0; }
 #picture { position: relative; overflow: hidden; background: #ecece8; }
 .outline { position: absolute; top: 0; left: 0; border: 2px solid var(--accent); pointer-events: none; }
@@ -31,6 +31,7 @@ main[data-dragging] { cursor: grabbing; }
 [data-handle='-1 -1'], [data-handle='1 1'] { cursor: nwse-resize; }
 [data-handle='1 -1'], [data-handle='-1 1'] { cursor: nesw-resize; }
 [data-narrow] [data-handle^='0 '], [data-low] [data-handle$=' 0'] { display: none; }
+.typing { display: block; field-sizing: content; margin: 0; border: 0; padding: 0; outline: 0; resize: none; overflow: hidden; background: none; user-select: text; -webkit-user-select: text; }
 .empty { margin: 48px; color: var(--quiet); }
 dl { margin: 0; }
 dl div { display: grid; grid-template-columns: 84px minmax(0, 1fr); padding: 3px 0; }

@@ -117,17 +117,17 @@ export function dropLine(siblings: Box[], index: number, layout: 'row' | 'column
 export const Editing = createContext<{ id: string; done: (text: string | null) => void } | null>(null)
 ```
 
-- [ ] A text that is being edited is a `textarea` with the same style and `data-id`, `field-sizing: content`, and no border, padding or outline. It starts with the focus and everything selected. React does not control its value, so an agent's change to the text or style does not take away what was typed.
-- [ ] Double-click starts it. Leaving it or Ctrl+Enter calls `done(value)`, Escape `done(null)`, and only the first call counts. Keys pressed in it do not reach the window. A press inside it never starts a drag. The outline follows on every `input`.
-- [ ] When the layer disappears, stop, send nothing, and say `This layer was deleted while you were editing it.`
-- [ ] Try in the finished app:
+- [x] A text that is being edited is a `textarea` with the same style and `data-id`, `field-sizing: content`, and no border, padding or outline. It starts with the focus and everything selected. React does not control its value, so an agent's change to the text or style does not take away what was typed.
+- [x] Double-click starts it. Leaving it or Ctrl+Enter calls `done(value)`, Escape `done(null)`, and only the first call counts. Keys pressed in it do not reach the window. A press inside it never starts a drag. The outline follows on every `input`.
+- [x] When the layer disappears, stop, send nothing, and say `This layer was deleted while you were editing it.`
+- [x] Try in the finished app:
   - a hugging text and a wrapping one do not move or change size when editing starts (compare the boxes);
   - type, add lines and an empty last line, save: the file has exactly that text;
   - Escape restores; Ctrl+Z undoes typing only; an unchanged text leaves no undo step;
   - click another layer, `Undo` and `All designs` while typing: the text is saved first;
   - paste text with formatting: only the words arrive; text with emoji and `<b>` stays as typed;
   - an agent changes the color, the text, and in a third try deletes the layer.
-- [ ] Commit: `Edit text on the canvas`
+- [x] Commit: `Edit text on the canvas`
 
 ### Task 4: The side panel
 **Files:** create `src/web/fields.ts`, `fields.test.ts`; modify `Panel.tsx`, `styles.css`

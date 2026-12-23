@@ -1,9 +1,9 @@
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type PointerEvent, type Ref, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { dropIndex, dropLine, far, moved, resized, type Box, type Handle, type Point } from './drag.ts'
 import type { Change } from './Editor.tsx'
 import type { Layout } from './generated/Layout.ts'
-import { NodeView } from './NodeView.tsx'
+import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { overlay, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
@@ -194,8 +194,29 @@ export function Canvas(props: Props) {
     if (dragging) now.current.fail('This layer was deleted or moved while you were dragging it.')
   }, [tree])
 
+  const [editing, setEditing] = useState<TextEdit | null>(null)
+  const write = (id: string, typed: string | null = null) => setEditing({
+    id, typed,
+    done: (text) => {
+      setEditing(null)
+      if (text === null) return
+      // What could not be saved is not thrown away.
+      void now.current.change(id, { text }).then((worked) => { if (!worked && now.current.tree.branches.has(id)) write(id, text) })
+    },
+  })
+  const open = (e: MouseEvent) => {
+    // Not the target of the event, which is the canvas itself while it has the pointer.
+    const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest('[data-handle]') ? selected : idOf(at)
+    if (id && tree.branches.get(id)?.node.type === 'text') write(id)
+  }
+  useEffect(() => {
+    if (!editing || tree.branches.has(editing.id)) return
+    setEditing(null)
+    now.current.fail('This layer was deleted while you were editing it.')
+  }, [tree, editing])
+
   useImperativeHandle(ref, () => ({ reset: () => move(START) }), [move])
-  useLayoutEffect(place, [place, selected, shown])
+  useLayoutEffect(place, [place, selected, shown, editing])
   useEffect(() => {
     const el = canvas.current!
     // Added by hand because React's wheel listener cannot stop the page from zooming.
@@ -223,11 +244,11 @@ export function Canvas(props: Props) {
   // In a row or column the frame decides where a layer starts.
   const free = !!selected && layoutAround(tree, selected) === 'none'
   return (
-    <main ref={canvas} onPointerDown={down} onPointerMove={go} onPointerUp={up} onPointerCancel={cancel}>
+    <main ref={canvas} onPointerDown={down} onPointerMove={go} onPointerUp={up} onPointerCancel={cancel} onDoubleClick={open} onInput={place}>
       {!tree.roots.length && <p className="empty">This design is empty.</p>}
-      <div ref={world} className="world"><World tree={shown} /></div>
+      <div ref={world} className="world"><Editing value={editing}><World tree={shown} /></Editing></div>
       <div ref={outline} className="outline" data-for={selected ?? ''} hidden>
-        {HANDLES.filter(([x, y]) => free || (x >= 0 && y >= 0)).map(([x, y]) => <i key={`${x} ${y}`} data-handle={`${x} ${y}`} />)}
+        {!editing && HANDLES.filter(([x, y]) => free || (x >= 0 && y >= 0)).map(([x, y]) => <i key={`${x} ${y}`} data-handle={`${x} ${y}`} />)}
       </div>
       <div ref={line} className="drop" hidden />
     </main>
