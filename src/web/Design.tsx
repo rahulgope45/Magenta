@@ -1,10 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import type { Fail, Save } from './Editor.tsx'
 import { LETTERS, typed, type Field } from './fields.ts'
 import type { TextStyle } from './generated/TextStyle.ts'
 import { Row } from './Row.tsx'
 import type { Styles, Tokens } from './token.ts'
-import { whole } from './whole.ts'
+import { isUndo, undoTyping } from './typing.ts'
 
 const NO_TOKENS: Tokens = {}, NO_STYLES: Styles = {}
 /** Only a layer is drawn before it is saved. */
@@ -16,7 +16,10 @@ type AddProps = { what: string; names: object; add: (name: string, form: FormDat
 function Add({ what, names, add, fail, children }: AddProps) {
   const first = useRef<HTMLInputElement>(null)
   return (
-    <form className="field" onSubmit={async (e) => {
+    <form className="field" onKeyDown={(e) => {
+      // Undoes the typing if there is any. Otherwise the last change, as everywhere else.
+      if (isUndo(e) && e.target instanceof HTMLInputElement && e.target.value) undoTyping(e)
+    }} onSubmit={async (e) => {
       e.preventDefault()
       const form = e.currentTarget, data = new FormData(form), name = String(data.get('name')).trim()
       // Setting it would replace the old one without a word.
@@ -36,10 +39,9 @@ const Remove = ({ what, remove }: { what: string; remove: () => void }) => <butt
 
 /** What the whole design shares. Every use of a token or text style follows a change here. */
 export function Design({ tokens, styles, save, fail }: { tokens: Tokens; styles: Styles; save: Save; fail: Fail }) {
-  const [put] = useState(whole)
-  // An empty value is refused. Null would delete the token.
-  const setToken = (name: string, value: unknown) => save([{ op: 'set_token', name, value: (value ?? '') as string | number }])
-  const setStyle = (name: string, style: object | null) => save([{ op: 'set_text_style', name, style: style as TextStyle | null }])
+  // Whatever the token holds now, it can become a color or a number. An empty value is refused: null would delete the token.
+  const setToken = (name: string, value: unknown) => save([{ op: 'set_token', name, value: (typed({ kind: 'measure', label: '' }, String(value ?? '')) ?? '') as string | number }])
+  const setStyle = (name: string, style: Record<string, unknown> | null) => save([{ op: 'set_text_style', name, style }])
   return (
     <>
       <h2>Tokens</h2>
@@ -49,7 +51,7 @@ export function Design({ tokens, styles, save, fail }: { tokens: Tokens; styles:
           <Remove what={`token ${name}`} remove={() => void save([{ op: 'set_token', name, value: null }])} />
         </Row>
       ))}
-      <Add what="token" names={tokens} fail={fail} add={(name, form) => setToken(name, typed({ kind: 'measure', label: '' }, String(form.get('value'))))}>
+      <Add what="token" names={tokens} fail={fail} add={(name, form) => setToken(name, form.get('value'))}>
         <input name="value" aria-label="Value of the new token" placeholder="Value" spellCheck={false} />
       </Add>
       <h2>Text styles</h2>
@@ -57,9 +59,8 @@ export function Design({ tokens, styles, save, fail }: { tokens: Tokens; styles:
         <div key={name} role="group" aria-label={`Text style ${name}`}>
           <h3>{name}<Remove what={`text style ${name}`} remove={() => void setStyle(name, null)} /></h3>
           {(Object.entries(LETTERS) as [keyof TextStyle, Field][]).map(([key, field]) => (
-            // Without a value, Rust fills in the default.
             <Row key={key} field={field} label={`${name} ${field.label.toLowerCase()}`} value={style[key]} tokens={tokens} styles={styles}
-              save={(next) => put(name, style, key, next ?? undefined, (all) => setStyle(name, all))} show={show} />
+              save={(next) => setStyle(name, { [key]: next })} show={show} />
           ))}
         </div>
       ))}

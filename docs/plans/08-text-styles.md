@@ -65,7 +65,7 @@ A text with `"style": "heading"` has no `font`, `size`, `weight` or `lineHeight`
 - [x] Commit: with task 1, because the generated types tie them together
 
 ### Task 3: The panel for the design
-**Files:** `src/web/{Panel,Design,Row,Editor}.tsx`, `whole.ts`, `styles.css`
+**Files:** `src/web/{Panel,Design,Row,Editor}.tsx`, `styles.css`
 
 - [x] With nothing selected, the panel lists colors, numbers and text styles. Each can be changed, added and deleted.
 - [x] A saved value does not jump back while the design is fetched.

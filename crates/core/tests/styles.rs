@@ -226,3 +226,34 @@ fn a_text_with_the_letters_of_a_style_is_told_of_it() {
     assert!(!found.contains("the letters of"), "nobody chose a default: {found}");
     assert!(!check(&doc, "title").contains("the letters of"), "it uses the style");
 }
+
+/// So that a person and an agent can change the same style at the same time.
+#[test]
+fn a_style_changes_only_in_what_is_given() {
+    let after = |style: Value| {
+        let doc = run(&sample(), json!([set("heading", style)])).expect("applies");
+        to_value(&doc)["textStyles"]["heading"].clone()
+    };
+    let changed = json!({ "font": "Inter", "size": "$big", "weight": 800, "lineHeight": 1.2 });
+    assert_eq!(after(json!({ "weight": 800 })), changed);
+    let reset = json!({ "font": "Inter", "size": 16, "weight": 700, "lineHeight": 1.2 });
+    assert_eq!(
+        after(json!({ "size": null })),
+        reset,
+        "null is the default, as in update"
+    );
+    let error = refused(&sample(), json!([set("heading", json!({ "colour": null }))]));
+    assert!(error.contains("colour"), "{error}");
+}
+
+/// Otherwise the answer is "Saved", and nothing has changed.
+#[test]
+fn letters_beside_a_style_cannot_be_reset_either() {
+    let error = refused(&sample(), json!([update("title", json!({ "size": null }))]));
+    assert!(
+        error.contains("\"size\" comes from the text style \"heading\""),
+        "{error}"
+    );
+    let ops = json!([update("plain", json!({ "style": "heading", "size": null }))]);
+    assert!(run(&sample(), ops).is_ok(), "this asks for what happens anyway");
+}

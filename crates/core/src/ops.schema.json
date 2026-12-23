@@ -67,7 +67,7 @@
       },
       {
         "type": "object",
-        "description": "Creates or replaces a text style. Every text that uses it follows.",
+        "description": "Creates a text style, or changes the given properties of one. Every text that uses it follows.",
         "properties": {
           "op": { "const": "set_text_style" },
           "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },

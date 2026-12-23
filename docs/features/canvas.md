@@ -26,6 +26,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - Properties that do nothing are hidden: x and y in a row or column; gap, padding, align and justify without a layout.
 - Where tokens work, pick one from a list or type a value. An empty field goes back to the default, or removes a fill or stroke.
 - Enter or leaving the field saves, Escape restores it. A refused value stays in the field, and the message says what is allowed. It goes when the property is put right in another way, such as with a token.
+- Ctrl+Z undoes the typing first, here and in a text on the canvas. Once there is none left, it undoes the last change.
 - Closing the window or the design saves what is being typed, in a field or on the canvas. If that is refused, it stays open once and says why.
 
 **Nothing selected:** the side panel has the tokens and text styles of the design, see [tokens](tokens.md).

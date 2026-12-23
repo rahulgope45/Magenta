@@ -81,7 +81,7 @@ While you drag or type, the window draws the change over the saved design. The o
 - **An edit that changes nothing** is no undo step, and Rust decides that. The window sends what looks unchanged too, because an earlier change may still be on its way.
 
 ## 23. A text has a style or its own letters, never both (2026-12-24)
-Text styles are in the document as `textStyles`, and the format is version 2. A text that names a style has no font, size, weight or line height of its own, and setting one is refused with a message that says how to go on. Exceptions on top of a style were the other way; they make texts drift from it unseen. Version 1 files open, and are written as version 2 at the next change. A new operation, `set_text_style`, replaces a whole style, as `set_token` does for a token.
+Text styles are in the document as `textStyles`, and the format is version 2. A text that names a style has no font, size, weight or line height of its own, and setting one is refused with a message that says how to go on. Exceptions on top of a style were the other way; they make texts drift from it unseen. Version 1 files open, and are written as version 2 at the next change. A new operation, `set_text_style`, makes a style or changes the properties it is given. It first replaced the whole style, but then a person changing the size could bring back a weight that an agent had just changed.
 
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.

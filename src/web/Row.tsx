@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { fitting, SHADOW, typed, type Field } from './fields.ts'
 import type { Shadow } from './generated/Shadow.ts'
 import { resolve, type Styles, type Tokens } from './token.ts'
+import { isUndo, undoTyping } from './typing.ts'
 
 type Save = (value: unknown) => Promise<boolean>
 type Control = {
@@ -49,7 +50,7 @@ function Typed({ field, label, value, save }: Control) {
       if (e.key === 'Escape') forget()
       else if (e.key === 'Enter' && (field.kind !== 'lines' || command)) { e.preventDefault(); void keep() }
       // Undoes the typing if there is any. Otherwise the last change, as everywhere else.
-      else if (command && e.key.toLowerCase() === 'z' && draft !== null) e.stopPropagation()
+      else if (isUndo(e) && draft !== null && (e.shiftKey || draft !== saved)) undoTyping(e)
     },
   }
   return field.kind === 'lines' ? <textarea {...props} rows={3} /> : <input {...props} />

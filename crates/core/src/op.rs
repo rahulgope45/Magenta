@@ -3,8 +3,8 @@
 use crate::{
     doc::Doc,
     error::EditError,
-    json::{Object, located},
-    node::{LETTERS, Node, TextStyle},
+    json::located,
+    node::{LETTERS, Node, TextStyle, comes_from},
     value::{Id, StyleName, TokenName, TokenValue, shown},
 };
 use serde::{
@@ -90,19 +90,16 @@ pub struct SetToken {
     pub(crate) value: Option<TokenValue>,
 }
 
-/// Creates or replaces a text style. Null deletes it.
+/// Creates a text style, or changes the given properties of one. Null for a property is its default, and null for the
+/// whole style deletes it.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct SetTextStyle {
     pub(crate) name: StyleName,
-    #[serde(deserialize_with = "style")]
-    pub(crate) style: Option<TextStyle>,
-}
-
-fn style<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<TextStyle>, D::Error> {
-    let style = Option::<Object<TextStyle>>::deserialize(deserializer)?;
-    Ok(style.map(|Object(style)| style))
+    #[serde(deserialize_with = "required")]
+    #[cfg_attr(test, ts(type = "Record<string, unknown> | null"))]
+    pub(crate) style: Option<Map<String, Value>>,
 }
 
 /// A place in a list of siblings.
@@ -218,13 +215,7 @@ fn apply(doc: &mut Doc, op: &Op) -> Result<(), String> {
             };
             Ok(())
         }
-        Op::SetTextStyle(SetTextStyle { name, style }) => {
-            match style {
-                Some(style) => doc.text_styles.insert(name.clone(), style.clone()),
-                None => doc.text_styles.remove(name),
-            };
-            Ok(())
-        }
+        Op::SetTextStyle(op) => set_text_style(doc, op),
     }
 }
 
@@ -261,24 +252,59 @@ fn update(doc: &mut Doc, op: &Update) -> Result<(), String> {
     let mut json = serde_json::to_value(node).map_err(|e| e.to_string())?;
     if let Value::Object(map) = &mut json {
         change_style(doc, node, op, map)?;
-        for (key, value) in &op.props {
-            // Leaving a property out is how the format says "none" or "the default".
-            if value.is_null() {
-                map.remove(key);
-            } else {
-                map.insert(key.clone(), value.clone());
-            }
-        }
+        merge(map, &op.props);
     }
     let node: Node = serde_json::from_value(json).map_err(|e| e.to_string())?;
     doc.nodes.insert(op.id.clone(), Arc::new(node));
     Ok(())
 }
 
+/// Leaving a property out is how the format says "none" or "the default", so a null does that.
+fn merge(json: &mut Map<String, Value>, props: &Map<String, Value>) {
+    for (key, value) in props {
+        if value.is_null() {
+            json.remove(key);
+        } else {
+            json.insert(key.clone(), value.clone());
+        }
+    }
+}
+
+fn set_text_style(doc: &mut Doc, SetTextStyle { name, style }: &SetTextStyle) -> Result<(), String> {
+    let Some(props) = style else {
+        doc.text_styles.remove(name);
+        return Ok(());
+    };
+    // As in `update`, before a null with a misspelled name is dropped.
+    if let Some(key) = props.keys().find(|key| !LETTERS.contains(&key.as_str())) {
+        return Err(format!(
+            "a text style has no property \"{key}\"; it has {}",
+            LETTERS.join(", ")
+        ));
+    }
+    let mut json = match doc.text_styles.get(name).map(serde_json::to_value).transpose() {
+        Ok(Some(Value::Object(old))) => old,
+        Ok(_) => Map::new(),
+        Err(e) => return Err(e.to_string()),
+    };
+    merge(&mut json, props);
+    let style: TextStyle = located(Value::Object(json)).map_err(|e: serde_json::Error| format!("style.{e}"))?;
+    doc.text_styles.insert(name.clone(), style);
+    Ok(())
+}
+
 /// Letters give way to a new style. A text whose style is taken off keeps its look, so they come back.
 fn change_style(doc: &Doc, node: &Node, op: &Update, json: &mut Map<String, Value>) -> Result<(), String> {
-    let (Node::Text(text), Some(new)) = (node, op.props.get("style")) else {
-        return Ok(());
+    let Node::Text(text) = node else { return Ok(()) };
+    let Some(new) = op.props.get("style") else {
+        // A value is refused when the text is read again, but a null would be dropped without a word.
+        let null = LETTERS
+            .iter()
+            .find(|name| op.props.get(**name).is_some_and(Value::is_null));
+        return match (&text.style, null) {
+            (Some(style), Some(name)) => Err(comes_from(style, name)),
+            _ => Ok(()),
+        };
     };
     if !new.is_null() {
         json.retain(|key, _| !LETTERS.contains(&key.as_str()));

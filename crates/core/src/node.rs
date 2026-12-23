@@ -131,6 +131,14 @@ pub struct TextNode {
 /// The properties of a text that a text style holds instead.
 pub(crate) const LETTERS: [&str; 4] = ["font", "size", "weight", "lineHeight"];
 
+/// Why a text cannot have this property of its own.
+pub(crate) fn comes_from(style: &StyleName, property: &str) -> String {
+    format!(
+        "\"{property}\" comes from the text style \"{style}\"; change that with set_text_style, or set style to null \
+         to give this text its own"
+    )
+}
+
 impl Default for TextStyle {
     fn default() -> Self {
         Self {
@@ -160,10 +168,7 @@ impl TextNode {
             self.line_height.is_some(),
         ];
         match LETTERS.iter().zip(own).find(|(_, own)| *own) {
-            Some((name, _)) => Err(format!(
-                "\"{name}\" comes from the text style \"{style}\"; change that with set_text_style, or set style to null \
-                 to give this text its own"
-            )),
+            Some((name, _)) => Err(comes_from(style, name)),
             None => Ok(self),
         }
     }

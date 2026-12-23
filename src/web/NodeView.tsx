@@ -3,6 +3,7 @@ import type { Node } from './generated/Node.ts'
 import type { TextNode } from './generated/TextNode.ts'
 import { boxShadow } from './shadow.ts'
 import { letters, resolve, type Styles, type Tokens } from './token.ts'
+import { isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
 
 type Layout = 'none' | 'row' | 'column'
@@ -59,6 +60,7 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
         if (e.nativeEvent.isComposing) return
         if (e.key === 'Escape') finish(null)
         else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) finish(e.currentTarget.value)
+        else if (isUndo(e)) undoTyping(e)
       }} />
   )
 }
