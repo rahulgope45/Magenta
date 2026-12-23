@@ -121,7 +121,7 @@ impl State { pub fn sight(&self, design: &str, id: Option<String>) -> Result<Sig
 - [x] Commit: `Let agents receive pictures`
 
 ### Task 3: The hidden window
-**Files:** create `src-tauri/src/look.rs`, `src/web/{look.html,look.tsx,measure.ts,lines.ts,lines.test.ts}`; modify `src-tauri/{Cargo.toml,src/lib.rs,src/agents.rs,capabilities/default.json}`, `vite.config.ts`
+**Files:** create `src-tauri/src/look.rs`, `src/web/{look.html,look.tsx,measure.ts,lines.ts,lines.test.ts}`; modify `src-tauri/{Cargo.toml,src/lib.rs,src/agents.rs}`, `vite.config.ts`
 
 **Consumes:** `Sight`, `Answer`, `Doc::check`, `Doc::crop`
 
@@ -130,23 +130,24 @@ impl State { pub fn sight(&self, design: &str, id: Option<String>) -> Result<Sig
 pub struct Look(/* one at a time */);
 impl Look { pub fn take(&self, app: &AppHandle, sight: Sight) -> Reply; }
 // commands, which find their job by the label of the window that calls: "look-<number>"
-fn look_design(window) -> Result<Scene, String>;               // Scene { doc, roots: Vec<Id> }
+fn look_design(window) -> Result<Scene, String>;               // Scene { doc, draw: Vec<Id> }
 fn look_measured(window, drawing: Drawing) -> Result<Crop, String>;
 fn look_ready(window) -> Result<(), String>;                   // takes the picture
 fn look_failed(window, reason: String);
 ```
 ```ts
-// lines.ts: pure, so it is tested without a page. `top` is where each word starts; `paragraph` is the text's line it is in.
-export function lines(words: { top: number; paragraph: number }[], lineHeight: number): { lines: number; lastWordAlone: boolean }
+// lines.ts: pure, so it is tested without a page. `start` and `end` are the middles of a word's first and last part, from the
+// top of the text; `paragraph` is the line the author wrote it on.
+export function lines(words: { start: number; end: number; paragraph: number }[], lineHeight: number): { lines: number; lastWordAlone: boolean }
 // measure.ts: every [data-id] in the page
 export function measure(): Drawing
 ```
 
-- [ ] Failing tests for `lines`: no words; one word; two words on two lines; three lines with one word on the last; the last word alone after a line break the author made; words of slightly different height on one line.
-- [ ] Implement the page. `roots` is the whole top level, or only the top-level node that holds `id`. Draw with `NodeView` in `flushSync`, wait for `document.fonts.ready`, then measure at 1x with one `Range` for each word. Send the boxes, move and scale the drawing to the crop with a `transform`, and call `look_ready`. Never use `requestAnimationFrame` (decision 13). Errors go to `look_failed`, also from React.
-- [ ] Implement `Look::take`: one at a time behind a `Mutex`; a window built with `visible(false)`; wait on a channel for at most 10 seconds; a guard destroys the window on every way out. Take the snapshot with `with_webview`, `SnapshotRegion::FullDocument` and `SnapshotOptions::NONE`, and copy it onto a surface of exactly `w * scale` by `h * scale`, because a small page is captured at the size of the window.
-- [ ] `agents.rs` sends `Look` to `State::sight` under the lock and to `Look::take` after it. When the main window is destroyed, `lib.rs` destroys any `look-` window.
-- [ ] Try in the finished app, with calls through the real `magenta-mcp`, and open every picture:
+- [x] Failing tests for `lines`: no words; one word; two words on two lines; three lines with one word on the last; the last word alone after a line break the author made; words of slightly different height on one line.
+- [x] Implement the page. `draw` is the whole top level, or only the top-level node that holds `id`. Draw with `NodeView` in `flushSync`, wait for `document.fonts.ready`, then measure at 1x with one `Range` for each word. Send the boxes, move and scale the drawing to the crop with a `transform`, force the layout (WebKit's snapshot fails while it is out of date), and call `look_ready`. Never use `requestAnimationFrame` (decision 13). Errors go to `look_failed`, also from React.
+- [x] Implement `Look::take`: one at a time behind a `Mutex`; a window built with `visible(false)`; wait on a channel for at most 10 seconds; a guard destroys the window on every way out. Take the snapshot with `with_webview`, `SnapshotRegion::FullDocument` and `SnapshotOptions::NONE`, and copy it onto a surface of exactly `w * scale` by `h * scale`, because a small page is captured at the size of the window.
+- [x] `agents.rs` sends `Look` to `State::sight` under the lock and to `Look::take` after it. When the main window is destroyed, `lib.rs` destroys any `look-` window.
+- [x] Try in the finished app, with calls through the real `magenta-mcp`, and open every picture:
   - a card with text, icon, stroke and shadow looks the same as on the canvas;
   - one node inside a row that fills its width, with its background;
   - an off-screen node, a design 20,000 px wide, and Magenta minimised;
@@ -156,7 +157,7 @@ export function measure(): Drawing
   - close Magenta during a look: the process ends and the folder is free;
   - two looks at once: both are answered;
   - a page that never answers: the message after 10 seconds, and no window left.
-- [ ] Commit: `Let agents look at the open design`
+- [x] Commit: `Let agents look at the open design`
 
 ### Task 4: Try it with Claude Code, and document it
 - [ ] Run Claude Code twice (`claude -p --strict-mcp-config --mcp-config <file>`) on a scratch folder. This uses the user's plan, so not more often without asking. First: draw a card and look at it. Second: a card with planted mistakes, namely a title that is cut off, grey text on grey and a color that has a token, with only `Look at this card and fix what is wrong`.

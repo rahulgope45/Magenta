@@ -1,6 +1,6 @@
 //! Lets coding agents in, through the private socket. Their calls run as the window's own commands do.
 
-use crate::{commands, state::State};
+use crate::{commands, look::Look, state::State};
 use magenta_agent::{Answer, Listening, Request, listen, socket_path};
 use std::{
     io,
@@ -21,8 +21,11 @@ impl Agents {
         let answer = move |request| {
             let state = handle.state::<Mutex<State>>();
             match request {
-                Request::Look { design, id } => commands::change(&handle, &state, |state| state.sight(&design, id))
-                    .and_then(|_| Err("Magenta could not draw this: no window".to_owned())),
+                Request::Look { design, id } => {
+                    // The state is free again before anything is drawn, so the user never waits for a picture.
+                    let sight = commands::change(&handle, &state, |state| state.sight(&design, id))?;
+                    handle.state::<Look>().take(&handle, sight)
+                }
                 request => commands::change(&handle, &state, |state| state.answer(request)).map(Answer::from),
             }
         };

@@ -15,6 +15,9 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = "~2.8"
 
 [dependencies]
+# Both are part of Tauri. Used directly to take pictures of a design, and to write them as PNG.
+cairo-rs = { version = "0.22", features = ["png"] }
+webkit2gtk = { version = "3", features = ["v2_40"] }
 magenta-agent = { path = "../crates/agent" }
 magenta-core = { path = "../crates/core" }
 magenta-store = { path = "../crates/store" }

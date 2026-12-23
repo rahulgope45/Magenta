@@ -476,6 +476,33 @@ fn only_what_was_asked_for_is_reported() {
     );
 }
 
+/// A node gets its size from the frames around it, so they are drawn too, but nothing else.
+#[test]
+fn the_top_level_nodes_to_draw() {
+    let ops = vec![
+        frame("a", None, json!({})),
+        frame("b", Some("a"), json!({})),
+        frame("c", Some("b"), json!({})),
+        frame("d", None, json!({})),
+    ];
+    let doc = build(&json!({}), ops);
+    let of = |node| -> Vec<String> {
+        let ids = doc.to_draw(node).expect("exists");
+        ids.iter().map(ToString::to_string).collect()
+    };
+    assert_eq!(of(None), ["a", "d"]);
+    assert_eq!(
+        (of(Some("c")), of(Some("d"))),
+        (vec!["a".to_owned()], vec!["d".to_owned()])
+    );
+    assert!(
+        doc.to_draw(Some("x"))
+            .expect_err("no such node")
+            .to_string()
+            .contains("\"x\"")
+    );
+}
+
 /// A picture has every node in it, with 32 px of room around.
 #[test]
 fn the_crop_holds_all_that_can_be_seen() {

@@ -39,7 +39,6 @@ struct Reading<'a> {
 
 /// What an agent wants to see: a copy, so that the user can go on while it is drawn.
 #[derive(Debug)]
-#[cfg_attr(not(test), expect(dead_code, reason = "drawn by the next step"))]
 pub struct Sight {
     pub design: DesignName,
     pub doc: Doc,
