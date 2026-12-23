@@ -1,0 +1,194 @@
+{
+  "type": "array",
+  "minItems": 1,
+  "maxItems": 500,
+  "items": {
+    "anyOf": [
+      {
+        "type": "object",
+        "description": "Adds a node. Create a frame first, then its children with parent.",
+        "properties": {
+          "op": { "const": "create" },
+          "parent": { "$ref": "#/$defs/parent" },
+          "index": { "$ref": "#/$defs/index" },
+          "node": {
+            "anyOf": [{ "$ref": "#/$defs/frame" }, { "$ref": "#/$defs/text" }, { "$ref": "#/$defs/vector" }]
+          }
+        },
+        "required": ["op", "node"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "description": "Changes properties of a node. The ones left out stay as they are.",
+        "properties": {
+          "op": { "const": "update" },
+          "id": { "$ref": "#/$defs/id" },
+          "props": {
+            "type": "object",
+            "description": "Any properties of that type of node, except id, type and children. Null sets the default, or removes a fill or stroke."
+          }
+        },
+        "required": ["op", "id", "props"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "description": "Moves a node, with everything in it.",
+        "properties": {
+          "op": { "const": "move" },
+          "id": { "$ref": "#/$defs/id" },
+          "parent": { "$ref": "#/$defs/parent" },
+          "index": { "$ref": "#/$defs/index" }
+        },
+        "required": ["op", "id", "parent"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "description": "Deletes a node and everything in it.",
+        "properties": { "op": { "const": "delete" }, "id": { "$ref": "#/$defs/id" } },
+        "required": ["op", "id"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "description": "Creates or changes a token. Every property that uses it follows.",
+        "properties": {
+          "op": { "const": "set_token" },
+          "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$", "description": "Without the $." },
+          "value": {
+            "description": "A color such as #D6006C, a number from 0, or null to delete the token.",
+            "type": ["string", "number", "null"]
+          }
+        },
+        "required": ["op", "name", "value"],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "parent": { "type": ["string", "null"], "description": "The id of a frame, or null for the top level." },
+    "index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Place among its siblings; last when left out. Later siblings are drawn on top."
+    },
+    "size": {
+      "description": "Pixels, \"hug\" to fit the content, or \"fill\" to take the space its parent has left.",
+      "anyOf": [{ "type": "number", "minimum": 0 }, { "enum": ["hug", "fill"] }]
+    },
+    "color": { "type": "string", "description": "#RRGGBB, #RRGGBBAA or a token such as $primary." },
+    "measure": {
+      "description": "Pixels, or a token such as $space.",
+      "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "pattern": "^\\$" }]
+    },
+    "shadow": {
+      "type": "object",
+      "properties": {
+        "x": { "type": "number", "default": 0 },
+        "y": { "type": "number", "default": 0 },
+        "blur": { "type": "number", "minimum": 0, "default": 0 },
+        "spread": { "type": "number", "default": 0 },
+        "color": { "$ref": "#/$defs/color" }
+      },
+      "required": ["color"],
+      "additionalProperties": false
+    },
+    "frame": {
+      "type": "object",
+      "description": "A box, which can lay out the nodes in it.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "frame" },
+        "name": { "type": "string", "minLength": 1 },
+        "x": { "type": "number", "default": 0, "description": "Only at the top level, or in a frame with layout none." },
+        "y": { "type": "number", "default": 0 },
+        "w": { "$ref": "#/$defs/size", "default": "hug" },
+        "h": { "$ref": "#/$defs/size", "default": "hug" },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "fill": { "$ref": "#/$defs/color" },
+        "stroke": { "$ref": "#/$defs/color" },
+        "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
+        "radius": { "$ref": "#/$defs/measure", "default": 0 },
+        "layout": {
+          "enum": ["none", "row", "column"],
+          "default": "none",
+          "description": "none places children by their x and y."
+        },
+        "gap": { "$ref": "#/$defs/measure", "default": 0 },
+        "padding": { "$ref": "#/$defs/measure", "default": 0, "description": "The same on all sides." },
+        "align": {
+          "enum": ["start", "center", "end", "stretch"],
+          "default": "start",
+          "description": "Across the direction of the layout."
+        },
+        "justify": {
+          "enum": ["start", "center", "end", "between"],
+          "default": "start",
+          "description": "Along the direction of the layout."
+        },
+        "clip": { "type": "boolean", "default": false, "description": "Hides what is outside the frame." },
+        "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] }
+      },
+      "required": ["id", "type", "name"],
+      "additionalProperties": false
+    },
+    "text": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "text" },
+        "name": { "type": "string", "minLength": 1 },
+        "x": { "type": "number", "default": 0 },
+        "y": { "type": "number", "default": 0 },
+        "w": { "$ref": "#/$defs/size", "default": "hug", "description": "Text wraps with a number or fill." },
+        "h": { "$ref": "#/$defs/size", "default": "hug" },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "text": { "type": "string" },
+        "color": { "$ref": "#/$defs/color", "default": "#1A1A1A" },
+        "font": { "type": "string", "default": "Inter" },
+        "size": { "$ref": "#/$defs/measure", "default": 16 },
+        "weight": { "type": "integer", "minimum": 100, "maximum": 900, "default": 400 },
+        "lineHeight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1.4,
+          "description": "A multiple of size."
+        },
+        "textAlign": { "enum": ["left", "center", "right"], "default": "left" }
+      },
+      "required": ["id", "type", "name", "text"],
+      "additionalProperties": false
+    },
+    "vector": {
+      "type": "object",
+      "description": "One SVG path, such as an icon.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "vector" },
+        "name": { "type": "string", "minLength": 1 },
+        "x": { "type": "number", "default": 0 },
+        "y": { "type": "number", "default": 0 },
+        "w": { "$ref": "#/$defs/size", "default": "hug" },
+        "h": { "$ref": "#/$defs/size", "default": "hug" },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "fill": { "$ref": "#/$defs/color" },
+        "stroke": { "$ref": "#/$defs/color" },
+        "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
+        "viewBox": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, width, height."
+        },
+        "path": { "type": "string", "description": "SVG path data." },
+        "fillRule": { "enum": ["nonzero", "evenodd"], "default": "nonzero" }
+      },
+      "required": ["id", "type", "name", "viewBox", "path"],
+      "additionalProperties": false
+    }
+  }
+}

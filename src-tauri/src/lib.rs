@@ -1,11 +1,13 @@
 //! The desktop app: one window, and the commands it can call.
 
+mod agents;
 mod commands;
 mod state;
 
+use agents::Agents;
 use state::State;
-use std::{env, mem, path::PathBuf, sync::Mutex};
-use tauri::{App, Manager, RunEvent};
+use std::{mem, sync::Mutex};
+use tauri::{Manager, RunEvent};
 
 /// Opens the window and runs until it is closed.
 ///
@@ -22,16 +24,22 @@ pub fn run() {
             commands::edit,
             commands::undo,
             commands::redo,
+            commands::select,
         ])
         .setup(|app| {
-            let folder = designs_folder(app)?;
-            app.manage(Mutex::new(State::new(folder)));
+            let folder = magenta_store::designs_folder()?;
+            app.manage(Agents::default());
+            let mut state = State::new(folder);
+            let handle = app.handle().clone();
+            state.when_held(move |folder| handle.state::<Agents>().start(&handle, folder));
+            app.manage(Mutex::new(state));
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("the system can open a window")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                app.state::<Agents>().stop();
                 finish_saving(&app.state::<Mutex<State>>());
             }
         });
@@ -42,12 +50,4 @@ pub fn run() {
 fn finish_saving(state: &Mutex<State>) {
     // Never given back, so that no other change starts and is cut off halfway.
     mem::forget(state.lock());
-}
-
-/// `~/Magenta`, or the folder in `MAGENTA_DIR`, for trying things out without touching real designs.
-fn designs_folder(app: &App) -> tauri::Result<PathBuf> {
-    match env::var_os("MAGENTA_DIR") {
-        Some(folder) if !folder.is_empty() => Ok(PathBuf::from(folder)),
-        _ => Ok(app.path().home_dir()?.join("Magenta")),
-    }
 }

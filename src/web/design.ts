@@ -22,6 +22,8 @@ export const closeDesign = () => change('close_design')
 export const edit = (ops: Op[]) => change('edit', { ops })
 export const undo = () => change('undo')
 export const redo = () => change('redo')
+/** Tells agents what is selected. Nothing changes in the design. */
+export const select = (id: string | null) => change('select', { id })
 
 /** What the app has open, or null until it first answers. `fail` hears why it could not be shown. */
 export function useDesign(fail: (error: unknown) => void) {

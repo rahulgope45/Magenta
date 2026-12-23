@@ -8,6 +8,8 @@ mod history;
 mod json;
 mod node;
 mod op;
+mod outline;
+mod schema;
 #[cfg(test)]
 mod typescript;
 mod value;
@@ -15,6 +17,9 @@ mod value;
 pub use doc::{Doc, Version};
 pub use error::EditError;
 pub use history::History;
+pub use json::parse_json;
 pub use node::{Align, FillRule, FrameNode, Justify, Layout, Node, Shadow, TextAlign, TextNode, VectorNode};
 pub use op::{Create, Delete, Move, Op, SetToken, Update, apply_ops, parse_ops};
+pub use outline::{Outline, Part};
+pub use schema::OPS_SCHEMA;
 pub use value::{Color, HexColor, Id, Measure, Number, Size, SizeWord, TokenName, TokenValue};

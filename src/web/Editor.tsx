@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { closeDesign, redo, undo, type Shown } from './design.ts'
+import { closeDesign, redo, select, undo, type Shown } from './design.ts'
 import { NodeView } from './NodeView.tsx'
 import type { Branch, Tree } from './tree.ts'
 
@@ -45,6 +45,8 @@ export function Editor({ design, run }: { design: NonNullable<Shown['design']>; 
   }, [place])
 
   useLayoutEffect(place, [place, selected, tree])
+  // The user is not waiting for this, and whatever breaks it also breaks their next action, which says so.
+  useEffect(() => { select(selected).catch(() => {}) }, [selected])
   useEffect(() => {
     const el = canvas.current!
     // Added by hand because React's wheel listener cannot stop the page from zooming.

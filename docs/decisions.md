@@ -26,8 +26,8 @@ Node 24 strips types itself, and its test runner is enough. Only the interface i
 ## 8. A desktop app: Tauri 2, Rust and React (2026-12-22)
 Magenta should be an app you open, not a server and a browser tab. Tauri shows the existing HTML canvas (decision 2) in a small native window. Rust holds the document rules, saving, undo and agent tools; TypeScript types are generated from Rust so the two cannot drift. Cost: on Linux the window is WebKitGTK, not Chrome, so canvas work must be tried in the real app.
 
-## 9. The app owns the document; agents use a private socket (2026-12-22)
-`magenta mcp` is a mode of the same program. Claude Code starts it, and it talks to the open window through a Unix socket only this user can access. No network port.
+## 9. The app owns the document; agents use a private socket (2026-12-22, changed 2026-12-23)
+Claude Code starts `magenta-mcp`, a small program that passes each call to the open app through a Unix socket only this user can access. No network port. The first idea was a mode of the app itself, but only loading the app's libraries takes 19 MB in every Claude Code session.
 
 ## 10. Designs live in `~/Magenta` (2026-12-22)
 One file per design, outside the source code. The app opens on a list of recent designs.
@@ -63,6 +63,28 @@ During each save, when the new text is on the disk and only the swap is left, th
 
 ## 18. The app brings its own Inter font (2026-12-22)
 `@fontsource-variable/inter`, all weights in one file. Inter is the default font of the format but is not installed on most computers, and the substitute breaks lines elsewhere. Other fonts still have to be installed.
+
+## 19. We speak MCP ourselves, without a library (2026-12-23)
+A server with only tools needs five methods, on stdin and stdout. The official Rust library brings an async runtime, and drops a property that is written twice before we can refuse it. We answer both `2026-07-28` and `2025-11-25`; when Claude Code moves on, `crates/agent/src/mcp.rs` has to follow.
+
+## 20. Agents name the design they mean (2026-12-23)
+Agents cannot create, open or close designs: the user decides what is on screen. Each change names its design, and is refused when the user has opened another one since. Reading leaves out default values and cuts large designs by level, because Claude Code limits how much a tool may answer.
+
+## Stage 5 results (2026-12-23)
+Measured with the finished app, on the same laptop and in the same way as stage 4.
+
+| Limit | Result |
+|---|---|
+| `magenta-mcp`: at most 5 MB, no processor use while it waits | 1 MB of its own, 3 MB with shared parts; none |
+| At most 350 MB with 500 nodes | 316 MB |
+| At most 100 MB more after 200 changes to 5,000 nodes | 111 MB right after, so slightly over, as in stage 4; 85 MB ten seconds later |
+| Less than 1% of a core when idle | 0 when nothing happens. About 20% for three seconds after a design opens, and while the mouse moves over the window; both were there before this stage |
+| One change by an agent to 500 nodes within 50 ms | Median 4 ms, worst 17 ms, saved on the real disk |
+| At most 40,000 characters for one `read_design` | 38,008 for the 500-node design, which does not fit whole |
+
+Two runs with the real Claude Code (2.1.356):
+- **A landing page for a made-up product:** 141 operations in one call, all correct the first time. Magenta was no longer open when that call came, and the agent said so and what to do. The same call, sent again by hand, drew the whole page.
+- **A property that does not exist (`cornerRadius`):** refused by name. The agent explained why, and the next call was right.
 
 ## Stage 4 results (2026-12-22)
 Measured with the finished app (`npm start`) on the same laptop. Memory is the whole app: the window, WebKit's processes and shared parts counted once.

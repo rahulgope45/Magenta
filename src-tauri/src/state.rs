@@ -1,10 +1,17 @@
 //! What the app holds in memory: the designs folder and the open design. Knows nothing about windows.
 
-use magenta_core::Doc;
+use magenta_agent::{Reply, Request};
+use magenta_core::{Doc, Outline};
 use magenta_store::{DesignInfo, DesignName, Folder, Session, StoreError};
 use serde::Serialize;
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// The most characters an agent gets at once. Claude Code writes more than 50,000 to a file, and refuses 25,000 tokens.
+const MAX_READ: usize = 40_000;
+
+/// Room in that for the name of the design and the selection.
+const MAX_READ_HEAD: usize = 1_000;
 
 /// One folder, and at most one open design. Errors are messages for the user.
 pub struct State {
@@ -14,6 +21,20 @@ pub struct State {
     session: Option<Session>,
     /// Goes up with every change, also when a design is opened or closed.
     revision: u64,
+    /// The node the user selected. It may be deleted since, and can come back with undo.
+    selected: Option<String>,
+    when_held: Option<WhenHeld>,
+}
+
+type WhenHeld = Box<dyn Fn(&Path) + Send>;
+
+/// What an agent reads.
+#[derive(Serialize)]
+struct Reading<'a> {
+    design: &'a DesignName,
+    selected: Option<&'a str>,
+    #[serde(flatten)]
+    outline: Outline<'a>,
 }
 
 /// What the window shows.
@@ -38,7 +59,14 @@ impl State {
             folder: None,
             session: None,
             revision: 0,
+            selected: None,
+            when_held: None,
         }
+    }
+
+    /// `run` gets the designs folder each time this copy takes hold of it. Until then, another copy may have it.
+    pub fn when_held(&mut self, run: impl Fn(&Path) + Send + 'static) {
+        self.when_held = Some(Box::new(run));
     }
 
     pub fn designs(&mut self) -> Result<Vec<DesignInfo>, String> {
@@ -67,6 +95,7 @@ impl State {
 
     fn show(&mut self, session: Option<Session>) {
         self.session = session;
+        self.selected = None;
         self.revision += 1;
     }
 
@@ -98,6 +127,46 @@ impl State {
         self.change(|session| session.redo())
     }
 
+    /// Remembers what the user selected, for agents. Not a change: it is not saved or drawn.
+    pub fn select(&mut self, id: Option<String>) {
+        self.selected = id.filter(|_| self.session.is_some());
+    }
+
+    /// Does what an agent asks. Its changes are the same as the user's.
+    pub fn answer(&mut self, request: Request) -> Reply {
+        let Some(session) = &self.session else {
+            return Err("No design is open in Magenta. Ask the user to open or create one.".to_owned());
+        };
+        let name = session.name().clone();
+        match request {
+            Request::Read(part) => {
+                let doc = session.doc();
+                let outline = doc.outline(part, MAX_READ - MAX_READ_HEAD);
+                let reading = Reading {
+                    design: &name,
+                    selected: self.selected.as_deref().filter(|id| doc.contains(id)),
+                    outline: outline.map_err(|e| e.to_string())?,
+                };
+                serde_json::to_string(&reading).map_err(|e| e.to_string())
+            }
+            Request::Edit { design, .. } | Request::Undo { design } if design != name.as_str() => {
+                Err(format!("\"{design}\" is not open; \"{name}\" is. Read it first."))
+            }
+            Request::Edit { ops, .. } => {
+                self.edit(ops)?;
+                let count = self.session.as_ref().map_or(0, |session| session.doc().node_count());
+                let nodes = if count == 1 { "node" } else { "nodes" };
+                Ok(format!("Saved. \"{name}\" has {count} {nodes}."))
+            }
+            Request::Undo { .. } => {
+                let before = self.revision;
+                self.undo()?;
+                let undone = self.revision != before;
+                Ok(if undone { "Undone." } else { "There is nothing to undo." }.to_owned())
+            }
+        }
+    }
+
     /// `run` returns whether anything changed.
     fn change(&mut self, run: impl FnOnce(&mut Session) -> Result<bool, StoreError>) -> Result<(), String> {
         self.folder()?;
@@ -119,7 +188,13 @@ impl State {
     fn folder(&mut self) -> Result<&Folder, String> {
         let folder = match self.folder.take().filter(Folder::is_current) {
             Some(folder) => folder,
-            None => Folder::open(self.path.clone()).map_err(message)?,
+            None => {
+                let folder = Folder::open(self.path.clone()).map_err(message)?;
+                if let Some(run) = &self.when_held {
+                    run(&self.path);
+                }
+                folder
+            }
         };
         Ok(self.folder.insert(folder))
     }
@@ -132,8 +207,15 @@ fn message(error: StoreError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use magenta_agent::Part;
     use serde_json::json;
-    use std::{env, fs, process};
+    use std::{
+        env, fs, process,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+    };
 
     /// The app's state on a folder of its own, removed when the test ends.
     struct Scratch(PathBuf, State);
@@ -284,5 +366,168 @@ mod tests {
                 .expect_err("the second copy has it now")
                 .contains("already open")
         );
+    }
+
+    fn read(id: Option<&str>) -> Request {
+        Request::Read(id.map_or(Part::All, |id| Part::Node(id.to_owned())))
+    }
+
+    fn agent_edit(design: &str, ops: serde_json::Value) -> Request {
+        Request::Edit {
+            design: design.to_owned(),
+            ops,
+        }
+    }
+
+    fn agent_undo(design: &str) -> Request {
+        Request::Undo {
+            design: design.to_owned(),
+        }
+    }
+
+    #[test]
+    fn an_agent_hears_when_no_design_is_open() {
+        let mut scratch = Scratch::new("agent-none");
+        for request in [read(None), agent_edit("Brand", frame()), agent_undo("Brand")] {
+            let error = scratch.1.answer(request).expect_err("nothing is open");
+            assert_eq!(
+                error,
+                "No design is open in Magenta. Ask the user to open or create one."
+            );
+        }
+    }
+
+    #[test]
+    fn an_agent_reads_edits_and_undoes_in_the_same_history_as_the_user() {
+        let mut scratch = Scratch::new("agent");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        let before = state.revision();
+        assert_eq!(
+            state.answer(agent_edit("Brand", frame())),
+            Ok("Saved. \"Brand\" has 1 node.".to_owned())
+        );
+        assert!(state.revision() > before, "the window is told");
+        let text = state.answer(read(None)).expect("reads");
+        assert_eq!(
+            text,
+            r#"{"design":"Brand","selected":null,"tokens":{},"nodes":[{"id":"a","name":"A","type":"frame"}]}"#
+        );
+        assert!(
+            state
+                .answer(read(Some("b")))
+                .expect_err("no such node")
+                .contains("\"b\"")
+        );
+
+        // The user can undo what the agent did, and the other way around.
+        state.undo().expect("undoes");
+        let shown = serde_json::to_value(state.current()).expect("serializes");
+        assert_eq!(shown["design"]["doc"]["roots"], json!([]));
+        assert_eq!(
+            state.answer(agent_undo("Brand")),
+            Ok("There is nothing to undo.".to_owned())
+        );
+        state.redo().expect("redoes");
+        assert_eq!(state.answer(agent_undo("Brand")), Ok("Undone.".to_owned()));
+    }
+
+    /// The user can open another design while an agent works.
+    #[test]
+    fn an_agent_cannot_change_a_design_it_does_not_mean() {
+        let mut scratch = Scratch::new("agent-other");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        state.create("Shop").expect("creates");
+        state.edit(frame()).expect("edits");
+        let before = state.revision();
+        for request in [agent_edit("Brand", frame()), agent_undo("Brand")] {
+            assert_eq!(
+                state.answer(request),
+                Err("\"Brand\" is not open; \"Shop\" is. Read it first.".to_owned())
+            );
+        }
+        assert_eq!(state.revision(), before);
+        assert!(
+            state
+                .answer(agent_edit("Shop", json!([])))
+                .expect_err("empty")
+                .contains("at least one")
+        );
+        assert_eq!(state.revision(), before);
+    }
+
+    #[test]
+    fn an_agent_knows_what_is_selected() {
+        let mut scratch = Scratch::new("agent-selected");
+        let state = &mut scratch.1;
+        let selected = |state: &mut State| {
+            let text = state.answer(read(None)).expect("reads");
+            serde_json::from_str::<serde_json::Value>(&text).expect("JSON")["selected"].clone()
+        };
+        // Arrives late when the user closes the design right after a click.
+        state.select(Some("a".to_owned()));
+        state.create("Brand").expect("creates");
+        assert_eq!(selected(state), json!(null));
+        state.edit(frame()).expect("edits");
+        let before = state.revision();
+        state.select(Some("a".to_owned()));
+        assert_eq!(selected(state), json!("a"));
+        assert_eq!(state.revision(), before, "nothing to draw again");
+
+        state.edit(json!([{ "op": "delete", "id": "a" }])).expect("deletes");
+        assert_eq!(selected(state), json!(null), "it is gone");
+        state.undo().expect("brings it back, still selected in the window");
+        assert_eq!(selected(state), json!("a"));
+        state.select(None);
+        assert_eq!(selected(state), json!(null));
+        state.select(Some("a".to_owned()));
+        state.open("Brand").expect("opens again");
+        assert_eq!(selected(state), json!(null));
+    }
+
+    #[test]
+    fn a_large_design_is_cut_to_what_an_agent_can_take_in() {
+        let mut scratch = Scratch::new("agent-large");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        for batch in 0..4 {
+            let node = |i| json!({ "op": "create", "node": { "id": format!("n{batch}-{i}"), "name": "“N”".repeat(20), "type": "frame" } });
+            state.edit((0..500).map(node).collect()).expect("edits");
+        }
+        let text = state.answer(read(None)).expect("reads");
+        let length = text.chars().count();
+        assert!(
+            (35_000..=40_000).contains(&length) && text.contains("notShown"),
+            "{length}"
+        );
+    }
+
+    /// Only one copy may answer agents: the one that can save.
+    #[test]
+    fn agents_go_to_the_copy_that_holds_the_folder() {
+        let mut first = Scratch::new("agent-copies");
+        let counting = |state: &mut State| {
+            let count = Arc::new(AtomicUsize::new(0));
+            let counted = Arc::clone(&count);
+            state.when_held(move |_| {
+                counted.fetch_add(1, Ordering::Relaxed);
+            });
+            count
+        };
+        let mut second = State::new(first.0.clone());
+        let (one, two) = (counting(&mut first.1), counting(&mut second));
+        let counts = || (one.load(Ordering::Relaxed), two.load(Ordering::Relaxed));
+        assert_eq!(counts(), (0, 0));
+        first.1.create("Brand").expect("creates");
+        first.1.edit(frame()).expect("edits");
+        second.designs().expect_err("in use");
+        assert_eq!(counts(), (1, 0), "once, not on every use");
+        first.1 = State::new(first.0.clone());
+        second.designs().expect("takes the folder");
+        assert_eq!(counts(), (1, 1));
+        fs::remove_file(first.0.join(".lock")).expect("deletes");
+        second.designs().expect("takes it again");
+        assert_eq!(counts(), (1, 2), "another copy could have been there in between");
     }
 }

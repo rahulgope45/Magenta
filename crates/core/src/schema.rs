@@ -1,0 +1,154 @@
+//! The JSON Schema of the operations, for agents. Written by hand, and held to the Rust types by the tests.
+
+/// A list of operations, as JSON Schema.
+pub const OPS_SCHEMA: &str = include_str!("ops.schema.json");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{json::parse, node::Node, op::parse_ops};
+    use serde_json::{Map, Value, json};
+    use std::collections::BTreeSet;
+
+    fn schema() -> Value {
+        parse(OPS_SCHEMA).expect("valid JSON, with nothing twice")
+    }
+
+    fn keys(object: &Value) -> BTreeSet<&str> {
+        object
+            .as_object()
+            .expect("an object")
+            .keys()
+            .map(String::as_str)
+            .collect()
+    }
+
+    fn words(list: &Value) -> BTreeSet<&str> {
+        list.as_array()
+            .expect("a list")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect()
+    }
+
+    /// The smallest node of a type that Rust accepts.
+    fn smallest(kind: &str) -> Map<String, Value> {
+        let mut node = json!({ "id": "n", "name": "N", "type": kind });
+        match kind {
+            "text" => node["text"] = json!("T"),
+            "vector" => {
+                node["viewBox"] = json!([0, 0, 1, 1]);
+                node["path"] = json!("M0 0");
+            }
+            _ => {}
+        }
+        node.as_object().expect("an object").clone()
+    }
+
+    /// What Rust says about a property it does not know: "expected one of `a`, `b`".
+    fn expected(message: &str) -> BTreeSet<&str> {
+        let list = message.split_once("expected").expect("lists what is expected").1;
+        list.split('`').skip(1).step_by(2).collect()
+    }
+
+    #[test]
+    fn nodes_have_the_properties_defaults_and_words_of_the_format() {
+        let schema = schema();
+        for kind in ["frame", "text", "vector"] {
+            let described = &schema["$defs"][kind];
+            let node: Node = serde_json::from_value(Value::Object(smallest(kind))).expect("valid");
+            // A new node has no children yet: they come in operations of their own.
+            let names: BTreeSet<_> = node
+                .property_names()
+                .iter()
+                .copied()
+                .filter(|name| *name != "children")
+                .collect();
+            assert_eq!(keys(&described["properties"]), names, "{kind}");
+            assert_eq!(
+                words(&described["required"]),
+                smallest(kind).keys().map(String::as_str).collect(),
+                "{kind}"
+            );
+            assert_eq!(described["additionalProperties"], false, "{kind}");
+            assert_eq!(described["properties"]["type"]["const"], kind);
+
+            let written = serde_json::to_value(&node).expect("serializes");
+            for (name, property) in described["properties"].as_object().expect("an object") {
+                if !smallest(kind).contains_key(name) {
+                    assert_eq!(
+                        property.get("default"),
+                        written.get(name),
+                        "the default of {kind}.{name}"
+                    );
+                }
+                if let Some(allowed) = property.get("enum") {
+                    let mut wrong = smallest(kind);
+                    wrong.insert(name.clone(), json!("nope"));
+                    let error = serde_json::from_value::<Node>(Value::Object(wrong))
+                        .expect_err("not a word")
+                        .to_string();
+                    assert_eq!(words(allowed), expected(&error), "{kind}.{name}");
+                }
+            }
+        }
+        let shadow = &schema["$defs"]["shadow"];
+        let mut wrong = smallest("frame");
+        wrong.insert("shadows".to_owned(), json!([{ "color": "#000000", "nope": 1 }]));
+        let error = serde_json::from_value::<Node>(Value::Object(wrong))
+            .expect_err("unknown")
+            .to_string();
+        assert_eq!(keys(&shadow["properties"]), expected(&error));
+        assert_eq!(
+            (&shadow["required"], &shadow["additionalProperties"]),
+            (&json!(["color"]), &json!(false))
+        );
+    }
+
+    #[test]
+    fn operations_have_the_properties_of_the_format() {
+        let schema = schema();
+        assert_eq!(
+            (&schema["type"], &schema["minItems"], &schema["maxItems"]),
+            (&json!("array"), &json!(1), &json!(500))
+        );
+        let mut seen = BTreeSet::new();
+        for op in schema["items"]["anyOf"].as_array().expect("a list") {
+            let name = op["properties"]["op"]["const"].as_str().expect("a name");
+            seen.insert(name.to_owned());
+            assert_eq!(op["additionalProperties"], false, "{name}");
+            let error = parse_ops(json!([{ "op": name, "nope": 1 }]))
+                .expect_err("unknown")
+                .to_string();
+            let mut described = keys(&op["properties"]);
+            described.remove("op");
+            assert_eq!(described, expected(&error), "{name}");
+
+            // Leaving any required property out is refused, and nothing else is required.
+            let mut full = json!({ "op": name, "id": "a", "name": "a", "value": 1, "parent": null, "node": smallest("frame"), "props": { "x": 1 } });
+            let required = words(&op["required"]);
+            full.as_object_mut()
+                .expect("an object")
+                .retain(|key, _| required.contains(key.as_str()));
+            assert!(parse_ops(json!([full])).is_ok(), "{name} with only what is required");
+            for key in required {
+                let mut short = full.clone();
+                short.as_object_mut().expect("an object").remove(key);
+                assert!(parse_ops(json!([short])).is_err(), "{name} without {key}");
+            }
+        }
+        assert_eq!(
+            seen,
+            ["create", "update", "move", "delete", "set_token"]
+                .map(str::to_owned)
+                .into()
+        );
+    }
+
+    /// The agent pays for it in every session that uses Magenta.
+    #[test]
+    fn is_short() {
+        let length = schema().to_string().len();
+        assert!(length < 8_000, "{length} characters");
+    }
+}
