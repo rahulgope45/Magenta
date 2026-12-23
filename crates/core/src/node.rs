@@ -289,16 +289,16 @@ pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializ
 fn one() -> Number {
     Number::new(1.0)
 }
-fn one_px() -> Measure {
+pub(crate) fn one_px() -> Measure {
     Measure::Px(one())
 }
-fn ink() -> Color {
+pub(crate) fn ink() -> Color {
     Color::Hex(HexColor::ink())
 }
 fn inter() -> String {
     "Inter".to_owned()
 }
-fn body_size() -> Measure {
+pub(crate) fn body_size() -> Measure {
     Measure::Px(Number::new(16.0))
 }
 fn regular() -> u16 {

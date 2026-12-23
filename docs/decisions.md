@@ -38,7 +38,7 @@ One file per design, outside the source code. The app opens on a list of recent 
 Rust replaces `src/core`, `src/server` and `src/mcp`. They were deleted once the desktop window could open and save designs, with their tests rewritten in Rust. Agents cannot draw until stage 5. `src/web` stays: it is the interface inside the window.
 
 ## 13. Screenshots come from a second, hidden window (2026-12-22, changed 2026-12-23)
-Tauri has no screenshot function, so we call WebKit's `snapshot` (`webkit2gtk` 3) through `with_webview`. The hidden window draws the top-level node that holds the one asked for, and cuts the picture to it, so a node has its real size, background and neighbours. (The first idea was to draw it alone on a transparent page.) This works for nodes that are off-screen or larger than the window, at 2x, and while the main window is minimised, and it never disturbs what the user sees. In the hidden window, do not wait for `requestAnimationFrame`: it never fires there. Bring the layout up to date before the capture, or `snapshot` fails: with 500 nodes 8 times out of 8.
+Tauri has no screenshot function, so we call WebKit's `snapshot` (`webkit2gtk` 3) through `with_webview`. The hidden window draws the whole design, and cuts the picture to the node that was asked for, so it has its real size, background and neighbours. (The first idea was to draw it alone on a transparent page.) This works for nodes that are off-screen or larger than the window, at 2x, and while the main window is minimised, and it never disturbs what the user sees. In the hidden window, do not wait for `requestAnimationFrame`: it never fires there. Bring the layout up to date before the capture, or `snapshot` fails: with 500 nodes 8 times out of 8.
 
 ## 14. The document format in Rust (2026-12-22)
 Same format and version as the TypeScript one, so its files open. Differences:
@@ -78,9 +78,9 @@ Measured with the finished app, on the same laptop and in the same way as stage 
 
 | Limit | Result |
 |---|---|
-| A look at 500 nodes within 2 s | Median 0.23 s, worst 0.25 s. 5,000 nodes take 0.5 to 0.7 s |
-| Within 20 MB of before, ten seconds after a look | 0 and 1 MB more after 13 looks |
-| At most 350 MB with 500 nodes | 293 to 296 MB. During a look 366 to 392 MB, for a quarter of a second |
+| A look at 500 nodes within 2 s | Median 0.25 s, worst 0.28 s. 5,000 nodes take 0.7 to 0.8 s |
+| Within 20 MB of before, ten seconds after a look | At most 1 MB more after 13 looks, in three runs |
+| At most 350 MB with 500 nodes | 293 to 297 MB. During a look 366 to 392 MB, for a quarter of a second |
 | Less than 1% of a core when idle | 0 to 0.2% after looks, apart from the mouse moving over the window (see stage 5) |
 | At most 1,568 px on the long side | 1,568 px, also for a design 20,000 px wide |
 

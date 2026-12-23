@@ -6,7 +6,7 @@
 use crate::{MAIN, state::Sight};
 use cairo::{Context, Format, ImageSurface};
 use magenta_agent::{Answer, Reply};
-use magenta_core::{Crop, Doc, Drawing, Findings, Id};
+use magenta_core::{Crop, Doc, Drawing, Findings};
 use serde::Serialize;
 use std::{
     sync::{
@@ -22,7 +22,7 @@ use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt, gio::Cancellable, 
 /// Well within the time that `magenta-mcp` waits for an answer.
 const DRAW_TIME: Duration = Duration::from_secs(10);
 
-const TOO_SLOW: &str = "Magenta could not draw this in time. Look at one part of it, with id.";
+const TOO_SLOW: &str = "Magenta could not draw this in time. Try again, or ask the user to look at its window.";
 
 /// What every hidden window is called, with a number behind it. A window that is late can only reach its own job.
 const LABEL: &str = "look-";
@@ -41,14 +41,6 @@ struct Job {
     sight: Sight,
     measured: Option<(Crop, Findings)>,
     done: Sender<Result<Pixels, String>>,
-}
-
-/// What the page draws.
-#[derive(Serialize)]
-pub struct Scene {
-    doc: Doc,
-    /// The top-level nodes to draw.
-    draw: Vec<Id>,
 }
 
 /// The text of the answer.
@@ -161,24 +153,20 @@ fn end_page(window: &WebviewWindow) {
     let _ = window.with_webview(|view| view.inner().terminate_web_process());
 }
 
+/// What to draw. Everything, also when one node is asked for: its size and its background can come from any other.
 #[tauri::command(async)]
-pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Scene, String> {
-    look.job(&window, |job| {
-        let Sight { doc, id, .. } = &job.sight;
-        Ok(Scene {
-            doc: doc.clone(),
-            draw: doc.to_draw(id.as_deref()).map_err(|e| e.to_string())?,
-        })
-    })
+pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Doc, String> {
+    look.job(&window, |job| Ok(job.sight.doc.clone()))
 }
 
 /// Says which part of the design to show.
 #[tauri::command(async)]
 pub fn look_measured(window: WebviewWindow, look: Managed<'_, Look>, drawing: Drawing) -> Result<Crop, String> {
+    // A copy, so that a picture that takes too long can be given up while this still runs.
+    let (doc, id) = look.job(&window, |job| Ok((job.sight.doc.clone(), job.sight.id.clone())))?;
+    let crop = doc.crop(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
+    let findings = doc.check(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
     look.job(&window, |job| {
-        let Sight { doc, id, .. } = &job.sight;
-        let crop = doc.crop(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
-        let findings = doc.check(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
         job.measured = Some((crop, findings));
         Ok(crop)
     })

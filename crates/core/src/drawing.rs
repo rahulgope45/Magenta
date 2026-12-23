@@ -75,7 +75,7 @@ impl Rect {
         }
     }
 
-    fn union(self, other: Self) -> Self {
+    pub(crate) fn union(self, other: Self) -> Self {
         Self {
             left: self.left.min(other.left),
             top: self.top.min(other.top),
@@ -119,22 +119,6 @@ impl Rect {
 }
 
 impl Doc {
-    /// The top-level nodes to draw for a picture: all of them, or the one that holds this node.
-    /// Never less, because a node gets its size and its background from the frames around it.
-    ///
-    /// # Errors
-    /// When the node does not exist.
-    pub fn to_draw(&self, node: Option<&str>) -> Result<Vec<Id>, EditError> {
-        let Some(node) = node else {
-            return Ok(self.roots.clone());
-        };
-        let mut top = self.find(node)?.id();
-        while let Some(frame) = self.nodes.values().find(|frame| frame.children().contains(top)) {
-            top = frame.id();
-        }
-        Ok(vec![top.clone()])
-    }
-
     /// The box of a node, when it was drawn.
     pub(crate) fn area(&self, id: &Id, drawing: &Drawing) -> Option<Rect> {
         drawing.get(id.as_str()).map(|d| Rect::new(d.x, d.y, d.w, d.h))

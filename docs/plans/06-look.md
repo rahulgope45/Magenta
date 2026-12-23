@@ -43,7 +43,7 @@
 |---|---|
 | Another design is open | `"Brand" is not open; "Shop" is. Read it first.` (as for the other tools) |
 | The design is empty | `"Brand" is empty, so there is nothing to see.` |
-| No picture within 10 seconds | `Magenta could not draw this in time. Look at one part of it, with id.` |
+| No picture within 10 seconds | `Magenta could not draw this in time. Try again, or ask the user to look at its window.` |
 | Drawing failed | `Magenta could not draw this: <reason>` |
 
 ## Review focus
@@ -92,7 +92,7 @@ The types for the window are exported to `src/web/generated`, as in `typescript.
 - [x] Failing tests, one for each row and each exception in the table of `docs/features/checks.md`, with these values:
   - `overflow`: 12 px on the right is reported with side and amount; 1 px is not; with `clip` the message says `is cut off`; text of 2 lines of 16 px at line height 1.5 in a box of 48 px is fine, and in one of 40 px is not.
   - `overlap`: two cards sharing 10 x 10 px; a badge inside a card; an icon of three vectors; text under a later frame with a fill, and under one without; an empty frame without fill.
-  - `fixedValue`: `#ffffff` with a token `#FFFFFFFF` is found; a gap of 16 with tokens `space` and `text` of 16 names both; 0 and a stroke width of 1 are not; shadow colors are.
+  - `fixedValue`: `#ffffff` with a token `#FFFFFFFF` is found; a gap of 16 with tokens `space` and `text` of 16 names both; 0 and defaults are not (defaults added after the review); shadow colors are.
   - `lastLine`: follows `last_word_alone`.
 - [x] Failing tests for contrast: `#777777` on `#FFFFFF` is 4.47 and reported, never shown rounded up to 4.5; the same at 24 px is not; at 19 px it depends on weight 700; `#00000080` on white counts as mixed; opacity 0.5 on a white card with black text on black gives the mixed result; white text on a card without fill, text half outside its card, and text over a vector are in `contrast_not_checked` and not in `findings`.
 - [x] Failing tests for the limits: 60 findings give 50 and `not_shown` 10; the order is as above; with `node`, findings about other nodes are left out; a node missing from the drawing is skipped; 5,000 nodes in one frame take under 200 ms in a release build.
@@ -130,7 +130,7 @@ impl State { pub fn sight(&self, design: &str, id: Option<String>) -> Result<Sig
 pub struct Look(/* one at a time */);
 impl Look { pub fn take(&self, app: &AppHandle, sight: Sight) -> Reply; }
 // commands, which find their job by the label of the window that calls: "look-<number>"
-fn look_design(window) -> Result<Scene, String>;               // Scene { doc, draw: Vec<Id> }
+fn look_design(window) -> Result<Doc, String>;
 fn look_measured(window, drawing: Drawing) -> Result<Crop, String>;
 fn look_ready(window) -> Result<(), String>;                   // takes the picture
 fn look_failed(window, reason: String);
@@ -144,7 +144,7 @@ export function measure(): Drawing
 ```
 
 - [x] Failing tests for `lines`: no words; one word; two words on two lines; three lines with one word on the last; the last word alone after a line break the author made; words of slightly different height on one line.
-- [x] Implement the page. `draw` is the whole top level, or only the top-level node that holds `id`. Draw with `NodeView` in `flushSync`, wait for `document.fonts.ready`, then measure at 1x with one `Range` for each word. Send the boxes, move and scale the drawing to the crop with a `transform`, force the layout (WebKit's snapshot fails while it is out of date), and call `look_ready`. Never use `requestAnimationFrame` (decision 13). Errors go to `look_failed`, also from React.
+- [x] Implement the page. Draw everything, also for one node, because its background can be another top-level node (changed after the review). Draw with `NodeView` in `flushSync`, wait for `document.fonts.ready`, then measure at 1x with one `Range` for each word. Send the boxes, move and scale the drawing to the crop with a `transform`, force the layout (WebKit's snapshot fails while it is out of date), and call `look_ready`. Never use `requestAnimationFrame` (decision 13). Errors go to `look_failed`, also from React.
 - [x] Implement `Look::take`: one at a time behind a `Mutex`; a window built with `visible(false)`; wait on a channel for at most 10 seconds; a guard destroys the window on every way out. Take the snapshot with `with_webview`, `SnapshotRegion::FullDocument` and `SnapshotOptions::NONE`, and copy it onto a surface of exactly `w * scale` by `h * scale`, because a small page is captured at the size of the window.
 - [x] `agents.rs` sends `Look` to `State::sight` under the lock and to `Look::take` after it. When the main window is destroyed, `lib.rs` destroys any `look-` window.
 - [x] Try in the finished app, with calls through the real `magenta-mcp`, and open every picture:

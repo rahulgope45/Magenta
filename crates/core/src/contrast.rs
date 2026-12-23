@@ -8,8 +8,69 @@ use crate::{
 };
 use std::{collections::HashMap, fmt};
 
-/// Where a node is in the tree: the frame it is in, if any, and its place there.
-pub(crate) type Places<'doc> = HashMap<&'doc Id, (Option<&'doc FrameNode>, usize)>;
+/// Where every node is in the tree, and how far what is drawn of it reaches.
+pub(crate) struct Layers<'doc> {
+    /// The frame a node is in, if any, and its place there.
+    places: HashMap<&'doc Id, (Option<&'doc FrameNode>, usize)>,
+    /// By frame, or `None` for the top level.
+    lists: HashMap<Option<&'doc Id>, List<'doc>>,
+}
+
+/// The nodes in one frame. In a list, because every text is compared with all the nodes before it.
+struct List<'doc> {
+    ids: &'doc [Id],
+    /// How far each node goes, with everything in it. `None` for one that cannot be seen.
+    reach: Vec<Option<Rect>>,
+}
+
+impl<'doc> Layers<'doc> {
+    pub(crate) fn new(doc: &'doc Doc, drawing: &Drawing) -> Self {
+        let mut layers = Self {
+            places: HashMap::with_capacity(doc.nodes.len()),
+            lists: HashMap::new(),
+        };
+        // Every frame comes before what is in it.
+        let mut order: Vec<&'doc Id> = Vec::with_capacity(doc.nodes.len());
+        let mut left: Vec<(Option<&'doc FrameNode>, &'doc [Id])> = vec![(None, &doc.roots)];
+        while let Some((frame, ids)) = left.pop() {
+            let list = List {
+                ids,
+                reach: vec![None; ids.len()],
+            };
+            layers.lists.insert(frame.map(|frame| &frame.id), list);
+            for (place, id) in ids.iter().enumerate() {
+                layers.places.insert(id, (frame, place));
+                order.push(id);
+                if let Node::Frame(inside) = &*doc.nodes[id] {
+                    left.push((Some(inside), &inside.children));
+                }
+            }
+        }
+        for id in order.into_iter().rev() {
+            let node = &*doc.nodes[id];
+            if node.opacity() == 0.0 {
+                continue;
+            }
+            let area = doc.area(id, drawing);
+            let clips = matches!(node, Node::Frame(frame) if frame.clip);
+            let inside = layers.lists.get(&Some(id)).filter(|_| !clips);
+            let all = inside.into_iter().flat_map(|list| &list.reach).copied().chain([area]);
+            let reach = all.flatten().reduce(Rect::union);
+            let (parent, place) = layers.places[id];
+            if let Some(list) = layers.lists.get_mut(&parent.map(|frame| &frame.id)) {
+                list.reach[place] = reach;
+            }
+        }
+        layers
+    }
+
+    /// The nodes in a frame, or at the top level, that reach the words. The nearest to `end` first, without it.
+    fn touching(&self, frame: Option<&'doc Id>, end: usize, words: Rect) -> impl Iterator<Item = &'doc Id> {
+        let nodes = self.lists.get(&frame).into_iter();
+        let nodes = nodes.flat_map(move |list| list.ids.iter().zip(&list.reach).take(end).rev());
+        nodes.filter_map(move |(id, reach)| reach.is_some_and(|reach| reach.overlap(words).is_some()).then_some(id))
+    }
+}
 
 pub(crate) enum Contrast {
     /// Easy to read, or without words.
@@ -96,18 +157,17 @@ pub(crate) fn contrast<'doc>(
     doc: &'doc Doc,
     text: &'doc TextNode,
     words: Rect,
-    places: &Places<'doc>,
+    layers: &Layers<'doc>,
     drawing: &Drawing,
 ) -> Contrast {
     let mut front = Paint::new(doc.color(&text.color)).faded(text.opacity.get());
     let mut behind = Paint::default();
     let mut id = &text.id;
     loop {
-        let (parent, place) = places[id];
+        let (parent, place) = layers.places[id];
         if !behind.is_opaque() {
-            let siblings = parent.map_or(&doc.roots, |frame| &frame.children);
-            for sibling in siblings[..place].iter().rev() {
-                match background(doc, sibling, words, drawing) {
+            for sibling in layers.touching(parent.map(|frame| &frame.id), place, words) {
+                match background(doc, sibling, words, layers, drawing) {
                     Behind::Nothing => {}
                     Behind::Fill(paint) => (front, behind) = (front.over(paint), behind.over(paint)),
                     Behind::Unclear => return Contrast::Unclear,
@@ -154,19 +214,16 @@ enum Behind {
 }
 
 /// What an earlier node next to the text, or next to a frame around it, puts behind the words.
-fn background(doc: &Doc, id: &Id, words: Rect, drawing: &Drawing) -> Behind {
+fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'doc>, drawing: &Drawing) -> Behind {
     let node = &*doc.nodes[id];
-    if node.opacity() == 0.0 {
-        return Behind::Nothing;
-    }
     let area = doc.area(id, drawing);
     let touches = area.is_some_and(|area| area.overlap(words).is_some());
     let Node::Frame(frame) = node else {
         return if touches { Behind::Unclear } else { Behind::Nothing };
     };
     // Its own fill is the background only when nothing in it is behind the words too.
-    let inside = |child: &Id| !matches!(background(doc, child, words, drawing), Behind::Nothing);
-    if (touches || !frame.clip) && frame.children.iter().any(inside) {
+    let inside = |child| !matches!(background(doc, child, words, layers, drawing), Behind::Nothing);
+    if layers.touching(Some(id), usize::MAX, words).any(inside) {
         return Behind::Unclear;
     }
     let Some(fill) = frame.fill.as_ref().filter(|_| touches) else {

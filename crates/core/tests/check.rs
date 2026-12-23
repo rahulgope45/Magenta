@@ -188,6 +188,26 @@ fn a_text_under_something_with_a_fill_is_found() {
     assert_eq!(of(json!({ "fill": "#FF0000", "opacity": 0 })), NOTHING);
 }
 
+/// A badge on a heading can be much smaller than the heading, and still hide a word.
+#[test]
+fn something_with_a_fill_inside_of_a_text_is_found() {
+    let of = |kind: &str, cover: Value| {
+        found_in(
+            vec![text("t", None, json!({ "size": 32 })), node(kind, "badge", None, cover)],
+            json!({ "t": [10, 10, 300, 45], "badge": [100, 15, 120, 25] }),
+            json!({ "t": [10, 300, 1, false], "badge": [100, 120, 1, false] }),
+        )
+    };
+    let covers = [r#"overlap badge: "badge" covers 120 x 25 px of "t" (t)."#];
+    assert_eq!(of("frame", json!({ "fill": "#FF0000" })), covers);
+    assert_eq!(of("vector", json!({ "fill": "#FF0000" })), covers);
+    assert_eq!(
+        of("frame", json!({ "stroke": "#FF0000" })),
+        NOTHING,
+        "a line around a word"
+    );
+}
+
 #[test]
 fn what_cannot_be_seen_does_not_overlap() {
     let of = |more: Value| {
@@ -384,6 +404,25 @@ fn values_that_have_a_token_are_found() {
     );
 }
 
+/// Nobody chose a default value, and an agent does not even see it when it reads the design.
+#[test]
+fn a_default_value_is_not_a_fixed_one() {
+    let of = |more: Value| {
+        let ops = vec![
+            frame("card", None, json!({ "fill": "$white" })),
+            text("a", Some("card"), more),
+        ];
+        let doc = build(
+            &json!({ "white": "#FFFFFF", "space": 16, "ink": "#1A1A1A", "big": 20 }),
+            ops,
+        );
+        let boxes = json!({ "card": [0, 0, 100, 100], "a": [0, 0, 50, 28] });
+        found(&check(&doc, None, &drawn(boxes, json!({ "a": [0, 50, 1, false] }))))
+    };
+    assert_eq!(of(json!({})), NOTHING);
+    assert_eq!(of(json!({ "size": 20 })).len(), 1);
+}
+
 #[test]
 fn a_last_line_of_one_word_is_found() {
     let of = |alone: bool| {
@@ -476,33 +515,6 @@ fn only_what_was_asked_for_is_reported() {
     );
 }
 
-/// A node gets its size from the frames around it, so they are drawn too, but nothing else.
-#[test]
-fn the_top_level_nodes_to_draw() {
-    let ops = vec![
-        frame("a", None, json!({})),
-        frame("b", Some("a"), json!({})),
-        frame("c", Some("b"), json!({})),
-        frame("d", None, json!({})),
-    ];
-    let doc = build(&json!({}), ops);
-    let of = |node| -> Vec<String> {
-        let ids = doc.to_draw(node).expect("exists");
-        ids.iter().map(ToString::to_string).collect()
-    };
-    assert_eq!(of(None), ["a", "d"]);
-    assert_eq!(
-        (of(Some("c")), of(Some("d"))),
-        (vec!["a".to_owned()], vec!["d".to_owned()])
-    );
-    assert!(
-        doc.to_draw(Some("x"))
-            .expect_err("no such node")
-            .to_string()
-            .contains("\"x\"")
-    );
-}
-
 /// A picture has every node in it, with 32 px of room around.
 #[test]
 fn the_crop_holds_all_that_can_be_seen() {
@@ -546,22 +558,70 @@ fn the_crop_holds_words_outside_of_their_box_and_is_never_empty() {
     );
 }
 
-#[test]
-#[cfg_attr(debug_assertions, ignore = "measures a release build")]
-fn five_thousand_nodes_in_one_frame_are_checked_quickly() {
-    let mut ops = vec![frame("p", None, json!({ "fill": "#FFFFFF" }))];
-    let (mut boxes, mut lines) = (json!({ "p": [0, 0, 100, 100] }), json!({}));
-    for i in 0..5_000 {
-        let id = format!("n{i}");
-        ops.push(text(&id, Some("p"), json!({ "color": "#777777" })));
-        // Every one partly covers every other one: the worst case.
-        boxes[&id] = json!([f64::from(i) / 100.0, f64::from(i) / 100.0, 60, 60]);
-        lines[&id] = json!([f64::from(i) / 100.0, 60, 1, true]);
-    }
+/// Checks 5,000 nodes or more, which has to take less than 200 ms.
+fn check_in_time(what: &str, ops: Vec<Value>, boxes: Value, lines: Value) -> Findings {
     let (doc, drawing) = (build(&json!({}), ops), drawn(boxes, lines));
     let start = std::time::Instant::now();
     let findings = check(&doc, None, &drawing);
     let time = start.elapsed();
+    assert!(time.as_millis() < 200, "{what}: {time:?}");
+    findings
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "measures a release build")]
+fn large_designs_are_checked_quickly() {
+    let page = || vec![frame("p", None, json!({ "fill": "#FFFFFF" }))];
+    let grey = || json!({ "color": "#777777" });
+
+    // Every text partly covers every other one.
+    let (mut ops, mut boxes, mut lines) = (page(), json!({ "p": [0, 0, 100, 100] }), json!({}));
+    for i in 0..5_000 {
+        let (id, at) = (format!("n{i}"), f64::from(i) / 100.0);
+        ops.push(text(&id, Some("p"), grey()));
+        boxes[&id] = json!([at, at, 60, 60]);
+        lines[&id] = json!([at, 60, 1, true]);
+    }
+    let findings = check_in_time("a heap", ops, boxes, lines);
     assert!(findings.not_shown > 1_000_000, "{}", findings.not_shown);
-    assert!(time.as_millis() < 200, "{time:?}");
+
+    // A long page: one column of texts, straight in the page or each in a row of its own.
+    for rows in [false, true] {
+        let (mut ops, mut boxes, mut lines) = (page(), json!({ "p": [0, 0, 100, 150_000] }), json!({}));
+        for i in 0..5_000 {
+            let (id, row) = (format!("n{i}"), format!("r{i}"));
+            let at = json!([0, i * 30, 60, 22.4]);
+            if rows {
+                ops.push(frame(&row, Some("p"), json!({})));
+                boxes[&row] = at.clone();
+            }
+            ops.push(text(&id, Some(if rows { &row } else { "p" }), grey()));
+            boxes[&id] = at;
+            lines[&id] = json!([0, 60, 1, false]);
+        }
+        let findings = check_in_time(if rows { "rows" } else { "a column" }, ops, boxes, lines);
+        assert_eq!(
+            (findings.findings.len(), findings.not_shown),
+            (50, 4_950),
+            "all are too light"
+        );
+    }
+
+    // A picture of many parts behind many texts.
+    let (mut ops, mut boxes, mut lines) = (page(), json!({ "p": [0, 0, 100, 150_000] }), json!({}));
+    ops.push(frame("parts", Some("p"), json!({})));
+    boxes["parts"] = json!([0, 0, 100, 150_000]);
+    for i in 0..5_000 {
+        let (id, part) = (format!("n{i}"), format!("part{i}"));
+        ops.push(frame(&part, Some("parts"), json!({ "fill": "#000000" })));
+        boxes[&part] = json!([70, i * 30, 20, 30]);
+        ops.push(text(&id, Some("p"), grey()));
+        boxes[&id] = json!([0, i * 30, 60, 22.4]);
+        lines[&id] = json!([0, 60, 1, false]);
+    }
+    let findings = check_in_time("parts", ops, boxes, lines);
+    assert!(
+        findings.contrast_not_checked.is_empty(),
+        "the parts are next to the texts"
+    );
 }

@@ -1,11 +1,11 @@
 //! Likely mistakes in a drawn design. The rules are in `docs/features/checks.md`.
 
 use crate::{
-    contrast::{Contrast, Places, contrast, shows},
+    contrast::{Contrast, Layers, contrast, shows},
     doc::{Doc, Style, StyleValue, styles},
     drawing::{Drawing, Rect},
     error::EditError,
-    node::{FrameNode, Node},
+    node::{FrameNode, Node, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue},
 };
 use serde::Serialize;
@@ -78,14 +78,15 @@ impl Doc {
             not_shown: 0,
             contrast_not_checked: Vec::new(),
         };
-        let (seen, places) = self.seen(only);
+        let seen = self.seen(only);
+        let layers = Layers::new(self, drawing);
         let asked_for = || seen.iter().filter(|seen| seen.asked_for);
         for Seen { node, parent, .. } in asked_for() {
             self.overflow(node, *parent, drawing, &mut findings);
         }
         self.overlaps(&seen, drawing, &mut findings);
         for Seen { node, .. } in asked_for() {
-            self.low_contrast(node, &places, drawing, &mut findings);
+            self.low_contrast(node, &layers, drawing, &mut findings);
         }
         for Seen { node, .. } in asked_for() {
             let written = drawing.get(node.id().as_str()).and_then(|drawn| drawn.text.as_ref());
@@ -102,22 +103,14 @@ impl Doc {
         Ok(findings)
     }
 
-    /// Every node that is not made invisible by its opacity, in drawing order, and where all of them are.
-    fn seen(&self, only: Option<&Id>) -> (Vec<Seen<'_>>, Places<'_>) {
+    /// Every node that is not made invisible by its opacity, in drawing order.
+    fn seen(&self, only: Option<&Id>) -> Vec<Seen<'_>> {
         let mut seen = Vec::with_capacity(self.nodes.len());
-        let mut places = Places::with_capacity(self.nodes.len());
-        let mut left: Vec<(&Id, usize, Option<&FrameNode>, bool)> = Vec::new();
-        left.extend(
-            self.roots
-                .iter()
-                .enumerate()
-                .rev()
-                .map(|(i, id)| (id, i, None, only.is_none())),
-        );
-        while let Some((id, place, parent, asked_for)) = left.pop() {
+        let mut left: Vec<(&Id, Option<&FrameNode>, bool)> = Vec::new();
+        left.extend(self.roots.iter().rev().map(|id| (id, None, only.is_none())));
+        while let Some((id, parent, asked_for)) = left.pop() {
             let node = &*self.nodes[id];
             let asked_for = asked_for || only == Some(id);
-            places.insert(id, (parent, place));
             if node.opacity() == 0.0 {
                 continue;
             }
@@ -127,11 +120,11 @@ impl Doc {
                 asked_for,
             });
             if let Node::Frame(frame) = node {
-                let children = frame.children.iter().enumerate().rev();
-                left.extend(children.map(|(i, child)| (child, i, Some(frame), asked_for)));
+                let children = frame.children.iter().rev();
+                left.extend(children.map(|child| (child, Some(frame), asked_for)));
             }
         }
-        (seen, places)
+        seen
     }
 
     fn overflow(&self, node: &Node, parent: Option<&FrameNode>, drawing: &Drawing, findings: &mut Findings) {
@@ -194,13 +187,15 @@ impl Doc {
                         continue;
                     }
                     let Some((w, h)) = top.overlap(bottom) else { continue };
-                    let hides_text = matches!(below, Node::Text(_)) && top.contains(bottom) && self.has_fill(above);
-                    if !hides_text && (top.contains(bottom) || bottom.contains(top)) {
+                    // What has a fill hides words even when it is smaller than the text.
+                    let hides_words = matches!(below, Node::Text(_)) && self.has_fill(above);
+                    let inside = top.contains(bottom) || bottom.contains(top);
+                    if inside && !hides_words {
                         continue;
                     }
                     findings.add(Check::Overlap, above.id(), || {
                         let (name, other, id) = (above.name(), below.name(), below.id());
-                        if hides_text {
+                        if hides_words && top.contains(bottom) {
                             format!("\"{name}\" lies over the text \"{other}\" ({id}).")
                         } else {
                             format!("\"{name}\" covers {} x {} px of \"{other}\" ({id}).", px(w), px(h))
@@ -228,13 +223,13 @@ impl Doc {
     fn low_contrast<'doc>(
         &'doc self,
         node: &'doc Node,
-        places: &Places<'doc>,
+        layers: &Layers<'doc>,
         drawing: &Drawing,
         findings: &mut Findings,
     ) {
         let Node::Text(text) = node else { return };
         let Some(words) = self.words(node, drawing) else { return };
-        match contrast(self, text, words, places, drawing) {
+        match contrast(self, text, words, layers, drawing) {
             Contrast::Fine => {}
             Contrast::Unclear => {
                 if findings.contrast_not_checked.len() < MAX_NOT_CHECKED {
@@ -279,12 +274,22 @@ impl<'doc> Tokens<'doc> {
 
     fn fixed_values(&self, node: &Node, findings: &mut Findings) {
         for Style { property, value } in styles(node) {
+            // Nobody chose a default, and it is left out when an agent reads the design.
+            let is_default = match value {
+                StyleValue::Color(color) => property == "color" && *color == ink(),
+                StyleValue::Measure(size) if property == "size" => *size == body_size(),
+                StyleValue::Measure(width) if property == "strokeWidth" => *width == one_px(),
+                StyleValue::Measure(_) => false,
+            };
+            if is_default {
+                continue;
+            }
             let (names, value) = match value {
                 StyleValue::Color(Color::Hex(hex)) => (self.colors.get(&same(hex.as_str())), hex.as_str().to_owned()),
                 StyleValue::Measure(Measure::Px(number)) => {
                     let n = number.get();
-                    // These say "none", or nothing at all.
-                    if n == 0.0 || (n == 1.0 && property == "strokeWidth") {
+                    // Zero says "none", which is not a value to share.
+                    if n == 0.0 {
                         continue;
                     }
                     (self.numbers.get(&n.to_bits()), n.to_string())
