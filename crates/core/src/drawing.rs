@@ -85,7 +85,7 @@ impl Rect {
     }
 
     /// What both have in common, or `None` when they do not touch.
-    fn intersection(self, other: Self) -> Option<Self> {
+    pub(crate) fn intersection(self, other: Self) -> Option<Self> {
         let both = Self {
             left: self.left.max(other.left),
             top: self.top.max(other.top),

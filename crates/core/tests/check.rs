@@ -208,6 +208,64 @@ fn something_with_a_fill_inside_of_a_text_is_found() {
     );
 }
 
+/// Nodes without a place all start at the top left, so two of them can cover each other exactly.
+#[test]
+fn a_frame_that_hides_the_words_in_another_one_is_found() {
+    let of = |first: Value, second: Value, words: Value, dot: Value| {
+        found_in(
+            vec![
+                frame("a", None, first),
+                text("t", Some("a"), json!({})),
+                frame("b", None, second),
+                frame("dot", Some("b"), json!({ "fill": "#FF0000" })),
+            ],
+            json!({ "a": [0, 0, 300, 200], "t": words, "b": [0, 0, 300, 200], "dot": dot }),
+            json!({ "t": [words[0], words[2], 1, false] }),
+        )
+    };
+    let (white, clear) = (|| json!({ "fill": "#FFFFFF" }), || json!({}));
+    let (words, over, beside) = (
+        json!([10, 10, 80, 22]),
+        json!([0, 0, 50, 50]),
+        json!([200, 100, 50, 50]),
+    );
+    let covers = [r#"overlap b: "b" covers 300 x 200 px of "a" (a)."#];
+    assert_eq!(of(white(), white(), words.clone(), beside.clone()), covers);
+    assert_eq!(
+        of(clear(), clear(), words.clone(), over.clone()),
+        covers,
+        "with what is in it"
+    );
+    assert_eq!(
+        of(white(), clear(), words.clone(), beside.clone()),
+        NOTHING,
+        "next to the words"
+    );
+    let faded = json!({ "fill": "#FFFFFF", "opacity": 0 });
+    assert_eq!(of(white(), faded, words, over), NOTHING);
+
+    // The words are outside of a frame that cuts them off, so nobody could see them before either.
+    let clip = json!({ "fill": "#FFFFFF", "clip": true });
+    let cut = of(clip, white(), json!([400, 10, 80, 22]), beside);
+    assert!(!cut.iter().any(|finding| finding.starts_with("overlap")), "{cut:?}");
+}
+
+#[test]
+fn two_texts_on_top_of_each_other_are_found() {
+    let of = |caption: Value| {
+        found_in(
+            vec![text("title", None, json!({})), text("caption", None, json!({}))],
+            json!({ "title": [0, 0, 200, 22], "caption": caption }),
+            json!({ "title": [0, 200, 1, false], "caption": [caption[0], 80, 1, false] }),
+        )
+    };
+    assert_eq!(
+        of(json!([0, 0, 80, 22])),
+        [r#"overlap caption: "caption" covers 80 x 22.4 px of "title" (title)."#]
+    );
+    assert_eq!(of(json!([0, 30, 80, 22])), NOTHING);
+}
+
 #[test]
 fn what_cannot_be_seen_does_not_overlap() {
     let of = |more: Value| {
@@ -652,6 +710,19 @@ fn large_designs_are_checked_quickly() {
         lines[&id] = json!([at, 60, 1, true]);
     }
     let findings = check_in_time("a heap", ops, boxes, lines);
+    assert!(findings.not_shown > 1_000_000, "{}", findings.not_shown);
+
+    // Cards that all lie in the same place, each hiding the text in every one before it.
+    let (mut ops, mut boxes, mut lines) = (page(), json!({ "p": [0, 0, 100, 100] }), json!({}));
+    for i in 0..2_500 {
+        let (id, card) = (format!("n{i}"), format!("card{i}"));
+        ops.push(frame(&card, Some("p"), json!({ "fill": "#FFFFFF" })));
+        ops.push(text(&id, Some(&card), json!({})));
+        boxes[&card] = json!([0, 0, 100, 100]);
+        boxes[&id] = json!([0, 0, 60, 22.4]);
+        lines[&id] = json!([0, 60, 1, false]);
+    }
+    let findings = check_in_time("a pile", ops, boxes, lines);
     assert!(findings.not_shown > 1_000_000, "{}", findings.not_shown);
 
     // A long page: one column of texts, straight in the page or each in a row of its own.

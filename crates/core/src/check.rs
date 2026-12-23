@@ -9,7 +9,7 @@ use crate::{
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::Serialize;
-use std::{collections::HashMap, fmt::Write};
+use std::{cell::OnceCell, collections::HashMap, fmt::Write};
 
 const MAX_FINDINGS: usize = 50;
 const MAX_NOT_CHECKED: usize = 20;
@@ -64,6 +64,21 @@ struct Seen<'doc> {
     parent: Option<&'doc FrameNode>,
     /// The node that was asked for, or something in it.
     asked_for: bool,
+}
+
+/// Where a node with everything in it paints something that hides words, and where its own words are.
+#[derive(Default)]
+struct Painted {
+    fills: Vec<Rect>,
+    words: Vec<Rect>,
+}
+
+impl Painted {
+    /// Words on top of other words make both hard to read, as a fill does.
+    fn hides_words_of(&self, below: &Self) -> bool {
+        let mut over = self.fills.iter().chain(&self.words);
+        over.any(|over| below.words.iter().any(|words| over.overlap(*words).is_some()))
+    }
 }
 
 impl Doc {
@@ -166,7 +181,7 @@ impl Doc {
         let asked_for: HashMap<&Id, bool> = seen.iter().map(|seen| (seen.node.id(), seen.asked_for)).collect();
         let lists = seen.iter().map(|seen| seen.node.children());
         for list in [&self.roots[..]].into_iter().chain(lists) {
-            let nodes: Vec<(&Node, Rect, bool)> = list
+            let nodes: Vec<(&Node, Rect, bool, OnceCell<Painted>)> = list
                 .iter()
                 .filter_map(|id| {
                     let (node, asked_for) = (&*self.nodes[id], *asked_for.get(id)?);
@@ -174,11 +189,11 @@ impl Doc {
                         return None;
                     }
                     let area = self.painted(node, drawing)?;
-                    Some((node, area, asked_for))
+                    Some((node, area, asked_for, OnceCell::new()))
                 })
                 .collect();
-            for (place, &(above, top, top_asked)) in nodes.iter().enumerate() {
-                for &(below, bottom, bottom_asked) in &nodes[..place] {
+            for (place, &(above, top, top_asked, ref over)) in nodes.iter().enumerate() {
+                for &(below, bottom, bottom_asked, ref under) in &nodes[..place] {
                     if !(top_asked || bottom_asked) {
                         continue;
                     }
@@ -186,15 +201,18 @@ impl Doc {
                         continue;
                     }
                     let Some((w, h)) = top.overlap(bottom) else { continue };
-                    // What has a fill hides words even when it is smaller than the text.
-                    let hides_words = matches!(below, Node::Text(_)) && self.has_fill(above);
+                    // One inside the other is how a badge lies on a card, unless there are words under it.
                     let inside = top.contains(bottom) || bottom.contains(top);
-                    if inside && !hides_words {
-                        continue;
+                    if inside {
+                        let over = over.get_or_init(|| self.painted_in(above, drawing));
+                        let under = under.get_or_init(|| self.painted_in(below, drawing));
+                        if !over.hides_words_of(under) {
+                            continue;
+                        }
                     }
                     findings.add(Check::Overlap, above.id(), || {
                         let (name, other, id) = (shown(above.name()), shown(below.name()), below.id());
-                        if hides_words && top.contains(bottom) {
+                        if matches!(below, Node::Text(_)) && self.has_fill(above) && top.contains(bottom) {
                             format!("\"{name}\" lies over the text \"{other}\" ({id}).")
                         } else {
                             format!("\"{name}\" covers {} x {} px of \"{other}\" ({id}).", px(w), px(h))
@@ -203,6 +221,31 @@ impl Doc {
                 }
             }
         }
+    }
+
+    /// What a node paints with everything in it, without what a frame cuts off.
+    fn painted_in(&self, node: &Node, drawing: &Drawing) -> Painted {
+        let mut painted = Painted::default();
+        let mut left: Vec<(&Node, Option<Rect>)> = vec![(node, None)];
+        while let Some((node, clip)) = left.pop() {
+            if node.opacity() == 0.0 {
+                continue;
+            }
+            let cut = |area: Rect| clip.map_or(Some(area), |clip| clip.intersection(area));
+            let area = self.painted(node, drawing).and_then(cut);
+            if matches!(node, Node::Text(_)) {
+                painted.words.extend(area);
+            } else if self.has_fill(node) {
+                painted.fills.extend(area);
+            }
+            let clip = match (node, area) {
+                (Node::Frame(frame), None) if frame.clip => continue,
+                (Node::Frame(frame), Some(area)) if frame.clip => Some(area),
+                _ => clip,
+            };
+            left.extend(node.children().iter().map(|id| (&*self.nodes[id], clip)));
+        }
+        painted
     }
 
     fn is_visible(&self, frame: &FrameNode) -> bool {
