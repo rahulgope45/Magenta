@@ -26,11 +26,41 @@ pub enum Request {
 
 /// What an agent gets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "Sent", into = "Sent")]
 pub struct Answer {
     pub text: String,
     /// A PNG, as base64.
     pub picture: Option<String>,
+}
+
+/// An answer as it is sent. Only text is a plain string, as it was before there were pictures: a `magenta-mcp` from
+/// before an update has to understand that a change was made, or the agent would make it again.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Sent {
+    Text(String),
+    Picture { text: String, picture: String },
+}
+
+impl From<Answer> for Sent {
+    fn from(Answer { text, picture }: Answer) -> Self {
+        match picture {
+            Some(picture) => Self::Picture { text, picture },
+            None => Self::Text(text),
+        }
+    }
+}
+
+impl From<Sent> for Answer {
+    fn from(sent: Sent) -> Self {
+        match sent {
+            Sent::Text(text) => text.into(),
+            Sent::Picture { text, picture } => Self {
+                text,
+                picture: Some(picture),
+            },
+        }
+    }
 }
 
 impl From<String> for Answer {

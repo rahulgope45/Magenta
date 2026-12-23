@@ -14,13 +14,18 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc::{self, Sender},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager, State as Managed, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt, gio::Cancellable, glib};
 
-/// Well within the time that `magenta-mcp` waits for an answer.
+/// Together with `TURN_TIME` well within the 30 s that `magenta-mcp` waits for an answer.
 const DRAW_TIME: Duration = Duration::from_secs(10);
+
+/// After this long, the agent would be gone before its picture is ready.
+const TURN_TIME: Duration = Duration::from_secs(15);
+
+const BUSY: &str = "Magenta is busy with pictures for other agents. Wait a moment before you try again.";
 
 const TOO_SLOW: &str = "Magenta could not draw this in time. Try again, or ask the user to look at its window.";
 
@@ -55,7 +60,7 @@ struct Seen<'a> {
 impl Look {
     /// Draws a design and says what may be wrong with it. Waits for its turn, and for the window.
     pub fn take(&self, app: &AppHandle, sight: Sight) -> Reply {
-        let _turn = lock(&self.turn);
+        let _turn = self.wait_for_turn(TURN_TIME)?;
         let label = format!("{LABEL}{}", self.count.fetch_add(1, Ordering::Relaxed));
         let design = sight.design.clone();
         let (done, drawn) = mpsc::channel();
@@ -101,6 +106,16 @@ impl Look {
             text: serde_json::to_string(&seen).map_err(|e| e.to_string())?,
             picture: Some(pixels.png().map_err(|e| failed(&e))?),
         })
+    }
+
+    /// Refuses a turn that comes later than `limit`, so a line of slow pictures ends as soon as nobody waits for them.
+    fn wait_for_turn(&self, limit: Duration) -> Result<MutexGuard<'_, ()>, String> {
+        let start = Instant::now();
+        let turn = lock(&self.turn);
+        if start.elapsed() > limit {
+            return Err(BUSY.to_owned());
+        }
+        Ok(turn)
     }
 
     /// Runs something on the job of this window. A window that is too late has none.
@@ -247,6 +262,23 @@ impl Pixels {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::thread;
+
+    /// Otherwise the pictures of agents that gave up would hold up everybody after them.
+    #[test]
+    fn a_look_that_waited_too_long_for_its_turn_is_not_drawn() {
+        let look = Look::default();
+        let limit = Duration::from_millis(20);
+        assert!(look.wait_for_turn(limit).is_ok());
+        let turn = lock(&look.turn);
+        thread::scope(|scope| {
+            let late = scope.spawn(|| look.wait_for_turn(limit).map(drop));
+            thread::sleep(limit * 5);
+            drop(turn);
+            assert_eq!(late.join().expect("ends"), Err(BUSY.to_owned()));
+        });
+        assert!(look.wait_for_turn(limit).is_ok(), "the next one has its turn");
+    }
 
     /// A page of 100 x 100 px, red from x 20 on, as WebKit gives it.
     #[test]

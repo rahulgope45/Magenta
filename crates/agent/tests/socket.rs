@@ -169,6 +169,17 @@ fn a_picture_arrives_whole() {
     assert!(ask(&socket.0, &read("a")) == Ok(answer), "all 8 MB");
 }
 
+/// Claude Code keeps `magenta-mcp` running while Magenta is updated. If an older one could not read that an undo
+/// worked, the agent would undo another step.
+#[test]
+fn an_answer_without_a_picture_is_the_same_as_before_there_were_pictures() {
+    let reply: Reply = Ok("done".to_owned().into());
+    let line = serde_json::to_value(&reply).expect("serializes");
+    assert_eq!(line, json!({ "Ok": "done" }));
+    let read: Reply = serde_json::from_value(line).expect("an older app answers like this");
+    assert_eq!(read, reply);
+}
+
 #[test]
 fn says_when_magenta_closes_before_it_answers() {
     let socket = Scratch::new("closes");
