@@ -37,6 +37,9 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     return worked
   }, [run])
 
+  const reorder = useCallback((id: string, parent: string, index: number) => void run(edit([{ op: 'move', id, parent, index }])), [run])
+  const fail = useCallback((message: string) => void run(Promise.reject(message)), [run])
+
   // The user is not waiting for this, and whatever breaks it also breaks their next action, which says so.
   useEffect(() => { select(selected).catch(() => {}) }, [selected])
   useEffect(() => {
@@ -60,7 +63,8 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <button ref={percent} title="Back to 100%" onClick={() => view.current?.reset()} />
       </header>
       <Layers tree={tree} selected={selected} select={setSelected} />
-      <Canvas ref={view} tree={tree} preview={preview} selected={selected} select={setSelected} percent={percent} />
+      <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
+        selected={selected} select={setSelected} percent={percent} />
       <Panel tree={tree} selected={selected} />
     </div>
   )

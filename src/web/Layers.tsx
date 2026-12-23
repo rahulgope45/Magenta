@@ -13,6 +13,7 @@ const Layer = memo(function Layer({ branch, depth, selected, select }: { branch:
   )
 })
 
-export function Layers({ tree, selected, select }: { tree: Tree; selected: string | null; select: Select }) {
+/** Not drawn again while something is dragged: only the preview changes then. */
+export const Layers = memo(function Layers({ tree, selected, select }: { tree: Tree; selected: string | null; select: Select }) {
   return <nav aria-label="Layers">{tree.roots.map((branch) => <Layer key={branch.node.id} branch={branch} depth={0} selected={selected} select={select} />)}</nav>
-}
+})

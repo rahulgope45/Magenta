@@ -90,21 +90,21 @@ export function dropLine(siblings: Box[], index: number, layout: 'row' | 'column
 ```
 `by` is in the design's pixels: the pointer's distance from where it started, divided by the zoom, with the view's own movement taken off.
 
-- [ ] Failing tests for `moved` and `resized`: 10.4 px gives 10; a move straight down has no `x`; from x 10.5, 3 px right gives 14, without `x` when it did not move; the right handle changes only `w`; the top left one changes `x`, `y`, `w` and `h` and keeps the bottom right corner in place; a size never goes below 1, and then the left handle stops moving `x`.
-- [ ] Failing tests for `dropIndex` and `dropLine`: before the first, between two, after the last; on a middle exactly; a column uses `y`; siblings of different sizes; no siblings gives 0 and a line of no length.
-- [ ] Implement, with pointer events and `setPointerCapture` on `main`, main button only. The layer is chosen on press as in the spec. What was `onClick` moves to the release of a press that never went far. Moves are taken once per frame, with the scroll handler's `requestAnimationFrame`.
-- [ ] Move and resize set the preview from the start box and the total distance, never from the last frame. A size of `hug` or `fill` starts from `offsetWidth` or `offsetHeight` (for a vector, its box divided by the zoom).
-- [ ] In a row or column, show the drop line and send `{ op: 'move', id, parent, index }` on release. Nothing is sent when the order stays the same. The layer itself stays in place at half opacity.
-- [ ] Handles: 8 px squares on the outline, all eight for a layer with its own position, otherwise right, bottom and bottom right. A side handle is hidden when that side is under 32 px on the screen.
-- [ ] Escape and `pointercancel` drop the preview and send nothing. When the tree changes during a drag: if the layer is gone or has another parent, stop and say `This layer was deleted or moved while you were dragging it.`
-- [ ] Try in the finished app with WebDriver's pointer actions, and check the saved file:
+- [x] Failing tests for `moved` and `resized`: 10.4 px gives 10; a move straight down has no `x`; from x 10.5, 3 px right gives 14, without `x` when it did not move; the right handle changes only `w`; the top left one changes `x`, `y`, `w` and `h` and keeps the bottom right corner in place; a size never goes below 1, and then the left handle stops moving `x`.
+- [x] Failing tests for `dropIndex` and `dropLine`: before the first, between two, after the last; on a middle exactly; a column uses `y`; siblings of different sizes; no siblings gives 0 and a line of no length.
+- [x] Implement, with pointer events and `setPointerCapture` on `main`, main button only. The layer is chosen on press as in the spec. What was `onClick` moves to the release of a press that never went far. Moves are taken once per frame, with the scroll handler's `requestAnimationFrame`.
+- [x] Move and resize set the preview from the start box and the total distance, never from the last frame. A size of `hug` or `fill` starts from `offsetWidth` or `offsetHeight` (for a vector, its box divided by the zoom).
+- [x] In a row or column, show the drop line and send `{ op: 'move', id, parent, index }` on release. Nothing is sent when the order stays the same. The layer itself stays in place at half opacity.
+- [x] Handles: 8 px squares on the outline, all eight for a layer with its own position, otherwise right, bottom and bottom right. A side handle is hidden when that side is under 20 px on the screen, so a text of one line keeps the one for its width.
+- [x] Escape and `pointercancel` drop the preview and send nothing. When the tree changes during a drag: if the layer is gone or has another parent, stop and say `This layer was deleted or moved while you were dragging it.`
+- [x] Try in the finished app with WebDriver's pointer actions, and check the saved file:
   - move at 100%, 50% and 300%, and while scrolling; the layer stays under the pointer;
   - a card selected in the list, dragged by its title: the card moves;
   - reorder a row and a column, to both ends, and drop in the same place: no undo step;
   - resize a `fill` layer in a row on one side: the other side stays `hug`;
   - an agent changes the color of the layer during a drag, and in a second try deletes it;
   - a drag that ends outside the window; Escape halfway; one Ctrl+Z after each.
-- [ ] Commit: `Move, resize and reorder layers by dragging`
+- [x] Commit: `Move, resize and reorder layers by dragging`
 
 ### Task 3: Text in place
 **Files:** modify `src/web/{NodeView,Canvas,Editor}.tsx`, `styles.css`

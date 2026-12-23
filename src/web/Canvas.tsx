@@ -1,10 +1,35 @@
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type Ref, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type PointerEvent, type Ref, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import { dropIndex, dropLine, far, moved, resized, type Box, type Handle, type Point } from './drag.ts'
+import type { Change } from './Editor.tsx'
+import type { Layout } from './generated/Layout.ts'
 import { NodeView } from './NodeView.tsx'
 import { overlay, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
 
 export type View = { reset: () => void }
+
+/** A press of the pointer, which becomes a drag once it goes far enough. */
+type Press = {
+  pointer: number
+  from: Point
+  at: Point
+  /** Where the canvas was. It can be scrolled during a drag. */
+  view: typeof START
+  /** The layer under the pointer, which a click selects. */
+  under: string | null
+  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null } | null
+  dragging: boolean
+}
+
+const idOf = (el: Element | null | undefined) => el?.closest('[data-id]')?.getAttribute('data-id') ?? null
+const HANDLES = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const
+
+export const layoutAround = (tree: Tree, id: string): Layout => {
+  const frame = tree.branches.get(tree.parents.get(id) ?? '')?.node
+  return frame?.type === 'frame' ? frame.layout : 'none'
+}
 
 const World = memo(function World({ tree }: { tree: Tree }) {
   return tree.roots.map((branch) => <NodeView key={branch.node.id} branch={branch} tokens={tree.tokens} />)
@@ -14,6 +39,12 @@ type Props = {
   tree: Tree
   /** What the user is changing, drawn over the saved design. */
   preview: Preview | null
+  setPreview: (preview: Preview | null) => void
+  change: Change
+  /** Puts a layer in another place in the frame it is in. */
+  reorder: (id: string, parent: string, index: number) => void
+  /** Shows a message about something that could not go on. */
+  fail: (message: string) => void
   selected: string | null
   select: (id: string | null) => void
   /** Shows how far the canvas is zoomed. */
@@ -21,11 +52,16 @@ type Props = {
   ref: Ref<View>
 }
 
-export function Canvas({ tree, preview, selected, select, percent, ref }: Props) {
+export function Canvas(props: Props) {
+  const { tree, preview, selected, select, percent, ref } = props
   const shown = useMemo(() => overlay(tree, preview), [tree, preview])
   const canvas = useRef<HTMLElement>(null), world = useRef<HTMLDivElement>(null), outline = useRef<HTMLDivElement>(null)
+  const line = useRef<HTMLDivElement>(null)
   // Not React state: moving the canvas must not render anything again.
-  const view = useRef(START), frame = useRef(0)
+  const view = useRef(START), frame = useRef(0), press = useRef<Press | null>(null)
+  // What the handlers of the pointer see, which outlive the render they were made in.
+  const now = useRef({ ...props, shown })
+  useLayoutEffect(() => { now.current = { ...props, shown } })
 
   const place = useCallback(() => {
     const { x, y, zoom } = view.current, box = outline.current!
@@ -36,12 +72,127 @@ export function Canvas({ tree, preview, selected, select, percent, ref }: Props)
     if (!target) return
     const a = target.getBoundingClientRect(), b = canvas.current!.getBoundingClientRect()
     Object.assign(box.style, { left: `${a.x - b.x}px`, top: `${a.y - b.y}px`, width: `${a.width}px`, height: `${a.height}px` })
+    // Three handles fit from here, so a text of one line still has one for its width.
+    box.toggleAttribute('data-narrow', a.width < 20)
+    box.toggleAttribute('data-low', a.height < 20)
   }, [percent])
-  // However many wheel events arrive, the canvas moves once per frame.
-  const move = useCallback((next: typeof START) => {
-    view.current = next
-    frame.current ||= requestAnimationFrame(() => { frame.current = 0; place() })
+
+  const element = (id: string) => canvas.current!.querySelector<HTMLElement>(`[data-id="${id}"]`)
+  /** How far the pointer went on the design itself, also when the canvas moved or was zoomed. */
+  const distance = ({ from, at, view: old }: Press): Point => {
+    const { x, y } = canvas.current!.getBoundingClientRect(), v = view.current
+    return {
+      x: (at.x - x - v.x) / v.zoom - (from.x - x - old.x) / old.zoom,
+      y: (at.y - y - v.y) / v.zoom - (from.y - y - old.y) / old.zoom,
+    }
+  }
+  /** What a drag has changed so far: a place in a row or column, or properties. */
+  const result = (p: Press, { id, parent, layout, box, handle }: NonNullable<Press['drag']>) => {
+    if (handle) return { props: resized(box, distance(p), handle) }
+    if (layout === 'none' || !parent) return { props: moved(box, distance(p)) }
+    const all = [...element(parent)!.children], own = all.findIndex((el) => el.getAttribute('data-id') === id)
+    const siblings = all.filter((_, i) => i !== own).map((el) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.x, y: r.y, w: r.width, h: r.height }
+    })
+    const index = dropIndex(siblings, p.at, layout)
+    return { index: index === own ? null : index, line: dropLine(siblings, index, layout) }
+  }
+  /** Ends the press, whatever came of it. The preview stays for whoever saves it. */
+  const release = () => {
+    const p = press.current
+    press.current = null
+    line.current!.hidden = true
+    canvas.current!.removeAttribute('data-dragging')
+    if (p?.drag) element(p.drag.id)?.removeAttribute('data-dragged')
+    if (p && canvas.current!.hasPointerCapture(p.pointer)) canvas.current!.releasePointerCapture(p.pointer)
+  }
+  const cancel = () => {
+    if (press.current?.dragging) now.current.setPreview(null)
+    release()
+  }
+  const drag = () => {
+    const p = press.current
+    if (!p?.drag || !(p.dragging ||= far(p.from, p.at))) return
+    const { id, handle, layout } = p.drag, found = result(p, p.drag)
+    canvas.current!.dataset.dragging = ''
+    if (found.props) {
+      // Drawn at once, so that the layer and the pointer are in the same picture.
+      return flushSync(() => { now.current.select(id); now.current.setPreview({ id, props: found.props }) })
+    }
+    if (now.current.selected !== id) now.current.select(id)
+    if (!handle && layout !== 'none') element(id)?.setAttribute('data-dragged', '')
+    const box = line.current!, { x, y } = canvas.current!.getBoundingClientRect(), at = found.line
+    box.hidden = found.index === null
+    Object.assign(box.style, { left: `${at.x - x - 1}px`, top: `${at.y - y - 1}px`, width: `${at.w + 2}px`, height: `${at.h + 2}px` })
+  }
+  // However many events arrive, the canvas and what is dragged move once per frame.
+  const soon = useCallback(() => {
+    frame.current ||= requestAnimationFrame(() => { frame.current = 0; place(); drag() })
   }, [place])
+  const move = useCallback((next: typeof START) => { view.current = next; soon() }, [soon])
+
+  const down = (e: PointerEvent) => {
+    if (e.button !== 0 || press.current) return
+    const target = e.target as Element, under = idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
+    // Inside the selected layer, that one is meant. It may be hidden under what is in it.
+    const inside = selected && element(selected)?.contains(target), id = grip || inside ? selected : under
+    const node = id ? shown.branches.get(id)?.node : undefined, el = id && node ? element(id) : null
+    const at = { x: e.clientX, y: e.clientY }
+    let dragged: Press['drag'] = null
+    if (id && node && el) {
+      const r = el.getBoundingClientRect(), { zoom } = view.current, [x, y] = (grip ?? '0 0').split(' ').map(Number)
+      const box = {
+        x: node.x, y: node.y,
+        // Rounded, because a zoomed box has a few thousandths too much.
+        w: typeof node.w === 'number' ? node.w : Math.round(r.width / zoom * 100) / 100,
+        h: typeof node.h === 'number' ? node.h : Math.round(r.height / zoom * 100) / 100,
+      }
+      dragged = { id, parent: tree.parents.get(id) ?? null, layout: layoutAround(tree, id), box, handle: grip ? { x, y } as Handle : null }
+    }
+    press.current = { pointer: e.pointerId, from: at, at, view: view.current, under: grip ? selected : under, drag: dragged, dragging: false }
+    canvas.current!.setPointerCapture(e.pointerId)
+  }
+  const go = (e: PointerEvent) => {
+    const p = press.current
+    if (p?.pointer !== e.pointerId) return
+    // The button was let go where nobody could tell, such as in another window.
+    if (!e.buttons) return cancel()
+    p.at = { x: e.clientX, y: e.clientY }
+    soon()
+  }
+  const up = (e: PointerEvent) => {
+    const p = press.current
+    if (p?.pointer !== e.pointerId || e.button !== 0) return
+    p.at = { x: e.clientX, y: e.clientY }
+    if (!p.dragging && !far(p.from, p.at)) { release(); return select(p.under) }
+    const found = p.drag && result(p, p.drag)
+    release()
+    if (!p.drag || !found) return
+    const { id, parent } = p.drag
+    select(id)
+    if (found.props) void props.change(id, found.props)
+    else if (parent && found.index !== null) props.reorder(id, parent, found.index)
+  }
+  useEffect(() => {
+    // Before the editor hears it, which would clear the selection.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !press.current) return
+      e.stopPropagation()
+      cancel()
+    }
+    addEventListener('keydown', escape, true)
+    return () => removeEventListener('keydown', escape, true)
+  }, [])
+  useEffect(() => {
+    const p = press.current
+    if (!p?.drag) return
+    const { id, parent, layout } = p.drag
+    if (tree.branches.has(id) && (tree.parents.get(id) ?? null) === parent && layoutAround(tree, id) === layout) return
+    const { dragging } = p
+    cancel()
+    if (dragging) now.current.fail('This layer was deleted or moved while you were dragging it.')
+  }, [tree])
 
   useImperativeHandle(ref, () => ({ reset: () => move(START) }), [move])
   useLayoutEffect(place, [place, selected, shown])
@@ -69,11 +220,16 @@ export function Canvas({ tree, preview, selected, select, percent, ref }: Props)
     }
   }, [move, place])
 
+  // In a row or column the frame decides where a layer starts.
+  const free = !!selected && layoutAround(tree, selected) === 'none'
   return (
-    <main ref={canvas} onClick={(e) => select((e.target as Element).closest('[data-id]')?.getAttribute('data-id') ?? null)}>
+    <main ref={canvas} onPointerDown={down} onPointerMove={go} onPointerUp={up} onPointerCancel={cancel}>
       {!tree.roots.length && <p className="empty">This design is empty.</p>}
       <div ref={world} className="world"><World tree={shown} /></div>
-      <div ref={outline} className="outline" data-for={selected ?? ''} hidden />
+      <div ref={outline} className="outline" data-for={selected ?? ''} hidden>
+        {HANDLES.filter(([x, y]) => free || (x >= 0 && y >= 0)).map(([x, y]) => <i key={`${x} ${y}`} data-handle={`${x} ${y}`} />)}
+      </div>
+      <div ref={line} className="drop" hidden />
     </main>
   )
 }
