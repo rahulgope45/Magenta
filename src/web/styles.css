@@ -33,10 +33,13 @@ main[data-dragging] { cursor: grabbing; }
 [data-narrow] [data-handle^='0 '], [data-low] [data-handle$=' 0'] { display: none; }
 .typing { display: block; field-sizing: content; margin: 0; border: 0; padding: 0; outline: 0; resize: none; overflow: hidden; background: none; user-select: text; -webkit-user-select: text; }
 .empty { margin: 48px; color: var(--quiet); }
-aside h2 { margin: 0 0 8px; color: var(--ink); font-size: 13px; text-transform: capitalize; }
+aside h2 { margin: 0 0 8px; color: var(--ink); font-size: 13px; }
+aside h2::first-letter { text-transform: uppercase; }
+aside h2:not(:first-child) { margin-top: 20px; }
 aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weight: 400; text-transform: none; }
 .field { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
-.field > span { flex: 0 0 82px; }
+.field > span { flex: 0 0 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field > button { flex: none; color: var(--ink); }
 .field input, .field textarea, .field select { font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 4px; }
 .field input:not([type]), .field textarea, .field select { flex: 1; width: 0; min-width: 0; padding: 2px 6px; }
 .field input:not([type]), .field select { height: 26px; }

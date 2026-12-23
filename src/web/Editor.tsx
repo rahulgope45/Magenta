@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
+import type { Op } from './generated/Op.ts'
 import { Layers } from './Layers.tsx'
 import { Panel } from './Panel.tsx'
 import { overlay, type Preview } from './tree.ts'
@@ -9,6 +10,11 @@ import { overlay, type Preview } from './tree.ts'
 export type Run = (action: Promise<unknown>) => Promise<boolean>
 /** Saves properties of one node. Says whether it worked. */
 export type Change = (id: string, props: Record<string, unknown>) => Promise<boolean>
+
+/** Saves changes that are not drawn before that. Answers once they are on screen, or with false if they were refused. */
+export type Save = (ops: Op[]) => Promise<boolean>
+/** Tells the user what went wrong. */
+export type Fail = (message: string) => void
 
 export function Editor({ design, revision, run }: { design: NonNullable<Shown['design']>; revision: number; run: Run }) {
   const { name, tree } = design
@@ -36,8 +42,25 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     return worked
   }, [run])
 
+  /** Who waits for which revision to be on screen. */
+  const waiting = useRef<{ until: number; go: () => void }[]>([]), latest = useRef(revision)
+  useLayoutEffect(() => {
+    latest.current = revision
+    const ready = waiting.current.filter(({ until }) => until <= revision)
+    waiting.current = waiting.current.filter(({ until }) => until > revision)
+    ready.forEach(({ go }) => go())
+  }, [revision])
+  const save: Save = useCallback(async (ops) => {
+    const action = edit(ops)
+    if (!(await run(action))) return false
+    const until = await action
+    // Until then a field keeps what was typed, so that the old value does not come back for a moment.
+    if (until > latest.current) await new Promise<void>((go) => waiting.current.push({ until, go }))
+    return true
+  }, [run])
+
   const reorder = useCallback((id: string, parent: string, index: number) => void run(edit([{ op: 'move', id, parent, index }])), [run])
-  const fail = useCallback((message: string) => void run(Promise.reject(message)), [run])
+  const fail: Fail = useCallback((message) => void run(Promise.reject(message)), [run])
 
   // The user is not waiting for this, and whatever breaks it also breaks their next action, which says so.
   useEffect(() => { select(selected).catch(() => {}) }, [selected])
@@ -64,7 +87,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       <Layers tree={tree} selected={selected} select={setSelected} />
       <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
         selected={selected} select={setSelected} percent={percent} />
-      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} />
+      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} save={save} fail={fail} />
     </div>
   )
 }
