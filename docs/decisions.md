@@ -79,8 +79,8 @@ Measured with the finished app, on the same laptop and in the same way as stage 
 | Limit | Result |
 |---|---|
 | A look at 500 nodes within 2 s | Median 0.25 s, worst 0.28 s. 5,000 nodes take 0.7 to 0.8 s |
-| Within 20 MB of before, ten seconds after a look | At most 1 MB more after 13 looks, in three runs |
-| At most 350 MB with 500 nodes | 293 to 297 MB. During a look 366 to 392 MB, for a quarter of a second |
+| Within 20 MB of before, ten seconds after a look | At most 16 MB more after 13 looks, in seven runs |
+| At most 350 MB with 500 nodes | 293 to 347 MB. During a look 366 to 445 MB, for a quarter of a second. It differs by the hour: the same program took 30 MB more later that day, so compare two versions in turn |
 | Less than 1% of a core when idle | 0 to 0.2% after looks, apart from the mouse moving over the window (see stage 5) |
 | At most 1,568 px on the long side | 1,568 px, also for a design 20,000 px wide |
 

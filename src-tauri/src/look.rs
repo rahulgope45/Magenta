@@ -4,7 +4,7 @@
 //! design at the size the user chose. It can take 175 MB, so there is never more than one.
 
 use crate::{MAIN, state::Sight};
-use cairo::{Context, Format, ImageSurface};
+use cairo::{Context, Extend, Format, ImageSurface};
 use magenta_agent::{Answer, Reply};
 use magenta_core::{Crop, Doc, Drawing, Findings};
 use serde::Serialize;
@@ -218,6 +218,8 @@ impl Pixels {
         let mut cut = ImageSurface::create(FORMAT, width, height)?;
         let context = Context::new(&cut)?;
         context.set_source_surface(page, 0.0, 0.0)?;
+        // Goes on with the colors at the edge, where the page is a part of a pixel too small.
+        context.source().set_extend(Extend::Pad);
         context.paint()?;
         drop(context);
         let stride = cut.stride();
@@ -274,6 +276,24 @@ mod tests {
         let data = read.data().expect("only used here");
         let red = |x: usize| (data[x * 4 + 2], data[x * 4]);
         assert_eq!((red(19), red(20)), ((0, 0), (255, 0)));
+    }
+
+    /// The page is whole pixels, and the design at its scale may be a part of a pixel larger.
+    #[test]
+    fn a_page_that_is_a_little_too_small_has_no_black_edge() {
+        let page = ImageSurface::create(Format::ARgb32, 100, 10).expect("creates");
+        let context = Context::new(&page).expect("draws");
+        context.set_source_rgb(1.0, 1.0, 1.0);
+        context.paint().expect("fills");
+        let crop = Crop {
+            x: 0.0,
+            y: 0.0,
+            w: 101.0,
+            h: 10.0,
+            scale: 1.0,
+        };
+        let pixels = Pixels::cut(&page, crop).expect("cuts");
+        assert_eq!((pixels.width, pixels.data[100 * 4]), (101, 255));
     }
 
     #[test]

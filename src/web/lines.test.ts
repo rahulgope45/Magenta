@@ -25,3 +25,6 @@ test('a word that is a little higher or lower is on the same line', () => {
   const words = [{ start: 8, end: 8, paragraph: 0 }, { start: 13, end: 13, paragraph: 0 }]
   assert.deepEqual(lines(words, 20), { lines: 1, lastWordAlone: false })
 })
+test('letters of no size are no lines', () => {
+  assert.deepEqual(lines([{ start: 0, end: 0, paragraph: 0 }], 0), { lines: 0, lastWordAlone: false })
+})

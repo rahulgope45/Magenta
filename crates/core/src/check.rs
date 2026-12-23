@@ -6,7 +6,7 @@ use crate::{
     drawing::{Drawing, Rect},
     error::EditError,
     node::{FrameNode, Node, body_size, ink, one_px},
-    value::{Color, Id, Measure, TokenName, TokenValue},
+    value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::Serialize;
 use std::{collections::HashMap, fmt::Write};
@@ -92,7 +92,7 @@ impl Doc {
             let written = drawing.get(node.id().as_str()).and_then(|drawn| drawn.text.as_ref());
             if written.is_some_and(|written| written.last_word_alone) {
                 findings.add(Check::LastLine, node.id(), || {
-                    format!("\"{}\" ends in a line of one word.", node.name())
+                    format!("\"{}\" ends in a line of one word.", shown(node.name()))
                 });
             }
         }
@@ -131,12 +131,12 @@ impl Doc {
         let Some(area) = self.area(node.id(), drawing) else {
             return;
         };
-        let name = node.name();
+        let name = shown(node.name());
         if let Some((frame, room)) = parent.and_then(|frame| Some((frame, self.area(&frame.id, drawing)?))) {
             let beyond = room.beyond(area);
             if beyond != [None; 4] {
                 findings.add(Check::Overflow, node.id(), || {
-                    let (holder, id, sides) = (&frame.name, &frame.id, sides(beyond));
+                    let (holder, id, sides) = (shown(&frame.name), &frame.id, sides(beyond));
                     if frame.clip {
                         format!("\"{name}\" is cut off by \"{holder}\" ({id}): {sides}.")
                     } else {
@@ -166,20 +166,19 @@ impl Doc {
         let asked_for: HashMap<&Id, bool> = seen.iter().map(|seen| (seen.node.id(), seen.asked_for)).collect();
         let lists = seen.iter().map(|seen| seen.node.children());
         for list in [&self.roots[..]].into_iter().chain(lists) {
-            let shown: Vec<(&Node, Rect, bool)> = list
+            let nodes: Vec<(&Node, Rect, bool)> = list
                 .iter()
                 .filter_map(|id| {
                     let (node, asked_for) = (&*self.nodes[id], *asked_for.get(id)?);
-                    let area = match node {
-                        Node::Text(_) => self.words(node, drawing)?,
-                        Node::Frame(frame) if !self.is_visible(frame) => return None,
-                        Node::Frame(_) | Node::Vector(_) => self.area(id, drawing)?,
-                    };
+                    if matches!(node, Node::Frame(frame) if !self.is_visible(frame)) {
+                        return None;
+                    }
+                    let area = self.painted(node, drawing)?;
                     Some((node, area, asked_for))
                 })
                 .collect();
-            for (place, &(above, top, top_asked)) in shown.iter().enumerate() {
-                for &(below, bottom, bottom_asked) in &shown[..place] {
+            for (place, &(above, top, top_asked)) in nodes.iter().enumerate() {
+                for &(below, bottom, bottom_asked) in &nodes[..place] {
                     if !(top_asked || bottom_asked) {
                         continue;
                     }
@@ -194,7 +193,7 @@ impl Doc {
                         continue;
                     }
                     findings.add(Check::Overlap, above.id(), || {
-                        let (name, other, id) = (above.name(), below.name(), below.id());
+                        let (name, other, id) = (shown(above.name()), shown(below.name()), below.id());
                         if hides_words && top.contains(bottom) {
                             format!("\"{name}\" lies over the text \"{other}\" ({id}).")
                         } else {
@@ -244,7 +243,7 @@ impl Doc {
             } => findings.add(Check::Contrast, &text.id, || {
                 // Cut, not rounded: 4.499 is not 4.5.
                 let ratio = (ratio * 100.0).floor() / 100.0;
-                let name = &text.name;
+                let name = shown(&text.name);
                 format!("\"{name}\" has a contrast of {ratio}, but needs {needs}: {color} on {background}.")
             }),
         }
@@ -300,7 +299,7 @@ impl<'doc> Tokens<'doc> {
             findings.add(Check::FixedValue, node.id(), || {
                 let it = if names.len() == 1 { "it" } else { "one" };
                 let names = and(&names.iter().map(|name| format!("${name}")).collect::<Vec<_>>());
-                let name = node.name();
+                let name = shown(node.name());
                 format!("The {property} of \"{name}\" is {value}, the value of {names}. Use the token if {it} means the same.")
             });
         }

@@ -27,5 +27,6 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 **Background of a text:** the fills behind it, from the inside out, with their transparency and opacity, until nothing shines through. It is unclear when that never happens, when a frame on the way does not hold the whole text, or when a vector or a partly covering node lies between. The ids of these texts are listed as not checked.
 
 ## Notes
+- The picture has to be tried at a display scale of 200% too: `GDK_SCALE=2 GDK_BACKEND=x11`. WebKit captures in the pixels of the screen, so the page divides by `devicePixelRatio`.
 - Sizes and line breaks are not in the document; only WebKit knows them. So a hidden second window (decisions 13 and 21) draws and measures everything, also for a look at one node, and `crates/core` applies the rules above. The app must be running.
 - `src-tauri/src/look.rs` opens the window, `src/web/look.tsx` is its page. It draws with the same `NodeView` as the canvas.

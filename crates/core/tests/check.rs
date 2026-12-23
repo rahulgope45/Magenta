@@ -345,6 +345,56 @@ fn an_unclear_background_is_not_guessed() {
     assert_eq!(of(front, inside()), (0, json!([])));
 }
 
+/// The box of a text can be much wider than its words, and a color can be there without painting anything.
+#[test]
+fn what_paints_nothing_behind_a_text_is_not_its_background() {
+    let price = |color: &str| text("t", Some("card"), json!({ "color": color }));
+    let white = || frame("card", None, json!({ "fill": "#FFFFFF" }));
+    let about = |ops: Vec<Value>, boxes: Value, lines: Value| {
+        let findings = check(&build(&json!({}), ops), None, &drawn(boxes, lines));
+        let contrast = found(&findings)
+            .into_iter()
+            .filter(|f| f.starts_with("contrast t"))
+            .count();
+        (contrast, not_checked(&findings))
+    };
+    let title = text("title", Some("card"), json!({ "w": 300 }));
+    let beside = about(
+        vec![white(), title, price("#CCCCCC")],
+        json!({ "card": [0, 0, 300, 100], "title": [0, 0, 300, 23], "t": [200, 0, 50, 23] }),
+        json!({ "title": [0, 60, 1, false], "t": [200, 50, 1, false] }),
+    );
+    assert_eq!(beside, (1, json!([])), "next to the words of the title");
+
+    let clear = frame("wrapper", Some("card"), json!({ "fill": "#FFFFFF00", "w": 100 }));
+    let around = about(
+        vec![
+            white(),
+            clear,
+            text("t", Some("wrapper"), json!({ "color": "#AAAAAA" })),
+        ],
+        json!({ "card": [0, 0, 300, 100], "wrapper": [0, 0, 100, 100], "t": [0, 0, 120, 23] }),
+        json!({ "t": [0, 120, 1, false] }),
+    );
+    assert_eq!(around, (1, json!([])), "in a frame that is clear");
+}
+
+/// Claude Code does not show an answer that is too long. Names have no limit, and are often a copy of the text.
+#[test]
+fn long_names_are_cut_in_messages() {
+    let long = "“word” ".repeat(200);
+    let mut ops = vec![frame("p", None, json!({ "name": long }))];
+    let mut boxes = json!({ "p": [0, 0, 100, 100] });
+    for i in 0..60 {
+        let id = format!("n{i}");
+        ops.push(frame(&id, Some("p"), json!({ "name": long, "fill": "#FF0000" })));
+        boxes[&id] = json!([i, i, 120, 120]);
+    }
+    let findings = check(&build(&json!({}), ops), None, &drawn(boxes, json!({})));
+    let length = serde_json::to_string(&findings).expect("serializes").chars().count();
+    assert!(findings.findings.len() == 50 && length < 20_000, "{length}");
+}
+
 #[test]
 fn values_that_have_a_token_are_found() {
     let of = |tokens: Value, node: Value| {
@@ -538,6 +588,25 @@ fn the_crop_holds_all_that_can_be_seen() {
     let (_, _, w, _, scale) = of(false, None, 20_000.0);
     assert!(scale < 0.1 && (w * scale - 1568.0).abs() < 0.001, "{w} at {scale}");
     assert_eq!(of(false, None, -1000.0).4, 1568.0 / 1164.0);
+}
+
+/// Otherwise something far away that nobody can see makes everything else too small to read.
+#[test]
+fn what_cannot_be_seen_is_not_in_the_crop() {
+    let hidden = |id: &str, parent| frame(id, parent, json!({ "opacity": 0 }));
+    let ops = vec![
+        frame("a", None, json!({})),
+        hidden("far", None),
+        frame("in", Some("far"), json!({})),
+    ];
+    let boxes = json!({ "a": [0, 0, 100, 100], "far": [20_000, 0, 100, 100], "in": [30_000, 0, 100, 100] });
+    let (doc, drawing) = (build(&json!({}), ops), drawn(boxes, json!({})));
+    let of = |node| doc.crop(node, &drawing).map(|crop| (crop.x, crop.w));
+    assert_eq!(of(None), Ok((-32.0, 164.0)));
+    assert_eq!(of(Some("far")).expect("was asked for").0, 19_968.0);
+    let alone = build(&json!({}), vec![hidden("far", None)]);
+    let error = alone.crop(None, &drawing).expect_err("nothing to see").to_string();
+    assert!(error.contains("opacity"), "{error}");
 }
 
 #[test]

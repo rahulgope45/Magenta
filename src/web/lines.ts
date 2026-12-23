@@ -5,7 +5,7 @@ export type Word = { start: number; end: number; paragraph: number }
 export function lines(words: Word[], lineHeight: number): { lines: number; lastWordAlone: boolean } {
   // A middle, because letters can be higher or lower than their line.
   const line = (middle: number) => Math.floor(middle / lineHeight), last = words.at(-1), before = words.at(-2)
-  if (!last) return { lines: 0, lastWordAlone: false }
+  if (!last || !(lineHeight > 0)) return { lines: 0, lastWordAlone: false }
   return {
     // The app refuses a number that is too large. A line can be a thousandth of a pixel high.
     lines: Math.min(1e6, Math.max(1, line(last.end) + 1)),

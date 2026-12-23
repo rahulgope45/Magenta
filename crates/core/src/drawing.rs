@@ -133,18 +133,31 @@ impl Doc {
         Some(Rect::new(written.x, drawn.y, written.w, height))
     }
 
+    /// Where a node paints: only the words of a text, because the rest of its box is empty.
+    pub(crate) fn painted(&self, node: &Node, drawing: &Drawing) -> Option<Rect> {
+        match node {
+            Node::Text(_) => self.words(node, drawing),
+            Node::Frame(_) | Node::Vector(_) => self.area(node.id(), drawing),
+        }
+    }
+
     /// The part of the design to show: one node with what is in it, or everything.
     ///
     /// # Errors
-    /// When the node does not exist, or nothing of it was drawn.
+    /// When the node does not exist, or nothing can be seen.
     pub fn crop(&self, node: Option<&str>, drawing: &Drawing) -> Result<Crop, EditError> {
-        let mut left: Vec<(&Id, Option<Rect>)> = match node {
-            Some(id) => vec![(self.find(id)?.id(), None)],
+        let asked_for = node.map(|id| self.find(id).map(Node::id)).transpose()?;
+        let mut left: Vec<(&Id, Option<Rect>)> = match asked_for {
+            Some(id) => vec![(id, None)],
             None => self.roots.iter().map(|id| (id, None)).collect(),
         };
         let mut all: Option<Rect> = None;
         while let Some((id, clip)) = left.pop() {
             let node = &self.nodes[id];
+            // Something far away that nobody can see would make the rest too small to read.
+            if node.opacity() == 0.0 && asked_for != Some(id) {
+                continue;
+            }
             let Some(area) = self.area(id, drawing) else { continue };
             let whole = self.words(node, drawing).map_or(area, |words| area.union(words));
             let Some(seen) = clip.map_or(Some(whole), |clip| clip.intersection(whole)) else {
@@ -155,7 +168,8 @@ impl Doc {
             let clip = if clips { Some(seen) } else { clip };
             left.extend(node.children().iter().map(|child| (child, clip)));
         }
-        let all = all.ok_or_else(|| EditError::Batch("Nothing of it was drawn".to_owned()))?;
+        let all =
+            all.ok_or_else(|| EditError::Batch("there is nothing to see. Is the opacity of everything 0?".to_owned()))?;
         let (x, y) = ((all.left - MARGIN).floor(), (all.top - MARGIN).floor());
         let (w, h) = ((all.right + MARGIN).ceil() - x, (all.bottom + MARGIN).ceil() - y);
         let scale = MAX_SCALE.min(MAX_SIDE / w.max(h));

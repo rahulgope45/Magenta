@@ -22,8 +22,10 @@ async function look() {
   world.getBoundingClientRect()
   await document.fonts.ready
   const { x, y, w, h, scale } = await invoke<Crop>('look_measured', { drawing: measure() })
-  Object.assign(picture.style, { width: `${w * scale}px`, height: `${h * scale}px` })
-  world.style.transform = `scale(${scale}) translate(${-x}px, ${-y}px)`
+  // WebKit takes the picture in the pixels of the screen, which can be smaller than those of the page.
+  const zoom = scale / devicePixelRatio
+  Object.assign(picture.style, { width: `${w * zoom}px`, height: `${h * zoom}px` })
+  world.style.transform = `scale(${zoom}) translate(${-x}px, ${-y}px)`
   // WebKit cannot take a picture of a page whose layout is out of date, and does not bring it up to date itself.
   picture.getBoundingClientRect()
   await invoke('look_ready')

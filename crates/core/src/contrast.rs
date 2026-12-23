@@ -51,7 +51,7 @@ impl<'doc> Layers<'doc> {
             if node.opacity() == 0.0 {
                 continue;
             }
-            let area = doc.area(id, drawing);
+            let area = doc.painted(node, drawing);
             let clips = matches!(node, Node::Frame(frame) if frame.clip);
             let inside = layers.lists.get(&Some(id)).filter(|_| !clips);
             let all = inside.into_iter().flat_map(|list| &list.reach).copied().chain([area]);
@@ -178,11 +178,16 @@ pub(crate) fn contrast<'doc>(
             }
         }
         let Some(frame) = parent else { break };
-        if let Some(fill) = frame.fill.as_ref().filter(|_| !behind.is_opaque()) {
+        if let Some(fill) = frame
+            .fill
+            .as_ref()
+            .map(|fill| doc.color(fill))
+            .filter(|fill| shows(fill) && !behind.is_opaque())
+        {
             if !doc.area(&frame.id, drawing).is_some_and(|area| area.contains(words)) {
                 return Contrast::Unclear;
             }
-            let paint = Paint::new(doc.color(fill));
+            let paint = Paint::new(fill);
             (front, behind) = (front.over(paint), behind.over(paint));
         }
         (front, behind) = (front.faded(frame.opacity.get()), behind.faded(frame.opacity.get()));
@@ -216,7 +221,7 @@ enum Behind {
 /// What an earlier node next to the text, or next to a frame around it, puts behind the words.
 fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'doc>, drawing: &Drawing) -> Behind {
     let node = &*doc.nodes[id];
-    let area = doc.area(id, drawing);
+    let area = doc.painted(node, drawing);
     let touches = area.is_some_and(|area| area.overlap(words).is_some());
     let Node::Frame(frame) = node else {
         return if touches { Behind::Unclear } else { Behind::Nothing };
