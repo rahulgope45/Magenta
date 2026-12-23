@@ -26,14 +26,17 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - Properties that do nothing are hidden: x and y in a row or column; gap, padding, align and justify without a layout.
 - Where tokens work, pick one from a list or type a value. An empty field goes back to the default, or removes a fill or stroke.
 - Enter or leaving the field saves, Escape restores it. A refused value stays in the field, and the message says what is allowed. It goes when the property is put right in another way, such as with a token.
+- Ctrl+Z undoes the typing first, here and in a text on the canvas. Once there is none left, it undoes the last change.
 - Closing the window or the design saves what is being typed, in a field or on the canvas. If that is refused, it stays open once and says why.
+
+**Nothing selected:** the side panel has the tokens and text styles of the design, see [tokens](tokens.md).
 
 **Always**
 - Each drag, text edit or field change is one operation when it ends, so one save and one undo step.
 - Only the properties that were touched are sent, so an agent's work on the same layer stays.
 - If the layer disappears during a drag or text edit, for example because an agent deletes it, the edit stops and Magenta says so.
 
-**Not yet:** dragging into another frame, selecting several layers, snapping, adding or deleting layers, moving with the arrow keys, editing tokens.
+**Not yet:** dragging into another frame, selecting several layers, snapping, adding or deleting layers, moving with the arrow keys.
 
 ## Approaches
 1. **Preview in the window, one operation at the end (chosen).** The window draws a preview over the saved design. Smooth, and nothing is saved until the user lets go.
@@ -44,7 +47,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel. Two things keep it fast: pan and zoom move one element without React (`Canvas.tsx`), and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property and `Design.tsx` for nothing selected. Two things keep it fast: pan and zoom move one element without React (`Canvas.tsx`), and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
 
 Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 

@@ -1,17 +1,39 @@
 # Magenta
 
-A desktop design app for Linux, shared by you and your coding agent. Early days: your agent draws in the design you have open and checks its own work, while you watch, make changes by hand and undo. See [docs/status.md](docs/status.md).
+A desktop design app for Linux, shared by you and your coding agent. The agent draws in the design you have open and checks its own work. You watch, change things by hand, and undo what you do not like.
+
+Everything stays on your computer: no account, no hosting, no network port. Designs are plain JSON files.
+
+**Early days.** You can make and restyle whole screens with an agent today. What is still missing:
+
+| Works | Not yet |
+|---|---|
+| Frames, text, vector shapes, shadows, row and column layout | Components, such as one button used in many places |
+| Moving, resizing, reordering and editing by hand | Images, adding or deleting layers by hand, dragging into another frame |
+| Color and number tokens, text styles | Light and dark values |
+| Reading, drawing and checking by an agent | Export to PNG, SVG or code, and an installer |
+
+The plan and its state are in [docs/status.md](docs/status.md).
 
 ## Run it
 
-Needs Node 24, Rust 1.100 and WebKitGTK. On Arch: `sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 base-devel`, then `rustup default stable`.
+You need Node 24, Rust 1.100 and WebKitGTK. On Arch:
+
+```sh
+sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 base-devel
+rustup default stable
+```
+
+Then, in this folder:
 
 ```sh
 npm install
 npm start
 ```
 
-The first start builds the app and takes a few minutes. `npm run dev` starts it with live reload, for working on Magenta itself.
+The first start builds the app. That takes a few minutes and up to 2.3 GB of memory. The finished app takes about 360 MB with a design of 500 layers.
+
+Only one Magenta can be open at a time, so that two copies never overwrite each other's work.
 
 ## Let Claude Code draw
 
@@ -21,21 +43,85 @@ Connect it once, from this folder, after `npm start` has built the app:
 claude mcp add --transport stdio --scope user magenta -- "$PWD/target/release/magenta-mcp"
 ```
 
-Then open a design in Magenta and ask Claude Code to draw in it, or to look at it and fix what is wrong. Ctrl+Z undoes what it did, one call at a time. To disconnect it: `claude mcp remove --scope user magenta`.
+Open a design in Magenta, then ask Claude Code for something, for example:
+
+- "Draw a pricing section with three plans in the design that is open in Magenta."
+- "Make this card wider and the title bolder." *This* is the layer you have selected.
+- "Look at the design and fix what is wrong."
+
+Its changes appear at once. Ctrl+Z undoes them, one call at a time.
+
+| Tool | What it does |
+|---|---|
+| `read_design` | Reads the layers, tokens, text styles and what you have selected |
+| `edit_design` | Makes up to 500 changes together. All of them work, or none |
+| `look` | Takes a picture and lists likely mistakes: text that is cut off, overlaps, low contrast, a last line of one word, and values that a token or text style already holds |
+| `undo` | Undoes the latest change, whoever made it |
+
+To disconnect it: `claude mcp remove --scope user magenta`.
 
 ## Change things by hand
 
-Drag a layer to move it, or to change the order in a row or column. Drag its handles to resize it. Double-click a text to edit it: Ctrl+Enter or a click elsewhere saves, Escape cancels. Everything else is in the panel on the right.
+**On the canvas**
+- Click a layer to select it, here or in the list on the left.
+- Drag it to move it. In a row or column, dragging changes the order.
+- Drag its handles to resize it.
+- Double-click a text to edit it. Ctrl+Enter or a click elsewhere saves.
+
+**In the panel on the right**, a selected layer shows its properties. Enter or leaving a field saves it. If a value is not allowed, it stays in the field and a message says what is.
+
+| Keys | |
+|---|---|
+| Scroll, Ctrl+scroll | Pan, zoom |
+| Ctrl+Z, Ctrl+Shift+Z | Undo, redo: the last 200 changes, until you close the design |
+| Escape | Cancels a drag or what you are typing. Otherwise clears the selection |
+| Ctrl+Enter | Saves a text of more than one line |
+
+## Change it once, everywhere
+
+With nothing selected, the panel shows what the whole design shares:
+
+- **Tokens** are named colors and numbers, such as `brand` or `space`. Write `$brand` in a field, or pick it from the list next to the field.
+- **Text styles** hold a font, size, weight and line height, such as `heading` or `body`. Choose one under *Style* when a text is selected. The color and alignment stay the text's own.
+
+Change one, and everything that uses it follows. A text that has a style takes its letters from there; choose *No style* to change that text alone, and it keeps its look until you do. A token or style that is still used cannot be deleted.
 
 ## Your designs
 
-Each design is one readable JSON file in `~/Magenta`, saved after every change. To use another folder:
+Each design is one readable JSON file in `~/Magenta`, saved after every change, so there is no save button. The files work well with git. If a file was changed outside Magenta while it is open, Magenta refuses to save over it.
+
+Designs from older versions of Magenta open as they are. They get the new format at the next change, and older versions cannot open them after that.
+
+To use another folder:
 
 ```sh
 MAGENTA_DIR=~/work/designs npm start
 ```
 
 Claude Code needs the same folder: add `--env MAGENTA_DIR="$HOME/work/designs"` before `--transport`.
+
+Only the font Inter comes with Magenta. Other fonts work if they are installed on your computer.
+
+## Work on Magenta itself
+
+Rust holds the document and its rules, and the window is React inside [Tauri 2](https://tauri.app).
+
+| Folder | What is in it |
+|---|---|
+| `crates/core` | The document, every kind of change, undo, and the checks |
+| `crates/store` | The designs folder and saving |
+| `crates/agent` | `magenta-mcp`, which Claude Code starts |
+| `src-tauri` | The window and its commands |
+| `src/web` | The interface |
+| `docs` | [Status](docs/status.md), [decisions](docs/decisions.md), and a page for each feature |
+
+```sh
+MAGENTA_DIR=/tmp/magenta-try npm run dev   # live reload, on a scratch folder
+npm run check && npm test && npm run build
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+[CLAUDE.md](CLAUDE.md) has the rules for changes, for people and agents alike.
 
 ## License
 

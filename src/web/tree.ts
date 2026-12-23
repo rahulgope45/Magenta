@@ -1,11 +1,11 @@
 import type { Layout } from './generated/Layout.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
-import type { Tokens } from './token.ts'
+import type { Styles, Tokens } from './token.ts'
 
 /** A node with the nodes inside it. The same object for as long as nothing in it changes. */
 export type Branch = { node: Node; children: Branch[]; text: string }
-export type Tree = { roots: Branch[]; tokens: Tokens; branches: Map<string, Branch>; /** The frame each node is in, or null at the top level. */ parents: Map<string, string | null> }
+export type Tree = { roots: Branch[]; tokens: Tokens; styles: Styles; branches: Map<string, Branch>; /** The frame each node is in, or null at the top level. */ parents: Map<string, string | null> }
 
 const keep = (next: Branch[], old: Branch[] | undefined) =>
   old && old.length === next.length && old.every((branch, i) => branch === next[i]) ? old : next
@@ -25,8 +25,8 @@ export function grow(doc: Doc, old?: Tree): Tree {
     return now
   }
   const roots = keep(doc.roots.map((id) => branch(id, null)), old?.roots)
-  const tokens = old && JSON.stringify(old.tokens) === JSON.stringify(doc.tokens) ? old.tokens : doc.tokens
-  return { roots, tokens, branches, parents }
+  const same = <T,>(next: T, before: T | undefined) => (JSON.stringify(next) === JSON.stringify(before) ? before! : next)
+  return { roots, tokens: same(doc.tokens, old?.tokens), styles: same(doc.textStyles, old?.styles), branches, parents }
 }
 
 /** One node with other properties, before they are saved. */

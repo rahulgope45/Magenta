@@ -10,6 +10,7 @@ Magenta is a design app on this computer. The user watches while you draw in the
 - Call read_design before the first edit, and again after the user has changed something.
 - Draw with few calls: one edit_design can create a whole screen, with frames before what goes in them.
 - Set colors, spacing and radius as tokens first, and use them as $name.
+- Set text styles such as heading and body next, and give texts a style instead of their own font size and weight.
 - Build with frames that have a row or column layout, gap and padding. Use x and y only at the top level.
 - \"This\" usually means the selected node, which read_design gives.
 - Only the font Inter is included; others may look different.
@@ -34,9 +35,9 @@ pub(crate) fn list() -> Value {
     json!([
         {
             "name": "read_design",
-            "description": "Read the open design: its name, the id of the node the user selected, its tokens, and \
-                its nodes as a tree. A property that is left out has its default value. In a large design, nodes \
-                that do not fit are left out, the deepest first; notShown then counts them and gives the first ids. \
+            "description": "Read the open design: its name, the id of the node the user selected, its tokens \
+                and text styles, and its nodes as a tree. A property that is left out has its default value. In a \
+                large design, nodes that do not fit are left out, the deepest first; notShown then counts them and gives the first ids. \
                 Read one of them with id, or go on after the last one shown with after.",
             "inputSchema": {
                 "type": "object",
@@ -68,7 +69,7 @@ pub(crate) fn list() -> Value {
             "name": "look",
             "description": "See the open design as it is drawn: a picture, and a list of likely mistakes in it. They \
                 are overflow, overlap, contrast that is too low, a last line of one word, and fixed values that a \
-                token already holds. With id, the picture is cut to that node, with what is around and behind it. \
+                token or text style already holds. With id, the picture is cut to that node, with what is around and behind it. \
                 Look at one part when the text in a picture is too small to read.",
             "inputSchema": {
                 "type": "object",

@@ -511,7 +511,7 @@ mod tests {
         let text = state.answer(read(None)).expect("reads");
         assert_eq!(
             text,
-            r#"{"design":"Brand","selected":null,"tokens":{},"nodes":[{"id":"a","name":"A","type":"frame"}]}"#
+            r#"{"design":"Brand","selected":null,"tokens":{},"textStyles":{},"nodes":[{"id":"a","name":"A","type":"frame"}]}"#
         );
         assert!(
             state

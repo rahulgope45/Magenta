@@ -3,22 +3,24 @@
 use crate::{
     error::EditError,
     json::{self, Object, located},
-    node::{Node, name},
-    value::{Color, HexColor, Id, Measure, TokenName, TokenValue, shown},
+    node::{Node, TextNode, TextStyle, name},
+    value::{Color, HexColor, Id, Measure, StyleName, TokenName, TokenValue, shown},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use serde_json::Value;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
+    fmt::Display,
     sync::Arc,
 };
 
-/// The format's version. There is only one so far.
+/// The format's version. A file of an older one is read as if it were written today.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Version;
 
-const VERSION: u64 = 1;
+/// The first had no text styles.
+const VERSION: u64 = 2;
 
 /// Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take over 4 s, and 6,000 freeze the window.
 const MAX_DEPTH: usize = 500;
@@ -33,7 +35,7 @@ impl<'de> Deserialize<'de> for Version {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = Value::deserialize(deserializer)?;
         match value.as_u64() {
-            Some(VERSION) => Ok(Self),
+            Some(1..=VERSION) => Ok(Self),
             Some(newer) if newer > VERSION => Err(D::Error::custom(format!(
                 "version {newer} needs a newer version of Magenta"
             ))),
@@ -55,10 +57,12 @@ impl<'de> Deserialize<'de> for Version {
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
 pub struct Doc {
     pub(crate) version: Version,
     pub(crate) name: String,
     pub(crate) tokens: BTreeMap<TokenName, TokenValue>,
+    pub(crate) text_styles: BTreeMap<StyleName, TextStyle>,
     /// Top-level nodes, back to front.
     pub(crate) roots: Vec<Id>,
     /// Shared between undo steps. Each step still has a map of its own.
@@ -67,12 +71,14 @@ pub struct Doc {
 
 /// A document as it was read, before its tree and tokens are checked.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Unchecked {
     version: Version,
     #[serde(deserialize_with = "name")]
     name: String,
     tokens: BTreeMap<TokenName, TokenValue>,
+    #[serde(default)]
+    text_styles: BTreeMap<StyleName, Object<TextStyle>>,
     roots: Vec<Id>,
     nodes: BTreeMap<Id, Arc<Node>>,
 }
@@ -90,6 +96,7 @@ impl Doc {
             version: Version,
             name: name.to_owned(),
             tokens: BTreeMap::new(),
+            text_styles: BTreeMap::new(),
             roots: Vec::new(),
             nodes: BTreeMap::new(),
         })
@@ -114,6 +121,7 @@ impl Doc {
             version,
             name,
             tokens,
+            text_styles,
             roots,
             nodes,
         }) = located(json).map_err(document)?;
@@ -121,12 +129,16 @@ impl Doc {
             version,
             name,
             tokens,
+            text_styles: text_styles
+                .into_iter()
+                .map(|(name, Object(style))| (name, style))
+                .collect(),
             roots,
             nodes,
         };
         doc.check_tree().map_err(EditError::Document)?;
         doc.check_depth().map_err(EditError::Document)?;
-        doc.check_tokens()?;
+        doc.check_shared()?;
         Ok(doc)
     }
 
@@ -178,31 +190,61 @@ impl Doc {
         Ok(())
     }
 
-    /// Every "$token" must exist and hold the kind of value its property needs.
-    pub(crate) fn check_tokens(&self) -> Result<(), EditError> {
+    /// Every token and text style that is used must exist, and a token must hold the kind of value its property needs.
+    pub(crate) fn check_shared(&self) -> Result<(), EditError> {
+        for (name, style) in &self.text_styles {
+            self.check_token(
+                &format_args!("textStyles.{name}"),
+                "size",
+                &StyleValue::Measure(&style.size),
+            )?;
+        }
         for node in self.nodes.values() {
             for Style { property, value } in styles(node) {
-                let (name, wanted) = match value {
-                    StyleValue::Color(Color::Token(name)) => (name, "color"),
-                    StyleValue::Measure(Measure::Token(name)) => (name, "number"),
-                    StyleValue::Color(Color::Hex(_)) | StyleValue::Measure(Measure::Px(_)) => continue,
-                };
-                let id = node.id();
-                let Some(held) = self.tokens.get(name) else {
-                    return Err(EditError::Token(format!("{id}.{property} uses missing token ${name}")));
-                };
-                let is = match held {
-                    TokenValue::Color(_) => "color",
-                    TokenValue::Number(_) => "number",
-                };
-                if is != wanted {
-                    return Err(EditError::Token(format!(
-                        "{id}.{property} needs a {wanted}, but ${name} is not one"
-                    )));
-                }
+                self.check_token(node.id(), &property, &value)?;
+            }
+            if let Node::Text(TextNode {
+                id, style: Some(style), ..
+            }) = &**node
+                && !self.text_styles.contains_key(style)
+            {
+                return Err(EditError::Shared(format!("{id} uses missing text style \"{style}\"")));
             }
         }
         Ok(())
+    }
+
+    fn check_token(&self, holder: &dyn Display, property: &str, value: &StyleValue<'_>) -> Result<(), EditError> {
+        let (name, wanted) = match value {
+            StyleValue::Color(Color::Token(name)) => (name, "color"),
+            StyleValue::Measure(Measure::Token(name)) => (name, "number"),
+            StyleValue::Color(Color::Hex(_)) | StyleValue::Measure(Measure::Px(_)) => return Ok(()),
+        };
+        let is = match self.tokens.get(name) {
+            None => {
+                let message = format!("{holder}.{property} uses missing token ${name}");
+                return Err(EditError::Shared(message));
+            }
+            Some(TokenValue::Color(_)) => "color",
+            Some(TokenValue::Number(_)) => "number",
+        };
+        if is == wanted {
+            Ok(())
+        } else {
+            let message = format!("{holder}.{property} needs a {wanted}, but ${name} is not one");
+            Err(EditError::Shared(message))
+        }
+    }
+
+    /// How the letters of a text look: as its style says, or its own properties.
+    pub(crate) fn letters<'a>(&'a self, text: &'a TextNode) -> Cow<'a, TextStyle> {
+        match &text.style {
+            Some(name) => match self.text_styles.get(name) {
+                Some(style) => Cow::Borrowed(style),
+                None => unreachable!("check_shared accepted the text style {name}"),
+            },
+            None => Cow::Owned(text.letters().unwrap_or_default()),
+        }
     }
 
     /// The color itself, or the one its token holds.
@@ -211,7 +253,7 @@ impl Doc {
             Color::Hex(hex) => hex,
             Color::Token(name) => match self.tokens.get(name) {
                 Some(TokenValue::Color(hex)) => hex,
-                _ => unreachable!("check_tokens accepted ${name} as a color"),
+                _ => unreachable!("check_shared accepted ${name} as a color"),
             },
         }
     }
@@ -222,7 +264,7 @@ impl Doc {
             Measure::Px(number) => number.get(),
             Measure::Token(name) => match self.tokens.get(name) {
                 Some(TokenValue::Number(number)) => number.get(),
-                _ => unreachable!("check_tokens accepted ${name} as a number"),
+                _ => unreachable!("check_shared accepted ${name} as a number"),
             },
         }
     }
@@ -269,7 +311,10 @@ pub(crate) fn styles(node: &Node) -> Vec<Style<'_>> {
                 .chain(shadows)
                 .collect()
         }
-        Node::Text(n) => vec![color("color", &n.color), measure("size", &n.size)],
+        Node::Text(n) => {
+            let size = n.size.iter().map(|size| measure("size", size));
+            [color("color", &n.color)].into_iter().chain(size).collect()
+        }
         Node::Vector(n) => fill_and_stroke(n.fill.as_ref(), n.stroke.as_ref())
             .chain([measure("strokeWidth", &n.stroke_width)])
             .collect(),
@@ -303,10 +348,10 @@ mod tests {
         let text = doc.to_json();
         assert_eq!(
             serde_json::from_str::<Value>(&text).expect("json"),
-            json!({ "version": 1, "name": "Untitled", "tokens": {}, "roots": [], "nodes": {} })
+            json!({ "version": 2, "name": "Untitled", "tokens": {}, "textStyles": {}, "roots": [], "nodes": {} })
         );
         assert!(
-            text.ends_with("}\n") && text.contains("\n  \"version\": 1"),
+            text.ends_with("}\n") && text.contains("\n  \"version\": 2"),
             "readable, one property per line: {text}"
         );
         assert_eq!(Doc::from_json(&text).expect("loads"), doc);
@@ -345,18 +390,20 @@ mod tests {
         let error = Doc::from_json(r#"{ "version": 1"#).expect_err("cut off").to_string();
         assert!(error.starts_with("This is not a valid Magenta document"), "{error}");
         let mut newer = doc(&[], json!({}));
-        newer["version"] = json!(2);
+        newer["version"] = json!(3);
         assert!(refused(&newer).contains("newer version of Magenta"));
+        newer["version"] = json!(0);
+        assert!(refused(&newer).contains("0 is not a version"));
     }
 
     /// A newer file has things this version does not know. The version is the reason, so it comes first.
     #[test]
     fn a_newer_file_says_so_before_anything_else() {
         let mut newer = doc(&["a"], json!({ "a": { "id": "a", "name": "A", "type": "ellipse" } }));
-        newer["version"] = json!(2);
+        newer["version"] = json!(3);
         newer["components"] = json!({});
         assert!(
-            refused(&newer).contains("version 2 needs a newer version of Magenta"),
+            refused(&newer).contains("version 3 needs a newer version of Magenta"),
             "{}",
             refused(&newer)
         );

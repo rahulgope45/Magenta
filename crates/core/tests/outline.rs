@@ -66,6 +66,7 @@ fn nests_nodes_in_order_and_leaves_out_defaults() {
         read(&doc, Part::All, PLENTY).0,
         json!({
             "tokens": { "brand": "#D6006C" },
+            "textStyles": {},
             "nodes": [{ "id": "card", "type": "frame", "name": "Card", "layout": "row", "fill": "$brand", "children": [
                 { "id": "a", "type": "text", "name": "A", "text": "Hi", "size": 20 },
                 { "id": "b", "type": "text", "name": "B", "text": "" },
@@ -83,7 +84,7 @@ fn an_empty_design_reads_as_one() {
             PLENTY
         )
         .0,
-        json!({ "tokens": {}, "nodes": [] })
+        json!({ "tokens": {}, "textStyles": {}, "nodes": [] })
     );
 }
 

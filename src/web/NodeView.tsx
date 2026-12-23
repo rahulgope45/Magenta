@@ -2,7 +2,8 @@ import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties }
 import type { Node } from './generated/Node.ts'
 import type { TextNode } from './generated/TextNode.ts'
 import { boxShadow } from './shadow.ts'
-import { resolve, type Tokens } from './token.ts'
+import { letters, resolve, type Styles, type Tokens } from './token.ts'
+import { isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
 
 type Layout = 'none' | 'row' | 'column'
@@ -59,23 +60,25 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
         if (e.nativeEvent.isComposing) return
         if (e.key === 'Escape') finish(null)
         else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) finish(e.currentTarget.value)
+        else if (isUndo(e)) undoTyping(e)
       }} />
   )
 }
 
 /** Draws a node and what is inside it. Skipped when none of that changed: see tree.ts. */
-export const NodeView = memo(function NodeView({ branch, tokens, parent = 'none' }: { branch: Branch; tokens: Tokens; parent?: Layout }) {
+export const NodeView = memo(function NodeView({ branch, tokens, styles, parent = 'none' }: { branch: Branch; tokens: Tokens; styles: Styles; parent?: Layout }) {
   const { node, children } = branch
   const style: CSSProperties = { ...size(node, parent), opacity: node.opacity, boxSizing: 'border-box' }
   if (parent === 'none') Object.assign(style, { position: 'absolute', left: node.x, top: node.y })
   else style.position = 'relative'
 
   if (node.type === 'text') {
+    const { font, size, weight, lineHeight } = letters(styles, node)
     Object.assign(style, {
       // "Inter Variable" is the font that comes with the app.
-      fontFamily: `"${node.font} Variable", "${node.font}", system-ui, sans-serif`,
-      color: resolve(tokens, node.color), fontSize: resolve(tokens, node.size),
-      fontWeight: node.weight, lineHeight: node.lineHeight, textAlign: node.textAlign,
+      fontFamily: `"${font} Variable", "${font}", system-ui, sans-serif`,
+      color: resolve(tokens, node.color), fontSize: resolve(tokens, size),
+      fontWeight: weight, lineHeight, textAlign: node.textAlign,
       whiteSpace: node.w === 'hug' ? 'pre' : 'pre-wrap',
     })
     const edit = use(Editing)
@@ -101,5 +104,5 @@ export const NodeView = memo(function NodeView({ branch, tokens, parent = 'none'
       alignItems: FLEX[node.align], justifyContent: FLEX[node.justify],
     }),
   })
-  return <div data-id={node.id} style={style}>{children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} parent={node.layout} />)}</div>
+  return <div data-id={node.id} style={style}>{children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}</div>
 })

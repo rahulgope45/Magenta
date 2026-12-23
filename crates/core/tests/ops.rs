@@ -244,15 +244,25 @@ fn malformed_operations_say_which_and_why() {
     let cases = [
         (
             json!({ "op": "remove", "id": "card" }),
-            vec!["Operation 1", "remove", "create, update, move, delete or set_token"],
+            vec![
+                "Operation 1",
+                "remove",
+                "create, update, move, delete, set_token or set_text_style",
+            ],
         ),
         (
             json!({ "id": "card" }),
-            vec!["Operation 1", "create, update, move, delete or set_token"],
+            vec![
+                "Operation 1",
+                "create, update, move, delete, set_token or set_text_style",
+            ],
         ),
         (
             json!("delete"),
-            vec!["Operation 1", "create, update, move, delete or set_token"],
+            vec![
+                "Operation 1",
+                "create, update, move, delete, set_token or set_text_style",
+            ],
         ),
         (
             json!({ "op": "delete", "idd": "card" }),

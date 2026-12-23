@@ -162,6 +162,38 @@ impl Display for TokenName {
     }
 }
 
+/// The name of a text style.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct StyleName(Arc<str>);
+
+impl StyleName {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for StyleName {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        if is_name(&text) {
+            Ok(Self(text.into()))
+        } else {
+            Err(format!(
+                "{} is not a name for a text style; use letters, digits, _ or -",
+                shown(format_args!("{text:?}"))
+            ))
+        }
+    }
+}
+
+impl Display for StyleName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// A color: "#RRGGBB", "#RRGGBBAA", or a token such as "$primary".
 ///
 /// Hex text is checked first, so an invalid color cannot be made:

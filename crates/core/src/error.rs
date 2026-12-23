@@ -16,6 +16,7 @@ pub enum EditError {
         op: &'static str,
         message: String,
     },
+    /// A token or text style that is missing or does not fit where it is used.
     #[error("{0}")]
-    Token(String),
+    Shared(String),
 }

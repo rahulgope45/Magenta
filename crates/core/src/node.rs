@@ -2,7 +2,7 @@
 //! serde's `flatten` would drop the list of valid names from its errors.
 
 use crate::json::{Object, located, word};
-use crate::value::{Color, HexColor, Id, Measure, Number, Size, shown};
+use crate::value::{Color, HexColor, Id, Measure, Number, Size, StyleName, shown};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use serde_json::{Map, Value};
 
@@ -66,7 +66,24 @@ pub struct FrameNode {
     pub(crate) children: Vec<Id>,
 }
 
-/// A piece of text in one style.
+/// How the letters of many texts look. The color is not part of it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TextStyle {
+    #[serde(default = "inter", deserialize_with = "font")]
+    pub(crate) font: String,
+    #[serde(default = "body_size")]
+    pub(crate) size: Measure,
+    #[serde(default = "regular", deserialize_with = "weight")]
+    pub(crate) weight: u16,
+    /// A multiple of the font size.
+    #[serde(default = "body_line_height", deserialize_with = "line_height")]
+    pub(crate) line_height: Number,
+}
+
+/// A piece of text. Its letters look as its text style says, or as its own four properties do. It never has both,
+/// and never neither: see [`TextNode::settle`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -87,17 +104,84 @@ pub struct TextNode {
     pub(crate) text: String,
     #[serde(default = "ink")]
     pub(crate) color: Color,
-    #[serde(default = "inter", deserialize_with = "font")]
-    pub(crate) font: String,
-    #[serde(default = "body_size")]
-    pub(crate) size: Measure,
-    #[serde(default = "regular", deserialize_with = "weight")]
-    pub(crate) weight: u16,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) style: Option<StyleName>,
+    #[serde(default, deserialize_with = "own_font", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) font: Option<String>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) size: Option<Measure>,
+    #[serde(default, deserialize_with = "own_weight", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) weight: Option<u16>,
     /// A multiple of the font size.
-    #[serde(default = "body_line_height", deserialize_with = "line_height")]
-    pub(crate) line_height: Number,
+    #[serde(
+        default,
+        deserialize_with = "own_line_height",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) line_height: Option<Number>,
     #[serde(default, deserialize_with = "word")]
     pub(crate) text_align: TextAlign,
+}
+
+/// The properties of a text that a text style holds instead.
+pub(crate) const LETTERS: [&str; 4] = ["font", "size", "weight", "lineHeight"];
+
+/// Why a text cannot have this property of its own.
+pub(crate) fn comes_from(style: &StyleName, property: &str) -> String {
+    format!(
+        "\"{property}\" comes from the text style \"{style}\"; change that with set_text_style, or set style to null \
+         to give this text its own"
+    )
+}
+
+impl Default for TextStyle {
+    fn default() -> Self {
+        Self {
+            font: inter(),
+            size: body_size(),
+            weight: regular(),
+            line_height: body_line_height(),
+        }
+    }
+}
+
+impl TextNode {
+    /// Fills in the defaults of a text without a style, and refuses letters of its own beside one.
+    fn settle(mut self) -> Result<Self, String> {
+        let Some(style) = &self.style else {
+            let usual = TextStyle::default();
+            self.font.get_or_insert(usual.font);
+            self.size.get_or_insert(usual.size);
+            self.weight.get_or_insert(usual.weight);
+            self.line_height.get_or_insert(usual.line_height);
+            return Ok(self);
+        };
+        let own = [
+            self.font.is_some(),
+            self.size.is_some(),
+            self.weight.is_some(),
+            self.line_height.is_some(),
+        ];
+        match LETTERS.iter().zip(own).find(|(_, own)| *own) {
+            Some((name, _)) => Err(comes_from(style, name)),
+            None => Ok(self),
+        }
+    }
+
+    /// Its own letters. `None` when it has a text style.
+    pub(crate) fn letters(&self) -> Option<TextStyle> {
+        Some(TextStyle {
+            font: self.font.clone()?,
+            size: self.size.clone()?,
+            weight: self.weight?,
+            line_height: self.line_height?,
+        })
+    }
 }
 
 /// One SVG path, such as an icon.
@@ -253,8 +337,8 @@ impl Node {
                 "gap", "padding", "align", "justify", "clip", "shadows", "children",
             ],
             Self::Text(_) => &[
-                "id", "name", "type", "x", "y", "w", "h", "opacity", "text", "color", "font", "size", "weight",
-                "lineHeight", "textAlign",
+                "id", "name", "type", "x", "y", "w", "h", "opacity", "text", "color", "style", "font", "size",
+                "weight", "lineHeight", "textAlign",
             ],
             Self::Vector(_) => &[
                 "id", "name", "type", "x", "y", "w", "h", "opacity", "fill", "stroke", "strokeWidth", "viewBox", "path",
@@ -271,7 +355,10 @@ impl<'de> Deserialize<'de> for Node {
         let rest = Value::Object(map);
         match kind.as_str() {
             Some("frame") => located(rest).map(Self::Frame),
-            Some("text") => located(rest).map(Self::Text),
+            Some("text") => {
+                let text: TextNode = located(rest)?;
+                text.settle().map(Self::Text).map_err(D::Error::custom)
+            }
             Some("vector") => located(rest).map(Self::Vector),
             _ => Err(D::Error::custom(format!(
                 "{} is not a type of node; use frame, text or vector",
@@ -362,6 +449,16 @@ fn blur<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> 
 fn weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u16, D::Error> {
     let whole = |n: f64| (100.0..=900.0).contains(&n) && n.fract() == 0.0;
     number_where(deserializer, "from 100 to 900, without decimals", whole).map(|n| n.get() as u16)
+}
+
+fn own_font<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    font(deserializer).map(Some)
+}
+fn own_line_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Number>, D::Error> {
+    line_height(deserializer).map(Some)
+}
+fn own_weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
+    weight(deserializer).map(Some)
 }
 
 fn view_box<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[Number; 4], D::Error> {
@@ -472,6 +569,8 @@ mod tests {
             let mut names = node.property_names().to_vec();
             names.sort_unstable();
             let mut keys: Vec<&str> = json.as_object().expect("object").keys().map(String::as_str).collect();
+            // Not in a full text, because it replaces four of the others.
+            keys.extend((node.kind() == "text").then_some("style"));
             keys.sort_unstable();
             assert_eq!(names, keys);
         }
