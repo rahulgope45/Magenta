@@ -1,0 +1,297 @@
+//! Makes the small copies of pictures, and gives them to the window at an address of their own: `picture://localhost/<name>`.
+//!
+//! The canvas never gets an original. Four photos of 24 megapixels took 370 MB there, and small ones take 50.
+
+use gdk_pixbuf::Pixbuf;
+use magenta_core::is_picture_name;
+use magenta_store::{Pictures, read_picture};
+use serde_json::Value;
+use std::{collections::HashMap, mem, path::Path, sync::Arc, thread};
+use tauri::{
+    UriSchemeResponder,
+    http::{Request, Response, StatusCode, header},
+};
+use webkit2gtk::glib;
+
+/// The longest side of a small copy, in pixels. Enough for a photo across a page on a sharp screen.
+const SMALL: i32 = 2_000;
+
+const MAX_PIXELS: i64 = 100_000_000;
+
+/// The small copy of a picture, upright, and without the motion of an animated one. It is a JPEG if the original is,
+/// or a PNG for sharp edges and what can be seen through.
+///
+/// # Errors
+/// Says why the file cannot be read.
+pub fn shrink(file: &Path) -> Result<Vec<u8>, String> {
+    let (format, width, height) = Pixbuf::file_info(file).ok_or("This computer cannot open it.")?;
+    if i64::from(width) * i64::from(height) > MAX_PIXELS {
+        return Err("It has more than 100 megapixels.".to_owned());
+    }
+    let read = if width.max(height) > SMALL {
+        Pixbuf::from_file_at_scale(file, SMALL, SMALL, true)
+    } else {
+        Pixbuf::from_file(file)
+    };
+    let read = read.map_err(|error| format!("{}.", error.message().trim_end_matches('.')))?;
+    // The camera says which way was up.
+    let small = read.apply_embedded_orientation().unwrap_or(read);
+    let is_photo = format.name().is_some_and(|name| name != "png") && !small.has_alpha();
+    let written = if is_photo {
+        small.save_to_bufferv("jpeg", &[("quality", "88")])
+    } else {
+        small.save_to_bufferv("png", &[("compression", "3")])
+    };
+    written.map_err(|error| error.message().to_owned())
+}
+
+/// Keeps every picture that an agent names with the whole path of a file, and puts its short name in the operations.
+/// What makes no sense stays as it is, so that the format can say what is allowed.
+///
+/// # Errors
+/// Says which operation names a picture that cannot be used, and why.
+pub fn keep_named(pictures: &Pictures, ops: &mut Value) -> Result<(), String> {
+    // One photo is often in many frames, and each can be 50 MB.
+    let mut kept: HashMap<String, String> = HashMap::new();
+    for (i, op) in ops.as_array_mut().into_iter().flatten().enumerate() {
+        let Some(name) = op.get("op").and_then(Value::as_str).map(str::to_owned) else {
+            continue;
+        };
+        let place = if name == "create" {
+            "/node/picture/file"
+        } else {
+            "/props/picture/file"
+        };
+        let Some(Value::String(file)) = op.pointer_mut(place) else {
+            continue;
+        };
+        if let Some(short) = kept.get(file) {
+            file.clone_from(short);
+            continue;
+        }
+        let refused = |reason: String| format!("Operation {i} ({name}): picture.file: {reason}");
+        if Path::new(file).is_absolute() {
+            let short = keep_file(pictures, Path::new(file)).map_err(refused)?;
+            kept.insert(mem::replace(file, short.clone()), short);
+        } else if is_picture_name(file) && !pictures.has(file) {
+            return Err(refused(format!(
+                "There is no picture called \"{file}\" yet. Use the whole path of the file."
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Keeps a file from anywhere on this computer, and gives back its short name.
+pub fn keep_file(pictures: &Pictures, path: &Path) -> Result<String, String> {
+    let bytes = read_picture(path).map_err(|e| e.to_string())?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    pictures.keep(&name, &bytes, shrink).map_err(|e| e.to_string())
+}
+
+/// Answers the window's request for a picture, away from the main thread.
+pub fn answer(pictures: Arc<Pictures>, request: &Request<Vec<u8>>, responder: UriSchemeResponder) {
+    let name = name_in(request.uri().path());
+    thread::spawn(move || {
+        responder.respond(match pictures.small(&name, shrink) {
+            Ok(bytes) => {
+                // What it is, whatever its name says: the small copy of a WebP is not one.
+                let kind = if bytes.starts_with(b"\x89PNG") {
+                    "image/png"
+                } else {
+                    "image/jpeg"
+                };
+                let mut response = Response::new(bytes);
+                response
+                    .headers_mut()
+                    .insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
+                response
+            }
+            Err(error) => {
+                let mut response = Response::new(error.to_string().into_bytes());
+                *response.status_mut() = StatusCode::NOT_FOUND;
+                response
+            }
+        });
+    });
+}
+
+/// The name in an address, where a space is written as `%20`. Empty if it makes no sense, which no picture is called.
+fn name_in(path: &str) -> String {
+    let name = glib::Uri::unescape_string(path.trim_start_matches('/'), None::<&str>);
+    name.map(Into::into).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gdk_pixbuf::Colorspace;
+    use serde_json::json;
+    use std::{env, fs, path::PathBuf, process};
+
+    /// A file of its own for one test, removed when the test ends.
+    struct File(PathBuf);
+
+    impl File {
+        fn new(test: &str, bytes: &[u8]) -> Self {
+            let path = env::temp_dir().join(format!("magenta-test-{}-{test}", process::id()));
+            fs::write(&path, bytes).expect("writes");
+            Self(path)
+        }
+
+        fn info(&self) -> (String, i32, i32) {
+            let (format, width, height) = Pixbuf::file_info(&self.0).expect("is a picture");
+            (format.name().expect("has a name").into(), width, height)
+        }
+    }
+
+    impl Drop for File {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.0);
+        }
+    }
+
+    fn picture(kind: &str, alpha: bool, (width, height): (i32, i32), options: &[(&str, &str)]) -> Vec<u8> {
+        let picture = Pixbuf::new(Colorspace::Rgb, alpha, 8, width, height).expect("has room");
+        picture.fill(0xd600_6c80);
+        picture.save_to_bufferv(kind, options).expect("writes")
+    }
+
+    fn shrunk(test: &str, bytes: &[u8]) -> (String, i32, i32) {
+        let small = shrink(&File::new(test, bytes).0).expect("reads");
+        File::new(&format!("{test}-small"), &small).info()
+    }
+
+    #[test]
+    fn a_large_picture_gets_smaller_and_a_small_one_keeps_its_size() {
+        let of = |kind, size| picture(kind, false, size, &[]);
+        assert_eq!(
+            shrunk("wide", &of("jpeg", (3_000, 1_500))),
+            ("jpeg".to_owned(), 2_000, 1_000)
+        );
+        assert_eq!(
+            shrunk("high", &of("png", (1_000, 4_000))),
+            ("png".to_owned(), 500, 2_000)
+        );
+        assert_eq!(shrunk("small", &of("jpeg", (30, 20))), ("jpeg".to_owned(), 30, 20));
+    }
+
+    #[test]
+    fn what_can_be_seen_through_stays_so() {
+        let file = File::new("clear", &picture("png", true, (30, 20), &[]));
+        let small = File::new("clear-small", &shrink(&file.0).expect("reads"));
+        assert!(Pixbuf::from_file(&small.0).expect("reads").has_alpha());
+    }
+
+    /// The camera held its side up, and wrote that down instead of turning the picture.
+    #[test]
+    fn a_turned_photo_is_put_upright() {
+        let mut photo = picture("jpeg", false, (40, 20), &[]);
+        // After the first two bytes: a block with nothing in it but "orientation: 6".
+        let tag = b"\xff\xe1\0\x22Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        photo.splice(2..2, tag.iter().copied());
+        assert_eq!(shrunk("turned", &photo), ("jpeg".to_owned(), 20, 40));
+    }
+
+    #[test]
+    fn a_file_that_is_no_picture_says_so() {
+        let file = File::new("wrong", b"\xff\xd8\xff not a picture");
+        assert!(shrink(&file.0).is_err());
+    }
+
+    /// A folder with a designs folder in it and photos beside that, removed when the test ends.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(test: &str) -> (Self, Pictures) {
+            let path = env::temp_dir().join(format!("magenta-test-{}-{test}", process::id()));
+            fs::create_dir_all(path.join("designs")).expect("creates");
+            let pictures = Pictures::new(&path.join("designs"));
+            (Self(path), pictures)
+        }
+
+        fn photo(&self, name: &str, width: i32) -> String {
+            let path = self.0.join(name);
+            fs::write(&path, picture("jpeg", false, (width, 10), &[])).expect("writes");
+            path.to_str().expect("is text").to_owned()
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn an_agent_names_a_file_and_the_design_gets_its_short_name() {
+        let (scratch, pictures) = Scratch::new("photo-agent");
+        let (beach, wood) = (scratch.photo("My beach.JPEG", 10), scratch.photo("wood.jpg", 20));
+        let mut ops = json!([
+            { "op": "create", "node": { "id": "a", "picture": { "file": beach, "zoom": 2 } } },
+            { "op": "update", "id": "b", "props": { "picture": { "file": wood } } },
+            { "op": "update", "id": "c", "props": { "picture": { "file": beach } } },
+            { "op": "update", "id": "d", "props": { "picture": null, "name": "/tmp/a.jpg" } },
+            { "op": "delete", "id": "e" },
+        ]);
+        keep_named(&pictures, &mut ops).expect("keeps");
+        assert_eq!(ops[0]["node"]["picture"], json!({ "file": "My beach.jpg", "zoom": 2 }));
+        assert_eq!(ops[1]["props"]["picture"]["file"], "wood.jpg");
+        assert_eq!(ops[2]["props"]["picture"]["file"], "My beach.jpg");
+        assert_eq!(ops[3]["props"], json!({ "picture": null, "name": "/tmp/a.jpg" }));
+        let once = ops.clone();
+        keep_named(&pictures, &mut ops).expect("short names stay");
+        assert_eq!(ops, once);
+    }
+
+    #[test]
+    fn an_agent_hears_which_picture_is_wrong_and_why() {
+        let (scratch, pictures) = Scratch::new("photo-agent-wrong");
+        let photo = scratch.photo("a.jpg", 10);
+        let refused = |file: &str| {
+            let node = json!({ "id": "a", "picture": { "file": file } });
+            let mut ops = json!([{ "op": "delete", "id": "e" }, { "op": "create", "node": node }]);
+            keep_named(&pictures, &mut ops).expect_err("refused")
+        };
+        let gone = refused("/nowhere/a.jpg");
+        assert!(
+            gone.starts_with("Operation 1 (create): picture.file: Could not read \"/nowhere/a.jpg\""),
+            "{gone}"
+        );
+        assert_eq!(
+            refused("a.jpg"),
+            "Operation 1 (create): picture.file: There is no picture called \"a.jpg\" yet. Use the whole path of the file."
+        );
+        fs::write(&photo, "words").expect("writes");
+        assert!(refused(&photo).ends_with("is not a JPEG, PNG or WebP picture."));
+    }
+
+    /// Everything that is not a file on this computer is for the format to refuse, with its own message.
+    #[test]
+    fn what_makes_no_sense_is_passed_on() {
+        let (_scratch, pictures) = Scratch::new("photo-agent-odd");
+        for ops in [
+            json!(null),
+            json!([1, { "op": "create" }]),
+            json!([{ "op": "create", "node": { "picture": 5 } }]),
+            json!([{ "op": "create", "node": { "picture": { "file": 5 } } }]),
+            json!([{ "op": "create", "node": { "picture": { "file": "../a.jpg" } } }]),
+        ] {
+            let mut same = ops.clone();
+            keep_named(&pictures, &mut same).expect("passes on");
+            assert_eq!(same, ops);
+        }
+    }
+
+    #[test]
+    fn an_address_has_the_name_of_a_picture() {
+        assert_eq!(name_in("/Beach%20at%206%20%282%29.jpg"), "Beach at 6 (2).jpg");
+        assert_eq!(name_in("/caf%C3%A9.png"), "café.png");
+        assert_eq!(
+            name_in("/%2E%2E%2FBrand.json"),
+            "../Brand.json",
+            "refused by the folder"
+        );
+        assert_eq!(name_in("/%ZZ"), "");
+    }
+}

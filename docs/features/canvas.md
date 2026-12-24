@@ -9,6 +9,7 @@
 - Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is a page, or has opacity, blur, blending or rotation itself
 - Pan (scroll), zoom (Ctrl+scroll), select
 - A layer list, as follows
+- Photos in frames, as follows
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z)
 - Editing by hand, as follows
 
@@ -20,6 +21,14 @@
 - Double-click a name, or press F2 on it, to change it. Enter or a click elsewhere saves, Escape or an empty name leaves it as it was. A name that could not be saved opens again with what was typed. If the layer goes away meanwhile, Magenta says so.
 - Which frames are open is not saved.
 - Memory with 500 layers: 345 to 350 MB folded, where the old list took 344 to 355. With all 100 frames unfolded, 370 to 375 MB.
+
+## Photos
+A photo is part of a frame: it fills it, over the fill and under what is in the frame. What does not fit is cut off.
+- **Drop** a JPEG, PNG or WebP on the canvas, or several. On a photo or on an empty box in a page, it goes into that one. Anywhere else it is a new layer in the frame there, at most 800 px and no larger than the frame. An outline shows which frame is meant.
+- **Paste** a copied image, such as a screenshot. It goes to the middle of the canvas, or into the selected frame if that is empty. A file copied in the file manager cannot be pasted: WebKit does not say which one it is.
+- **Crop** by double-clicking a photo. Drag it, and zoom with the wheel or the slider, up to 10 times. Enter or a click elsewhere saves it as one step, Escape puts it back.
+- A photo that is gone shows grey stripes. The side panel has the name of the file, and takes it out of the frame.
+- The canvas gets a copy of at most 2,000 px: see [storage](storage.md).
 
 ## Editing by hand
 A nudge of a gap, a color or a word should not need a request to an agent.

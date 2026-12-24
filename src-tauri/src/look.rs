@@ -6,7 +6,7 @@
 use crate::{MAIN, state::Sight};
 use cairo::{Context, Extend, Format, ImageSurface};
 use magenta_agent::{Answer, Reply};
-use magenta_core::{Crop, Doc, Drawing, Findings};
+use magenta_core::{Area, Crop, Doc, Drawing, Findings, Id};
 use serde::Serialize;
 use std::{
     sync::{
@@ -44,8 +44,24 @@ pub struct Look {
 struct Job {
     window: String,
     sight: Sight,
-    measured: Option<(Crop, Findings)>,
+    measured: Option<Measured>,
     done: Sender<Result<Pixels, String>>,
+}
+
+struct Measured {
+    crop: Crop,
+    findings: Findings,
+    /// Kept for the texts that need a picture to be checked.
+    drawing: Drawing,
+}
+
+/// What the page does after it has measured the design.
+#[derive(Serialize)]
+pub struct Next {
+    /// The part of the design to show.
+    crop: Crop,
+    /// Texts to leave out of a picture for `look_words`, if any.
+    unclear: Vec<Id>,
 }
 
 /// The text of the answer.
@@ -59,8 +75,8 @@ struct Seen<'a> {
 
 impl Job {
     fn crop(&self) -> Result<Crop, String> {
-        let (crop, _) = self.measured.as_ref().ok_or("Send the measurements first")?;
-        Ok(*crop)
+        let measured = self.measured.as_ref().ok_or("Send the measurements first")?;
+        Ok(measured.crop)
     }
 }
 
@@ -103,7 +119,9 @@ impl Look {
         };
         let pixels = pixels?;
         let measured = lock(&self.job).as_mut().and_then(|job| job.measured.take());
-        let (shown, findings) = measured.ok_or_else(|| failed("it was not measured"))?;
+        let Measured {
+            crop: shown, findings, ..
+        } = measured.ok_or_else(|| failed("it was not measured"))?;
         let seen = Seen {
             design: design.as_str(),
             shown,
@@ -181,16 +199,36 @@ pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Doc
     look.job(&window, |job| Ok(job.sight.doc.clone()))
 }
 
-/// Says which part of the design to show.
+/// Checks the design, and says which part of it to show.
 #[tauri::command(async)]
-pub fn look_measured(window: WebviewWindow, look: Managed<'_, Look>, drawing: Drawing) -> Result<Crop, String> {
+pub fn look_measured(window: WebviewWindow, look: Managed<'_, Look>, drawing: Drawing) -> Result<Next, String> {
     // A copy, so that a picture that takes too long can be given up while this still runs.
     let (doc, id) = look.job(&window, |job| Ok((job.sight.doc.clone(), job.sight.id.clone())))?;
     let crop = doc.crop(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
     let findings = doc.check(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
     look.job(&window, |job| {
-        job.measured = Some((crop, findings));
-        Ok(crop)
+        let unclear = findings.contrast_not_checked.clone();
+        job.measured = Some(Measured {
+            crop,
+            findings,
+            drawing,
+        });
+        Ok(Next { crop, unclear })
+    })
+}
+
+/// Checks the contrast of the texts that the page has just left out, now that what is behind them can be seen.
+/// The page is `shrink` times smaller by then.
+#[tauri::command(async)]
+pub fn look_words(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) -> Result<(), String> {
+    let pixels = small_picture(&window, &look, shrink)?;
+    look.job(&window, |job| {
+        let measured = job.measured.as_mut().ok_or("Send the measurements first")?;
+        let (crop, findings) = (measured.crop, &mut measured.findings);
+        job.sight
+            .doc
+            .check_on_picture(findings, &measured.drawing, |area| pixels.of(area, crop));
+        Ok(())
     })
 }
 
@@ -205,12 +243,15 @@ pub fn look_ready(window: WebviewWindow, look: Managed<'_, Look>) -> Result<(), 
 /// behind glass, because WebKit leaves `backdrop-filter` out of pictures. The page is that many times smaller by then.
 #[tauri::command(async)]
 pub fn look_behind(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) -> Result<Response, String> {
-    let mut crop = look.job(&window, |job| job.crop())?;
+    Ok(Response::new(small_picture(&window, &look, shrink)?.for_page()))
+}
+
+fn small_picture(window: &WebviewWindow, look: &Look, shrink: u8) -> Result<Pixels, String> {
+    let mut crop = look.job(window, |job| job.crop())?;
     crop.scale /= f64::from(shrink.max(1));
     let (done, drawn) = mpsc::channel();
-    snapshot(&window, crop, done)?;
-    let pixels = drawn.recv_timeout(DRAW_TIME).map_err(|_| TOO_SLOW.to_owned())??;
-    Ok(Response::new(pixels.for_page()))
+    snapshot(window, crop, done)?;
+    drawn.recv_timeout(DRAW_TIME).map_err(|_| TOO_SLOW.to_owned())?
 }
 
 /// Sends a picture of the page. WebKit takes it on the main thread, which goes on meanwhile.
@@ -246,6 +287,9 @@ struct Pixels {
 
 const FORMAT: Format = Format::Rgb24;
 
+/// About as many pixels as are compared with one text.
+const MAX_PIXELS: usize = 4_000;
+
 impl Pixels {
     /// The part of the page with the design. A page is never captured smaller than its window.
     fn cut(page: &cairo::Surface, crop: Crop) -> Result<Self, cairo::Error> {
@@ -266,6 +310,29 @@ impl Pixels {
             stride,
             data,
         })
+    }
+
+    /// The colors in a part of the design, of which this picture shows `crop`. Of a large part only some, which is as good.
+    fn of(&self, area: Area, crop: Crop) -> Vec<[u8; 3]> {
+        let (width, height) = (f64::from(self.width), f64::from(self.height));
+        let (across, down) = (width / crop.w, height / crop.h);
+        // Whole pixels, and at least one.
+        let part = |start: f64, length: f64, scale: f64, all: f64| {
+            let from = (start * scale).floor().clamp(0.0, all) as usize;
+            from..((start + length) * scale).ceil().clamp(0.0, all) as usize
+        };
+        let columns = part(area.x - crop.x, area.w, across, width);
+        let rows = part(area.y - crop.y, area.h, down, height);
+        let step = (columns.len() * rows.len()).div_ceil(MAX_PIXELS).isqrt().max(1);
+        let stride = self.stride.unsigned_abs() as usize;
+        let pixel = |x: usize, y: usize| match self.data.get(y * stride + x * 4..)? {
+            [blue, green, red, ..] => Some([*red, *green, *blue]),
+            _ => None,
+        };
+        let places = rows
+            .step_by(step)
+            .flat_map(|y| columns.clone().step_by(step).map(move |x| (x, y)));
+        places.filter_map(|(x, y)| pixel(x, y)).collect()
     }
 
     /// As a page can put them on a canvas, after four bytes with the width. Cairo has blue first and nothing for alpha.
@@ -383,6 +450,33 @@ mod tests {
             (&pixels[..4], &pixels[156..160]),
             (&[255, 0, 0, 255][..], &[0, 0, 255, 255][..])
         );
+    }
+
+    /// Red on the left and blue on the right, in a picture at half the size of the design.
+    #[test]
+    fn the_colors_in_a_part_of_the_design_are_found_in_its_picture() {
+        let page = ImageSurface::create(Format::ARgb32, 500, 100).expect("creates");
+        let context = Context::new(&page).expect("draws");
+        for (x, red, blue) in [(0.0, 1.0, 0.0), (250.0, 0.0, 1.0)] {
+            context.set_source_rgb(red, 0.0, blue);
+            context.rectangle(x, 0.0, 250.0, 100.0);
+            context.fill().expect("fills");
+        }
+        let crop = Crop {
+            x: -100.0,
+            y: 50.0,
+            w: 1_000.0,
+            h: 200.0,
+            scale: 0.5,
+        };
+        let pixels = Pixels::cut(&page, crop).expect("cuts");
+        let colors = |x: f64, w: f64| pixels.of(Area { x, y: 60.0, w, h: 20.0 }, crop);
+        assert_eq!(colors(0.0, 40.0), vec![[255, 0, 0]; 20 * 10]);
+        assert_eq!(colors(400.0, 1.0), vec![[0, 0, 255]; 10]);
+        assert_eq!(colors(2_000.0, 40.0), Vec::<[u8; 3]>::new(), "not in the picture");
+        let all = colors(-100.0, 1_000.0);
+        assert!((1_000..=2 * MAX_PIXELS).contains(&all.len()), "{}", all.len());
+        assert_eq!(all.iter().filter(|color| **color == [255, 0, 0]).count() * 2, all.len());
     }
 
     #[test]

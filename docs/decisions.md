@@ -135,6 +135,24 @@ Every layer has `blur`, `blend` and `rotation`; a frame has `glass`, and `clip` 
 | A picture with 12 glass cards within 1 s | 0.4 s, and 0.5 s for all four pages with 48. A flower of 19 glass petals over each other takes 1.7 s |
 | No limit was set: dragging a layer in one of those pages | Median 24 to 31 ms for each frame |
 
+## 28. Pictures (2026-12-25)
+A frame has a `picture`: the name of a file, the part that shows, and a zoom. The format is version 5; older files open, and are written as version 5 at the next change.
+
+- **Not a kind of fill** and not a new kind of layer: see the [plan](plans/09c-pictures.md).
+- **The canvas gets small copies,** at most 2,000 px and without motion, from `picture://localhost/<name>`. The page may load pictures from there and from itself, and nowhere else.
+- **`gdk-pixbuf` makes them,** as a direct dependency that Tauri already brings.
+- **The app starts itself once more** with a setting for glibc (`memory.rs`). Without it, glibc keeps the memory of large photos after they are done: 428 to 466 MB on the day four are added, so over the limit. It reads the setting only when a program starts, and changing it later takes `unsafe` code, which this project forbids.
+- **An agent names a whole path** and the app writes the short name. Files are kept before the edit and without holding the design, so the user never waits. When the edit is then refused, the file stays, and trying again costs nothing.
+- **Contrast on photos, gradients and glass** is read from a picture without the words that are unclear. More than a fifth of the pixels behind a text must have too little contrast before it is reported.
+- **A file copied in the file manager cannot be pasted.** WebKit hides which one it is, and asking GTK takes `gtk` as a direct dependency.
+
+| Limit | Result in the finished app |
+|---|---|
+| 450 MB with four rich pages and a photo on each | 386 MB, and 389 after four looks, in two runs. 327 to 331 without the photos |
+| As smooth as without photos | Panning: median 17 ms for each frame, both ways. Zooming right after opening: 26 to 27 ms, and 26 without. The worst frame was 53 ms in one run of two, and 34 without |
+| A picture for an agent with four photos within 1 s | 0.83 to 0.9 s, and 0.66 s without the photos. The setting for glibc costs 0.05 to 0.1 s of it |
+| A dropped photo of 24 megapixels on the canvas within 1 s | 0.54 s, and no frame longer than 22 ms meanwhile |
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

@@ -26,7 +26,7 @@
           "id": { "$ref": "#/$defs/id" },
           "props": {
             "type": "object",
-            "description": "Any properties of that type of node, except id, type and children. Null sets the default, or removes a fill or stroke."
+            "description": "Any properties of that type of node, except id, type and children. Null sets the default, or removes a fill, picture or stroke."
           }
         },
         "required": ["op", "id", "props"],
@@ -123,6 +123,18 @@
       "required": ["type", "stops"],
       "additionalProperties": false
     },
+    "picture": {
+      "type": "object",
+      "description": "Fills the frame, over its fill. x, y and zoom choose the part that shows.",
+      "properties": {
+        "file": { "type": "string", "description": "The whole path of a JPEG, PNG or WebP. Magenta keeps a copy." },
+        "x": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
+        "zoom": { "type": "number", "minimum": 1, "maximum": 10, "default": 1 }
+      },
+      "required": ["file"],
+      "additionalProperties": false
+    },
     "blur": {
       "type": "number",
       "minimum": 0,
@@ -190,6 +202,7 @@
         "blend": { "$ref": "#/$defs/blend", "default": "normal" },
         "rotation": { "type": "number", "default": 0, "description": "Degrees, clockwise." },
         "fill": { "$ref": "#/$defs/fill" },
+        "picture": { "$ref": "#/$defs/picture" },
         "stroke": { "$ref": "#/$defs/fill" },
         "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
         "radius": { "$ref": "#/$defs/measure", "default": 0 },

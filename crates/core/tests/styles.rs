@@ -184,7 +184,7 @@ fn a_file_of_the_first_version_opens_and_is_saved_as_the_newest() {
         "nodes": { "t": { "id": "t", "name": "T", "type": "text", "text": "Hi", "size": 20 } } }"#;
     let doc = Doc::from_json(old).expect("opens");
     let new = to_value(&doc);
-    assert_eq!((&new["version"], &new["textStyles"]), (&json!(4), &json!({})));
+    assert_eq!((&new["version"], &new["textStyles"]), (&json!(5), &json!({})));
     assert_eq!(letters(&doc, "t"), [json!("Inter"), json!(20), json!(400), json!(1.4)]);
 }
 

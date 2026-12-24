@@ -114,6 +114,13 @@ impl Paint {
         }
     }
 
+    fn from_pixel(rgb: [u8; 3]) -> Self {
+        Self {
+            rgb: rgb.map(|part| f64::from(part) / 255.0),
+            alpha: 1.0,
+        }
+    }
+
     fn over(self, below: Self) -> Self {
         let rest = 1.0 - self.alpha;
         Self {
@@ -198,6 +205,9 @@ pub(crate) fn contrast<'doc>(
             return Contrast::Unclear;
         }
         let Some(frame) = parent else { break };
+        if frame.picture.is_some() && !are_opaque(&pairs) {
+            return Contrast::Unclear;
+        }
         if let Some(fill) = frame
             .fill
             .as_ref()
@@ -221,10 +231,7 @@ pub(crate) fn contrast<'doc>(
     if !are_opaque(&pairs) {
         return Contrast::Unclear;
     }
-    let letters = doc.letters(text);
-    let size = doc.measure(&letters.size);
-    let large = size >= 24.0 || (size >= 18.66 && letters.weight >= 700);
-    let needs = if large { 3.0 } else { 4.5 };
+    let needs = needs(doc, text);
     let fine = pairs.iter().filter(|pair| pair.ratio() >= needs).count();
     // Between a lighter and a darker color there is one that is as light as the text.
     let lighter = pairs.iter().filter(|pair| pair.is_lighter()).count();
@@ -238,6 +245,83 @@ pub(crate) fn contrast<'doc>(
         },
         _ if fine == pairs.len() && (lighter == 0 || lighter == pairs.len()) => Contrast::Fine,
         _ => Contrast::Unclear,
+    }
+}
+
+/// Large words need less, as WCAG 2 says.
+fn needs(doc: &Doc, text: &TextNode) -> f64 {
+    let letters = doc.letters(text);
+    let size = doc.measure(&letters.size);
+    let large = size >= 24.0 || (size >= 18.66 && letters.weight >= 700);
+    if large { 3.0 } else { 4.5 }
+}
+
+/// How much of what is behind a text may have too little contrast. A thin line or a few bright leaves are no trouble.
+const MAX_HARD: f64 = 0.2;
+
+pub(crate) enum OnPicture {
+    Fine,
+    Hard {
+        /// The part of what is behind the text that has too little contrast, from 0 to 1.
+        share: f64,
+        needs: f64,
+        text: Paint,
+        /// One of the colors there that have too little.
+        such_as: Paint,
+    },
+    /// Its colors mix with others, or nothing of what is behind it was seen.
+    Unclear,
+}
+
+/// Compares a text with the pixels behind it, from a picture without the text.
+pub(crate) fn contrast_on_picture<'doc>(
+    doc: &'doc Doc,
+    text: &'doc TextNode,
+    layers: &Layers<'doc>,
+    pixels: &[[u8; 3]],
+) -> OnPicture {
+    let changed = |node: &Node| node.mixes_colors() || node.is_tilted();
+    // A frame that can be seen through fades the words together with what is behind them in it. Only the result is in the
+    // pixels, and not how much of it is the frame.
+    let unclear = |frame: &FrameNode| frame.opacity.get() < 1.0 || changed(&doc.nodes[&frame.id]);
+    if pixels.is_empty() || changed(&doc.nodes[&text.id]) || layers.around(&text.id).any(unclear) {
+        return OnPicture::Unclear;
+    }
+    let needs = needs(doc, text);
+    // For each color of the text, the pixels that it has too little contrast with.
+    let hard = doc.colors(&text.color).map(|color| {
+        let paint = Paint::new(color).faded(text.opacity.get());
+        let pairs = pixels.iter().map(|pixel| {
+            let behind = Paint::from_pixel(*pixel);
+            Pair {
+                front: paint.over(behind),
+                behind,
+            }
+        });
+        (
+            Paint::new(color),
+            pairs.filter(|pair| pair.ratio() < needs).collect::<Vec<_>>(),
+        )
+    });
+    let hard: Vec<(Paint, Vec<Pair>)> = hard.collect();
+    let share = |pairs: &Vec<Pair>| pairs.len() as f64 / pixels.len() as f64;
+    if hard.iter().all(|(_, pairs)| share(pairs) <= MAX_HARD) {
+        return OnPicture::Fine;
+    }
+    let best = hard.iter().min_by_key(|(_, pairs)| pairs.len());
+    match best {
+        Some((text, pairs)) if share(pairs) > MAX_HARD => {
+            let mut behind: Vec<Paint> = pairs.iter().map(|pair| pair.behind).collect();
+            behind.sort_by(|a, b| a.luminance().total_cmp(&b.luminance()));
+            OnPicture::Hard {
+                share: share(pairs),
+                needs,
+                text: *text,
+                such_as: behind[behind.len() / 2],
+            }
+        }
+        // One end of a gradient can be read, and the other cannot.
+        _ => OnPicture::Unclear,
     }
 }
 
@@ -300,8 +384,8 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     if layers.touching(Some(id), usize::MAX, near).any(inside) {
         return Behind::Unclear;
     }
-    if touches && node.glass() > 0.0 {
-        // Also without a fill, it spreads what is next to the words under them.
+    if touches && (node.glass() > 0.0 || frame.picture.is_some()) {
+        // Also without a fill, glass spreads what is next to the words under them.
         return Behind::Unclear;
     }
     let Some(fill) = frame.fill.as_ref().filter(|_| touches) else {

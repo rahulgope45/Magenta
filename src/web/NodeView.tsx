@@ -1,10 +1,12 @@
 import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { Fill } from './generated/Fill.ts'
 import type { Node } from './generated/Node.ts'
+import type { Picture } from './generated/Picture.ts'
 import type { Shape } from './generated/Shape.ts'
 import type { TextNode } from './generated/TextNode.ts'
 import { css, even, line } from './gradient.ts'
-import { boxShadow } from './shadow.ts'
+import { address } from './picture.ts'
+import { boxShadow, needsBox } from './shadow.ts'
 import { letters, resolve, type Styles, type Tokens } from './token.ts'
 import { isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
@@ -90,6 +92,17 @@ const ClipShape = ({ id, shape: { path, viewBox: [left, top, w, h] } }: { id: st
   <svg className="cut" aria-hidden="true"><clipPath id={id} clipPathUnits="objectBoundingBox"><path d={path} transform={`scale(${1 / w} ${1 / h}) translate(${-left} ${-top})`} /></clipPath></svg>
 )
 
+/** Fills the frame. Zooming is around the same point as the part that is shown, so that 0 and 1 stay the edges. */
+function Photo({ picture: { file, x, y, zoom } }: { picture: Picture }) {
+  const part = `${x * 100}% ${y * 100}%`
+  return (
+    <div className="photo">
+      <img src={address(file)} alt="" draggable={false} style={{ objectPosition: part, transformOrigin: part, ...(zoom !== 1 && { scale: String(zoom) }) }}
+        onError={(e) => { e.currentTarget.parentElement!.dataset.missing = '' }} />
+    </div>
+  )
+}
+
 /** Draws a node and what is inside it. Skipped when none of that changed: see tree.ts. */
 export const NodeView = memo(function NodeView({ branch, tokens, styles, parent = 'none' }: { branch: Branch; tokens: Tokens; styles: Styles; parent?: Layout }) {
   const { node, children } = branch, blend = node.blend === 'normal' ? undefined : node.blend
@@ -141,7 +154,8 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const content = (
     <>
       {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
-      {typeof node.stroke === 'object' && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>}
+      {node.picture && <Photo key={node.picture.file} picture={node.picture} />}
+      {needsBox(node) && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>}
       {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}
     </>
   )

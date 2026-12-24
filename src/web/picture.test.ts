@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Doc } from './generated/Doc.ts'
+import type { Node } from './generated/Node.ts'
+import { address, fit, panned, photoOps, zoomed, type Spot } from './picture.ts'
+import { grow } from './tree.ts'
+
+test('the address of a picture holds any name it can have', () => {
+  assert.equal(address('beach.jpg'), 'picture://localhost/beach.jpg')
+  assert.equal(address('50% off? #1 café.png'), 'picture://localhost/50%25%20off%3F%20%231%20caf%C3%A9.png')
+})
+
+const node = (id: string, children: string[] = []) => ({ id, name: id, type: 'frame', children }) as unknown as Node
+const tree = (...nodes: Node[]) => grow({ version: 5, name: 'T', tokens: {}, textStyles: {}, roots: [nodes[0]!.id], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
+const page = tree(node('page', ['photo', 'photo-3']), node('photo'), node('photo-3'))
+const beach = { file: 'My beach.jpg', w: 2000, h: 1000 }
+
+test('a photo keeps its shape and is no larger than there is room for', () => {
+  assert.deepEqual(fit({ w: 2000, h: 1000 }, { w: 800, h: 800 }), { w: 800, h: 400 })
+  assert.deepEqual(fit({ w: 1000, h: 2000 }, { w: 300, h: 500 }), { w: 250, h: 500 })
+  assert.deepEqual(fit({ w: 40, h: 30 }, { w: 800, h: 800 }), { w: 40, h: 30 })
+  assert.deepEqual(fit({ w: 2000, h: 1 }, { w: 800, h: 800 }), { w: 800, h: 1 })
+})
+test('a photo in a frame only changes what that frame shows', () => {
+  assert.deepEqual(photoOps(page, { into: 'photo', box: { w: 90, h: 90 } }, [beach]), { id: 'photo', ops: [{ op: 'update', id: 'photo', props: { picture: { file: 'My beach.jpg' } } }] })
+})
+test('an empty frame that is as large as what is in it gets a size, or nobody would see the photo', () => {
+  const props = (w: number | null, h: number | null) => (photoOps(page, { into: 'photo', box: { w, h } }, [beach]).ops[0] as { props: object }).props
+  const picture = { file: 'My beach.jpg' }
+  assert.deepEqual(props(null, null), { picture, w: 800, h: 400 })
+  assert.deepEqual(props(300, null), { picture, h: 150 })
+  assert.deepEqual(props(null, 300), { picture, w: 600 })
+})
+test('a frame that grows with what is in it is no limit for a new photo', () => {
+  const size = (spot: object) => { const { w, h, x } = (photoOps(page, { parent: 'page', x: 10, y: 10, ...spot } as Spot, [beach]).ops[0] as { node: { w: number; h: number; x?: number } }).node; return [w, h, x] }
+  assert.deepEqual(size({ index: 0, room: { w: null, h: 40 } }), [800, 400, undefined])
+  assert.deepEqual(size({ room: { w: null, h: null } }), [800, 400, -390])
+  assert.deepEqual(size({ room: { w: null, h: 200 } }), [400, 200, -190])
+})
+test('a new photo has its middle where it was dropped, and stays inside the frame there', () => {
+  const at = (x: number, y: number) => photoOps(page, { parent: 'page', x, y, room: { w: 600, h: 500 } }, [beach]).ops[0] as { node: { x: number; y: number } }
+  assert.deepEqual(photoOps(page, { parent: 'page', x: 300, y: 200, room: { w: 600, h: 500 } }, [beach]), {
+    id: 'photo-2',
+    ops: [{ op: 'create', parent: 'page', node: { id: 'photo-2', name: 'My beach', type: 'frame', x: 0, y: 50, w: 600, h: 300, picture: { file: 'My beach.jpg' } } }],
+  })
+  assert.deepEqual([at(10, 10).node.y, at(10, 490).node.y], [0, 200])
+})
+test('on the empty canvas there are no edges to stay within', () => {
+  const { ops } = photoOps(page, { parent: null, x: -500, y: 0, room: null }, [beach])
+  assert.deepEqual(ops[0], { op: 'create', parent: null, node: { id: 'photo-2', name: 'My beach', type: 'frame', x: -900, y: -200, w: 800, h: 400, picture: { file: 'My beach.jpg' } } })
+})
+test('in a row or column a photo gets a place and no position', () => {
+  const { ops } = photoOps(page, { parent: 'page', index: 1, room: { w: 300, h: 50 }, x: 0, y: 0 }, [beach, beach])
+  assert.deepEqual(ops.map((op) => op.op === 'create' && [op.index, op.node.id, 'x' in op.node, op.node.w, op.node.h]), [[1, 'photo-2', false, 300, 150], [2, 'photo-4', false, 300, 150]])
+})
+test('photos that are dropped together do not hide each other', () => {
+  const { ops, id } = photoOps(page, { parent: null, x: 0, y: 0, room: null }, [beach, beach])
+  assert.deepEqual(ops.map((op) => op.op === 'create' && [op.node.x, op.node.y]), [[-400, -200], [-376, -176]])
+  assert.equal(id, 'photo-4')
+})
+
+const wide = { w: 2000, h: 1000 }, square = { w: 400, h: 400 }, whole = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1 }
+test('a photo follows the pointer, up to its own edges', () => {
+  // At 800 x 400, there are 400 px that do not fit.
+  assert.deepEqual(panned(whole, wide, square, { x: 100, y: 50 }), { ...whole, x: 0.25 })
+  assert.equal(panned(whole, wide, square, { x: 900, y: 0 }).x, 0)
+  assert.equal(panned(whole, wide, square, { x: -900, y: 0 }).x, 1)
+  // At twice that size, 1200 px across and 400 px down.
+  assert.deepEqual(panned({ ...whole, zoom: 2 }, wide, square, { x: 120, y: -40 }), { ...whole, zoom: 2, x: 0.4, y: 0.6 })
+})
+test('zooming keeps what is under the pointer where it is', () => {
+  const seen = (p: typeof whole, at: number) => (at + p.x * (800 * p.zoom - 400)) / (800 * p.zoom)
+  const near = zoomed(whole, wide, square, { x: 100, y: 300 }, 2)
+  assert.equal(near.zoom, 2)
+  assert.ok(Math.abs(seen(near, 100) - seen(whole, 100)) < 0.001)
+  assert.equal(zoomed(near, wide, square, { x: 100, y: 300 }, 1).zoom, 1)
+})
+test('zooming stays between all of the photo and ten times that', () => {
+  const at = { x: 0, y: 0 }
+  assert.equal(zoomed(whole, wide, square, at, 0.2).zoom, 1)
+  assert.equal(zoomed(whole, wide, square, at, 50).zoom, 10)
+  const back = zoomed({ ...whole, y: 0.9, zoom: 2 }, wide, square, at, 1)
+  assert.ok(back.x >= 0 && back.x <= 1 && back.y >= 0 && back.y <= 1)
+})

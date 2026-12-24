@@ -12,7 +12,7 @@ import type { Tokens } from './token.ts'
  * A `size` is a number, hug or fill. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'shown'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -37,7 +37,10 @@ const PAINT = {
 
 const FRAME: Table<FrameNode> = {
   ...ALL,
-  ...PAINT,
+  fill: PAINT.fill,
+  picture: { kind: 'picture', label: 'Picture' },
+  stroke: PAINT.stroke,
+  strokeWidth: PAINT.strokeWidth,
   radius: { kind: 'measure', label: 'Radius' },
   layout: { kind: 'choice', label: 'Layout', options: ['none', 'row', 'column'] },
   gap: { kind: 'measure', label: 'Gap' },
@@ -83,6 +86,7 @@ export function fields(node: Node, parent: Layout): [string, Field][] {
   const table = node.type === 'frame' ? FRAME : node.type === 'text' ? TEXT : VECTOR
   const idle = parent === 'none' ? [] : ['x', 'y']
   if (node.type === 'frame' && node.layout === 'none') idle.push('gap', 'padding', 'align', 'justify')
+  if (node.type === 'frame' && !node.picture) idle.push('picture')
   if (node.type === 'text' && node.style !== undefined) idle.push(...Object.keys(LETTERS))
   return Object.entries(table).filter(([key]) => !idle.includes(key))
 }

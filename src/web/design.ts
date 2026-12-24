@@ -36,6 +36,10 @@ export const closeDesign = () => closeWith('close_design')
 export const edit = (ops: Op[]) => inOrder(() => work.save(() => invoke<number>('edit', { ops })))
 export const undo = () => change('undo')
 export const redo = () => change('redo')
+/** Keeps a photo from anywhere on this computer, and answers with its short name. Nothing changes in the design. */
+export const keepPicture = (path: string) => invoke<string>('keep_picture', { path })
+/** The same for one that is not a file. */
+export const keepPasted = (bytes: ArrayBuffer) => invoke<string>('keep_pasted', bytes)
 /** Tells agents what is selected. Nothing changes in the design. */
 export const select = (id: string | null) => change('select', { id })
 

@@ -1,15 +1,15 @@
 //! Likely mistakes in a drawn design. The rules are in `docs/features/checks.md`.
 
 use crate::{
-    contrast::{Contrast, Layers, contrast, shows},
+    contrast::{Contrast, Layers, OnPicture, contrast, contrast_on_picture, shows},
     doc::{Doc, Style, StyleValue, styles},
-    drawing::{Drawing, Rect},
+    drawing::{Area, Drawing, Rect},
     error::EditError,
     fill::Fill,
     node::{FrameNode, Node, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use std::{cell::OnceCell, collections::HashMap, fmt::Write};
 
 const MAX_FINDINGS: usize = 50;
@@ -23,7 +23,8 @@ pub struct Findings {
     pub findings: Vec<Finding>,
     /// How many more there are.
     pub not_shown: usize,
-    /// Texts whose background is not one known color. Not all of them, when there are many.
+    /// Texts whose background is not one known color. Only the first ones are written.
+    #[serde(serialize_with = "first_ids")]
     pub contrast_not_checked: Vec<Id>,
 }
 
@@ -57,6 +58,10 @@ impl Findings {
             self.not_shown += 1;
         }
     }
+}
+
+fn first_ids<S: Serializer>(ids: &[Id], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(ids.iter().take(MAX_NOT_CHECKED))
 }
 
 /// A node that can be seen, with the frame it is in.
@@ -120,6 +125,42 @@ impl Doc {
             self.fixed_letters(node, &mut findings);
         }
         Ok(findings)
+    }
+
+    /// Checks the contrast of texts that [`Self::check`] could not, such as those on a photo. `pixels` gives the colors in
+    /// a part of a picture of the design that does not have these texts, or none for a part it does not show.
+    pub fn check_on_picture(&self, findings: &mut Findings, drawing: &Drawing, pixels: impl Fn(Area) -> Vec<[u8; 3]>) {
+        let layers = Layers::new(self, drawing);
+        let mut found = Vec::new();
+        findings.contrast_not_checked.retain(|id| {
+            let node = &*self.nodes[id];
+            let (Node::Text(text), Some(words)) = (node, self.words(node, drawing)) else {
+                return true;
+            };
+            match contrast_on_picture(self, text, &layers, &pixels(words.into())) {
+                OnPicture::Fine => false,
+                OnPicture::Unclear => true,
+                OnPicture::Hard { share, needs, text: color, such_as } => {
+                    let (name, percent) = (shown(&text.name), (share * 100.0).round());
+                    found.push(Finding {
+                        check: Check::Contrast,
+                        id: id.clone(),
+                        message: format!("\"{name}\" is hard to read: {percent}% of what is behind it has a contrast below {needs} with {color}, such as {such_as}."),
+                    });
+                    false
+                }
+            }
+        });
+        // Before the kinds that matter less, also when there is only room for some.
+        let less = |finding: &Finding| matches!(finding.check, Check::LastLine | Check::FixedValue);
+        let place = findings
+            .findings
+            .iter()
+            .position(less)
+            .unwrap_or(findings.findings.len());
+        findings.findings.splice(place..place, found);
+        findings.not_shown += findings.findings.len().saturating_sub(MAX_FINDINGS);
+        findings.findings.truncate(MAX_FINDINGS);
     }
 
     /// Every node that is not made invisible by its opacity, in drawing order.
@@ -262,6 +303,7 @@ impl Doc {
     fn is_visible(&self, frame: &FrameNode) -> bool {
         frame.glass.get() > 0.0
             || self.shows(&frame.fill)
+            || frame.picture.is_some()
             || self.shows(&frame.stroke)
             || !frame.shadows.is_empty()
             || !frame.children.is_empty()
@@ -269,6 +311,7 @@ impl Doc {
 
     fn has_fill(&self, node: &Node) -> bool {
         let fill = match node {
+            Node::Frame(node) if node.picture.is_some() => return true,
             Node::Frame(node) => &node.fill,
             Node::Vector(node) => &node.fill,
             Node::Text(_) => &None,
@@ -312,9 +355,7 @@ impl Doc {
         match contrast(self, text, words, layers, drawing) {
             Contrast::Fine => {}
             Contrast::Unclear => {
-                if findings.contrast_not_checked.len() < MAX_NOT_CHECKED {
-                    findings.contrast_not_checked.push(text.id.clone());
-                }
+                findings.contrast_not_checked.push(text.id.clone());
             }
             Contrast::Low {
                 ratio,

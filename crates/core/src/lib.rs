@@ -14,6 +14,7 @@ mod json;
 mod node;
 mod op;
 mod outline;
+mod picture;
 mod schema;
 #[cfg(test)]
 mod typescript;
@@ -22,7 +23,7 @@ mod value;
 pub use check::{Check, Finding, Findings};
 pub use clip::{Clip, Shape};
 pub use doc::{Doc, Version};
-pub use drawing::{Crop, Drawing, Drawn, Written};
+pub use drawing::{Area, Crop, Drawing, Drawn, Written};
 pub use error::EditError;
 pub use fill::{Fill, Gradient, Linear, Radial, Stop};
 pub use history::History;
@@ -32,5 +33,6 @@ pub use node::{
 };
 pub use op::{Create, Delete, Move, Op, SetTextStyle, SetToken, Update, apply_ops, parse_ops};
 pub use outline::{Outline, Part};
+pub use picture::{Picture, is_picture_name};
 pub use schema::OPS_SCHEMA;
 pub use value::{Color, HexColor, Id, Measure, Number, Size, SizeWord, StyleName, TokenName, TokenValue};

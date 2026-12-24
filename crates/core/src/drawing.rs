@@ -57,6 +57,26 @@ pub struct Crop {
     pub scale: f64,
 }
 
+/// A part of the design, in its own pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Area {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl From<Rect> for Area {
+    fn from(rect: Rect) -> Self {
+        Self {
+            x: rect.left,
+            y: rect.top,
+            w: rect.right - rect.left,
+            h: rect.bottom - rect.top,
+        }
+    }
+}
+
 /// A box with its sides, not its size.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Rect {
