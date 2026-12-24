@@ -32,6 +32,8 @@ aside { padding: 12px 21px 12px 12px; border-left: 1px solid var(--line); color:
 .layer > input { height: 22px; padding: 0 5px; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--accent); border-radius: 4px; outline: 0; }
 main { position: relative; overflow: clip; background: #ecece8; user-select: none; -webkit-user-select: none; }
 .world { position: absolute; transform-origin: 0 0; }
+/* The colors of a layer mix with those of its own page, and not with the canvas. */
+.world > * { isolation: isolate; }
 #picture { position: relative; overflow: hidden; background: #ecece8; }
 .hint { position: absolute; border: 1px solid var(--accent); pointer-events: none; }
 .outline { position: absolute; top: 0; left: 0; border: 2px solid var(--accent); pointer-events: none; }

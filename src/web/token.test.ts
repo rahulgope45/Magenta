@@ -4,7 +4,7 @@ import type { TextNode } from './generated/TextNode.ts'
 import { letters, resolve } from './token.ts'
 
 const styles = { body: { font: 'Inter', size: '$base', weight: 400, lineHeight: 1.4 } }
-const text = (more: Partial<TextNode>): TextNode => ({ id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, text: 'Hi', color: '#1A1A1A', textAlign: 'left', ...more })
+const text = (more: Partial<TextNode>): TextNode => ({ id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0, text: 'Hi', color: '#1A1A1A', textAlign: 'left', ...more })
 const own = { font: 'Lora', size: 20, weight: 700, lineHeight: 1.2 }
 
 test('a text has the letters of its style, or its own', () => {

@@ -25,7 +25,9 @@ pub use error::EditError;
 pub use fill::{Fill, Gradient, Linear, Radial, Stop};
 pub use history::History;
 pub use json::parse_json;
-pub use node::{Align, FillRule, FrameNode, Justify, Layout, Node, Shadow, TextAlign, TextNode, TextStyle, VectorNode};
+pub use node::{
+    Align, Blend, FillRule, FrameNode, Justify, Layout, Node, Shadow, TextAlign, TextNode, TextStyle, VectorNode,
+};
 pub use op::{Create, Delete, Move, Op, SetTextStyle, SetToken, Update, apply_ops, parse_ops};
 pub use outline::{Outline, Part};
 pub use schema::OPS_SCHEMA;

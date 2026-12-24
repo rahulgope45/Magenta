@@ -24,6 +24,11 @@ function size(node: Node, parent: Layout): CSSProperties {
   return css
 }
 
+/** Only what is set, because each of these makes WebKit draw the layer apart from the others. */
+const effects = ({ blur, blend, rotation }: Node): CSSProperties => ({
+  ...(blur && { filter: `blur(${blur}px)` }), ...(blend !== 'normal' && { mixBlendMode: blend }), ...(rotation && { rotate: `${rotation}deg` }),
+})
+
 export type TextEdit = {
   id: string
   /** What was typed so far, kept here in case the field has to be made again. Null as long as nothing was. */
@@ -82,7 +87,8 @@ function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: stri
 /** Draws a node and what is inside it. Skipped when none of that changed: see tree.ts. */
 export const NodeView = memo(function NodeView({ branch, tokens, styles, parent = 'none' }: { branch: Branch; tokens: Tokens; styles: Styles; parent?: Layout }) {
   const { node, children } = branch
-  const style: CSSProperties = { ...size(node, parent), opacity: node.opacity, boxSizing: 'border-box' }
+  const style: CSSProperties = { ...size(node, parent), opacity: node.opacity, boxSizing: 'border-box', ...effects(node) }
+  const turned = node.rotation ? '' : undefined
   if (parent === 'none') Object.assign(style, { position: 'absolute', left: node.x, top: node.y })
   else style.position = 'relative'
 
@@ -99,14 +105,14 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     const edit = use(Editing)
     if (edit?.id === node.id) return <TextField node={node} style={style} edit={edit} />
     // The letters are cut out of a gradient, which has to be larger than the box for those that reach outside it.
-    if (typeof node.color === 'object') return <div data-id={node.id} style={style}><span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{node.text}</span></div>
-    return <div data-id={node.id} style={style}>{node.text}</div>
+    if (typeof node.color === 'object') return <div data-id={node.id} data-turned={turned} style={style}><span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{node.text}</span></div>
+    return <div data-id={node.id} data-turned={turned} style={style}>{node.text}</div>
   }
   if (node.type === 'vector') {
     const [, , vw, vh] = node.viewBox
     const paint = (prop: 'fill' | 'stroke') => (typeof node[prop] === 'object' ? `url(#paint-${prop}-${node.id})` : String(resolve(tokens, node[prop]) ?? 'none'))
     return (
-      <svg data-id={node.id} viewBox={node.viewBox.join(' ')} overflow="visible"
+      <svg data-id={node.id} data-turned={turned} viewBox={node.viewBox.join(' ')} overflow="visible"
         style={{ ...style, ...(node.w === 'hug' && { width: vw }), ...(node.h === 'hug' && { height: vh }) }}>
         {(['fill', 'stroke'] as const).map((prop) => <VectorGradient key={prop} id={`paint-${prop}-${node.id}`} fill={node[prop]} box={node.viewBox} tokens={tokens} />)}
         <path d={node.path} fillRule={node.fillRule} fill={paint('fill')} stroke={paint('stroke')} strokeWidth={resolve(tokens, node.strokeWidth)} />
@@ -123,7 +129,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     }),
   })
   return (
-    <div data-id={node.id} style={style}>
+    <div data-id={node.id} data-turned={turned} style={style}>
       {typeof node.stroke === 'object' && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>}
       {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}
     </div>

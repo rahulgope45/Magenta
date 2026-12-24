@@ -123,6 +123,16 @@
       "required": ["type", "stops"],
       "additionalProperties": false
     },
+    "blur": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 200,
+      "description": "Pixels. A blurred copy of a shape behind it is its glow."
+    },
+    "blend": {
+      "enum": ["normal", "multiply", "screen", "overlay", "plus-lighter"],
+      "description": "How its colors mix with what is behind it in the frame around it. That is the top-level one, or a nearer one with opacity, blur, blend or rotation."
+    },
     "measure": {
       "description": "Pixels, or a token such as $space.",
       "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "pattern": "^\\$" }]
@@ -161,6 +171,9 @@
         "w": { "$ref": "#/$defs/size", "default": "hug" },
         "h": { "$ref": "#/$defs/size", "default": "hug" },
         "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "blur": { "$ref": "#/$defs/blur", "default": 0 },
+        "blend": { "$ref": "#/$defs/blend", "default": "normal" },
+        "rotation": { "type": "number", "default": 0, "description": "Degrees, clockwise." },
         "fill": { "$ref": "#/$defs/fill" },
         "stroke": { "$ref": "#/$defs/fill" },
         "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
@@ -199,6 +212,9 @@
         "w": { "$ref": "#/$defs/size", "default": "hug", "description": "Text wraps with a number or fill." },
         "h": { "$ref": "#/$defs/size", "default": "hug" },
         "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "blur": { "$ref": "#/$defs/blur", "default": 0 },
+        "blend": { "$ref": "#/$defs/blend", "default": "normal" },
+        "rotation": { "type": "number", "default": 0, "description": "Degrees, clockwise." },
         "text": { "type": "string" },
         "color": { "$ref": "#/$defs/fill", "default": "#1A1A1A" },
         "style": {
@@ -231,6 +247,9 @@
         "w": { "$ref": "#/$defs/size", "default": "hug" },
         "h": { "$ref": "#/$defs/size", "default": "hug" },
         "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "blur": { "$ref": "#/$defs/blur", "default": 0 },
+        "blend": { "$ref": "#/$defs/blend", "default": "normal" },
+        "rotation": { "type": "number", "default": 0, "description": "Degrees, clockwise." },
         "fill": { "$ref": "#/$defs/fill" },
         "stroke": { "$ref": "#/$defs/fill" },
         "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },

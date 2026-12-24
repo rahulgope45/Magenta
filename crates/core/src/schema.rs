@@ -96,6 +96,12 @@ mod tests {
                 }
             }
         }
+        let mut wrong = smallest("frame");
+        wrong.insert("blend".to_owned(), json!("nope"));
+        let error = serde_json::from_value::<Node>(Value::Object(wrong))
+            .expect_err("not a word")
+            .to_string();
+        assert_eq!(words(&schema["$defs"]["blend"]["enum"]), expected(&error));
         let shadow = &schema["$defs"]["shadow"];
         let mut wrong = smallest("frame");
         wrong.insert("shadows".to_owned(), json!([{ "color": "#000000", "nope": 1 }]));
@@ -164,6 +170,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 8_000, "{length} characters");
+        assert!(length < 9_000, "{length} characters");
     }
 }

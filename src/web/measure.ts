@@ -12,6 +12,11 @@ export function measure(): Record<string, Drawn> {
 }
 
 function written(el: Element, node: Text, top: number): Drawn['text'] {
+  // What is measured of a word is the upright box around it, which says nothing about lines.
+  if (el.closest('[data-turned]')) {
+    const { x, width } = el.getBoundingClientRect()
+    return { x, w: width, lines: Number(/\S/.test(node.data)), lastWordAlone: false, turned: true }
+  }
   const range = document.createRange(), words: Word[] = []
   let left = Infinity, right = -Infinity, paragraph = 0, from = 0
   // Word by word, because the spaces at the end of a line stick out and nobody sees them.
@@ -26,5 +31,5 @@ function written(el: Element, node: Text, top: number): Drawn['text'] {
     words.push({ start: (first.top + first.bottom) / 2 - top, end: (last.top + last.bottom) / 2 - top, paragraph })
   }
   const found = lines(words, parseFloat(getComputedStyle(el).lineHeight))
-  return words.length ? { x: left, w: right - left, ...found } : { x: 0, w: 0, ...found }
+  return words.length ? { x: left, w: right - left, ...found, turned: false } : { x: 0, w: 0, ...found, turned: false }
 }

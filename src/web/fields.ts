@@ -25,6 +25,9 @@ const ALL = {
   w: { kind: 'size', label: 'Width' },
   h: { kind: 'size', label: 'Height' },
   opacity: { kind: 'number', label: 'Opacity' },
+  blur: { kind: 'number', label: 'Blur' },
+  blend: { kind: 'choice', label: 'Blend', options: ['normal', 'multiply', 'screen', 'overlay', 'plus-lighter'] },
+  rotation: { kind: 'number', label: 'Rotation' },
 } as const satisfies Record<string, Field>
 const PAINT = {
   fill: { kind: 'fill', label: 'Fill' },

@@ -55,7 +55,10 @@ impl<'doc> Layers<'doc> {
             let clips = matches!(node, Node::Frame(frame) if frame.clip);
             let inside = layers.lists.get(&Some(id)).filter(|_| !clips);
             let all = inside.into_iter().flat_map(|list| &list.reach).copied().chain([area]);
-            let reach = all.flatten().reduce(Rect::union);
+            let reach = all
+                .flatten()
+                .reduce(Rect::union)
+                .map(|reach| reach.blurred(node.blur()));
             let (parent, place) = layers.places[id];
             if let Some(list) = layers.lists.get_mut(&parent.map(|frame| &frame.id)) {
                 list.reach[place] = reach;
@@ -185,6 +188,9 @@ pub(crate) fn contrast<'doc>(
                 }
             }
         }
+        if doc.nodes[id].mixes_colors() {
+            return Contrast::Unclear;
+        }
         let Some(frame) = parent else { break };
         if let Some(fill) = frame
             .fill
@@ -274,14 +280,16 @@ enum Behind {
 /// What an earlier node next to the text, or next to a frame around it, puts behind the words.
 fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'doc>, drawing: &Drawing) -> Behind {
     let node = &*doc.nodes[id];
-    let area = doc.painted(node, drawing);
+    let area = doc.painted(node, drawing).map(|area| area.blurred(node.blur()));
     let touches = area.is_some_and(|area| area.overlap(words).is_some());
     let Node::Frame(frame) = node else {
         return if touches { Behind::Unclear } else { Behind::Nothing };
     };
     // Its own fill is the background only when nothing in it is behind the words too.
-    let inside = |child| !matches!(background(doc, child, words, layers, drawing), Behind::Nothing);
-    if layers.touching(Some(id), usize::MAX, words).any(inside) {
+    // What is in a soft frame is soft too, and reaches further.
+    let near = words.blurred(node.blur());
+    let inside = |child| !matches!(background(doc, child, near, layers, drawing), Behind::Nothing);
+    if layers.touching(Some(id), usize::MAX, near).any(inside) {
         return Behind::Unclear;
     }
     let Some(fill) = frame.fill.as_ref().filter(|_| touches) else {
@@ -291,6 +299,9 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     let paints: Vec<Paint> = doc.colors(fill).map(faded).collect();
     if paints.iter().all(|paint| paint.alpha == 0.0) {
         Behind::Nothing
+    } else if node.is_artwork() {
+        // Mixed with other colors, or turned, and then its box says too little about where it is.
+        Behind::Unclear
     } else if area.is_some_and(|area| area.contains(words)) {
         Behind::Fill(paints)
     } else {

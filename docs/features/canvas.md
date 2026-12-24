@@ -5,6 +5,7 @@
 ## Works now
 - Frames, text and vectors, with row and column auto-layout
 - Shadows, and the Inter font included
+- Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is a page, or has opacity, blur, blending or rotation itself
 - Pan (scroll), zoom (Ctrl+scroll), select
 - A layer list, as follows
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z)

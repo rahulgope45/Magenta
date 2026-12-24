@@ -4,7 +4,7 @@ import { fields, fitting, typed, type Field } from './fields.ts'
 import type { FrameNode } from './generated/FrameNode.ts'
 import type { Node } from './generated/Node.ts'
 
-const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1 } as const
+const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0 } as const
 const frame = (more: Partial<FrameNode> = {}): Node => ({
   ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, shadows: [], children: [], ...more,
 })
@@ -26,6 +26,9 @@ test('a position only shows where it does something', () => {
 })
 test('a fill and stroke that are not there can still be added', () => {
   for (const node of [frame(), vector]) assert.ok(keys(node).includes('fill') && keys(node).includes('stroke'))
+})
+test('every layer can be made soft, mixed and turned', () => {
+  for (const node of [frame(), text, vector]) assert.deepEqual(['blur', 'blend', 'rotation'].filter((key) => !keys(node, 'row').includes(key)), [])
 })
 test('each type of layer has its own properties', () => {
   assert.deepEqual(['text', 'color', 'size', 'weight'].filter((key) => !keys(text).includes(key)), [])
