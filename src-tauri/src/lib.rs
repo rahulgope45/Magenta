@@ -3,6 +3,7 @@
 mod agents;
 mod commands;
 mod look;
+mod memory;
 mod pictures;
 mod state;
 
@@ -57,6 +58,7 @@ impl Closing {
 /// # Panics
 /// When the system cannot open a window at all.
 pub fn run() {
+    memory::keep_low();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             commands::designs,

@@ -24,13 +24,6 @@ const MAX_PIXELS: i64 = 100_000_000;
 /// # Errors
 /// Says why the file cannot be read.
 pub fn shrink(file: &Path) -> Result<Vec<u8>, String> {
-    // In a thread that ends right after. The system keeps some 12 MB for each thread that did this, and the next one,
-    // which only comes later, gets the same.
-    let made = thread::scope(|scope| scope.spawn(|| make_small(file)).join());
-    made.unwrap_or_else(|_| Err("Something went wrong in Magenta.".to_owned()))
-}
-
-fn make_small(file: &Path) -> Result<Vec<u8>, String> {
     let (format, width, height) = Pixbuf::file_info(file).ok_or("This computer cannot open it.")?;
     if i64::from(width) * i64::from(height) > MAX_PIXELS {
         return Err("It has more than 100 megapixels.".to_owned());
