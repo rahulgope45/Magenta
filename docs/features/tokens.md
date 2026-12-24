@@ -34,4 +34,4 @@ Changing a brand color or heading style updates every use, on the canvas and in 
 - Width, height, position, font family, weight and line height do not accept tokens.
 - `Doc::letters` in `crates/core/src/doc.rs` and `letters` in `src/web/token.ts` are the only places that decide between a style and a text's own values.
 - `set_text_style` changes only the properties it is given, like `update`, so a person and an agent can change one style at the same time.
-- The color window shows a token's new color only once it is closed, not while choosing.
+- The canvas shows a token's new color when you let go in the picker, not while dragging.

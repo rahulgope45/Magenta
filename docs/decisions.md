@@ -76,7 +76,7 @@ Agents cannot create, open or close designs: the user decides what is on screen.
 ## 22. A preview in the window, one operation at the end (2026-12-23)
 While you drag or type, the window draws the change over the saved design. The operation is sent when you let go or leave the field, so each edit is one save and one undo step. Only the properties that were touched are sent. The preview stays until the saved design with that change is on screen, so nothing jumps back. Sending every movement would fill the 200 undo steps with one drag and write the file 60 times a second.
 
-- **The color window** reports every step in it and never says that it has closed. Each step is a preview, and the color is saved when the user is back in our window. Cancel saves nothing.
+- **Choosing a color** is a preview while the user drags in the picker, and saved when they let go. (The system's color window, used until stage 9B, never said that it had closed.)
 - **Closing the window** first lets it save what is being typed. It closes after one second without an answer, or at once if asked twice before one, so a frozen page cannot stop it. If something could not be saved, the window or the design stays open once and says so. Closing again leaves without it, because a full disk must not keep Magenta open.
 - **An edit that changes nothing** is no undo step, and Rust decides that. The window sends what looks unchanged too, because an earlier change may still be on its way.
 

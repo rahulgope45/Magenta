@@ -31,7 +31,7 @@
 2 to 8 stops, in order. Angles and parts of the box instead of pixels, because the size of a layer that hugs or fills is only known in the window.
 
 ## First pull request: color and gradients
-1. **Color picker in the panel**, instead of the system's color window: an area, a hue and a transparency slider, hex, and R, G and B. Works with the keyboard. A drag is a preview and one undo step; Escape restores.
+1. **Color picker in the panel**, instead of the system's color window: an area, a hue and a transparency slider, hex, and R, G and B. Works with the keyboard. A drag is a preview and one undo step; Escape restores. Done.
 2. **Gradients in Rust:** format, tokens in stops, outline, schema, contrast. A text over a gradient is only reported when it is hard to read on every stop, until part C measures the real colors.
 3. **Gradients in the window**, on frames, lines, texts and vectors, with stops in the panel.
 4. **Dragging the ends of a gradient** on the canvas.
