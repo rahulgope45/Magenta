@@ -2,7 +2,7 @@
 
 **Goal:** a photo in a design, put there by hand or by an agent, cropped inside its frame, with words on it that are checked for contrast.
 
-**State:** waits for the user's approval. Nothing is built.
+**State:** approved on 2026-12-24, with `gdk-pixbuf` and version 5. Being built.
 
 ## Measured first (2026-12-24)
 Four rich pages with 48 glass cards, and made-up photos of 6,000 x 4,000 px (24 megapixels, 8 MB each).
@@ -32,7 +32,10 @@ A frame gets `picture`, or nothing: `{ "file": "beach.jpg", "x": 0.5, "y": 0.5, 
 - Nothing is deleted when a layer is, because undo and other designs may need it.
 
 ## Steps, each a commit
-1. **Try out** what WebKit gives for a dropped file, a pasted picture and a file copied in the file manager. This decides how step 5 is built.
+1. **Try out** what WebKit gives for a dropped file, a pasted picture and a file copied in the file manager. This decides how step 5 is built. Done:
+   - A dropped file: Tauri tells the window its whole path and where it was dropped (`tauri://drag-drop`). The page itself does nothing with it.
+   - A copied image, such as a screenshot: the page gets it as a PNG, 3.6 MB in 8 ms.
+   - A file copied in the file manager: WebKit hides its path from the page. Rust can read it from the clipboard, but only with `gtk` as a direct dependency. **To ask the user.**
 2. **Format:** `picture` in Rust, with the types, version 5 and what agents read about it.
 3. **Files:** storing, shrinking, and an address of its own (`picture:`) from which the window may load pictures and nothing else. Both the canvas and `look` draw them. Measure `look`.
 4. **Agents** name a file on this computer in `picture.file`, with its whole path. The app stores it and writes the short name. No new tool.
@@ -41,7 +44,7 @@ A frame gets `picture`, or nothing: `{ "file": "beach.jpg", "x": 0.5, "y": 0.5, 
 7. **Contrast from real pixels:** `look` also takes a small picture without the words, and compares each text that is now "not checked" with the colors really behind it: photos, gradients and glass.
 8. **Measure again**, write down the results, and make one page with a photo to look at.
 
-## To approve
+## Approved
 - `gdk-pixbuf` as a direct dependency. Tauri already brings it, so nothing new is downloaded.
 - Version 5 of the format. Older files still open.
 
