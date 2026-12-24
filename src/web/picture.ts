@@ -8,8 +8,10 @@ export const address = (file: string) => `picture://localhost/${encodeURICompone
 type Size = { w: number; h: number }
 /** A picture that is kept, and how large it is. */
 export type Photo = Size & { file: string }
+/** The size of a frame. A side is null when it is as long as what is in the frame. */
+type Room = { [side in keyof Size]: number | null }
 /** Where photos go: into a frame that is there, or into new ones at a point in `parent`. In a row or column that is `index`. */
-export type Spot = { into: string } | { parent: string | null; x: number; y: number; /** The size of the parent. */ room: Size | null; index?: number }
+export type Spot = { into: string; box: Room } | { parent: string | null; x: number; y: number; /** What there is for the photos in the parent. */ room: Room | null; index?: number }
 
 /** The longest side of a new photo. */
 const LONGEST = 800
@@ -21,9 +23,21 @@ export function fit({ w, h }: Size, room: Size): Size {
   return { w: side(w), h: side(h) }
 }
 
+/** The sides that a frame needs to show all of a photo, because it has none of its own. A picture gives it no size. */
+function missing(photo: Size, { w, h }: Room): Partial<Size> {
+  const size = fit(photo, { w: LONGEST, h: LONGEST }), side = (length: number) => Math.max(1, Math.round(length))
+  return {
+    ...(w === null && { w: h === null ? size.w : side(h * photo.w / photo.h) }),
+    ...(h === null && { h: w === null ? size.h : side(w * photo.h / photo.w) }),
+  }
+}
+
 /** What puts photos in a design, as one step, and the layer to select after that. */
 export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; id: string } {
-  if ('into' in spot) return { id: spot.into, ops: photos.slice(0, 1).map(({ file }) => ({ op: 'update', id: spot.into, props: { picture: { file } } })) }
+  if ('into' in spot) {
+    const { into, box } = spot
+    return { id: into, ops: photos.slice(0, 1).map((photo) => ({ op: 'update', id: into, props: { picture: { file: photo.file }, ...missing(photo, box) } })) }
+  }
   const { parent, room, index } = spot, taken = new Set(tree.branches.keys()), flows = index !== undefined
   let id = ''
   const ops = photos.map((photo, i) => {
@@ -31,9 +45,9 @@ export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; 
     taken.add(id)
     // A row or column grows with what is in it, so only its width is a limit.
     const size = fit(photo, { w: Math.min(LONGEST, room?.w ?? LONGEST), h: flows ? LONGEST : Math.min(LONGEST, room?.h ?? LONGEST) })
-    const start = (at: number, length: number, all: number | undefined) => {
+    const start = (at: number, length: number, all: number | null | undefined) => {
       const free = Math.round(at - length / 2) + i * STEP
-      return all === undefined ? free : Math.max(0, Math.min(free, Math.floor(all - length)))
+      return all == null ? free :Math.max(0, Math.min(free, Math.floor(all - length)))
     }
     const place = flows ? {} : { x: start(spot.x, size.w, room?.w), y: start(spot.y, size.h, room?.h) }
     const node = { id, name: photo.file.replace(/\.\w+$/, ''), type: 'frame', ...place, ...size, picture: { file: photo.file } }

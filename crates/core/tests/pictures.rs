@@ -187,6 +187,16 @@ fn words_that_can_be_seen_through_are_paler_on_a_picture() {
     assert_eq!(on_pixels(&doc, ON_PHOTO, 100, [DARK, DARK]).0.len(), 1);
 }
 
+/// It fades the words together with what is behind them in the frame, and the picture shows only the result.
+#[test]
+fn words_in_a_frame_that_can_be_seen_through_stay_unclear() {
+    let faded = json!({ "picture": { "file": "beach.jpg" }, "opacity": 0.6 });
+    let inside = json!([{ "op": "move", "id": "t", "parent": "photo" }]);
+    let doc = apply(&design(&faded).expect("applies"), inside).expect("applies");
+    let grey = [108, 108, 108];
+    assert_eq!(on_pixels(&doc, ON_PHOTO, 100, [grey, grey]), (vec![], json!(["t"])));
+}
+
 #[test]
 fn a_picture_does_not_help_with_words_that_mix_or_are_not_in_it() {
     let doc = design(&json!({ "picture": { "file": "beach.jpg" } })).expect("applies");

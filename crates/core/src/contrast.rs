@@ -280,17 +280,17 @@ pub(crate) fn contrast_on_picture<'doc>(
     layers: &Layers<'doc>,
     pixels: &[[u8; 3]],
 ) -> OnPicture {
-    let around = || layers.around(&text.id);
-    let own = &doc.nodes[&text.id];
     let changed = |node: &Node| node.mixes_colors() || node.is_tilted();
-    if pixels.is_empty() || changed(own) || around().any(|frame| changed(&doc.nodes[&frame.id])) {
+    // A frame that can be seen through fades the words together with what is behind them in it. Only the result is in the
+    // pixels, and not how much of it is the frame.
+    let unclear = |frame: &FrameNode| frame.opacity.get() < 1.0 || changed(&doc.nodes[&frame.id]);
+    if pixels.is_empty() || changed(&doc.nodes[&text.id]) || layers.around(&text.id).any(unclear) {
         return OnPicture::Unclear;
     }
     let needs = needs(doc, text);
-    let opacity = around().fold(text.opacity.get(), |all, frame| all * frame.opacity.get());
     // For each color of the text, the pixels that it has too little contrast with.
     let hard = doc.colors(&text.color).map(|color| {
-        let paint = Paint::new(color).faded(opacity);
+        let paint = Paint::new(color).faded(text.opacity.get());
         let pairs = pixels.iter().map(|pixel| {
             let behind = Paint::from_pixel(*pixel);
             Pair {

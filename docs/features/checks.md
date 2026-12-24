@@ -28,7 +28,7 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 
 **Background of a text:** the fills behind it, from the inside out, with their transparency and opacity, until nothing shines through. It is unclear when that never happens, when a frame on the way does not hold the whole text, when a vector or a partly covering node lies between, or when a blur, a blend mode, a tilted layer, or glass or a shape next to it has a part in it. In a tilted frame, a fill next to the text is unclear too, because its upright box can hold a text that is beside it. Under a text on glass, what lies near it counts too, because the glass spreads it.
 
-**Unclear ones are checked in a picture.** The page hides these words, and `look_words` compares their color with the pixels that were behind them: photos, gradients and glass. A text is hard to read when more than a fifth of them has too little contrast, so a thin bright line behind it is no trouble. Only texts that are blurred, blended or tilted, or in a frame that is, stay not checked, and their ids are listed.
+**Unclear ones are checked in a picture.** The page hides these words, and `look_words` compares their color with the pixels that were behind them: photos, gradients and glass. A text is hard to read when more than a fifth of them has too little contrast, so a thin bright line behind it is no trouble. Only texts that are blurred, blended or tilted, or in a frame that is or that has opacity, stay not checked, and their ids are listed.
 
 ## Notes
 - A look waits at most 15 s for the ones before it and draws for at most 10 s, because `magenta-mcp` gives up after 30 s.

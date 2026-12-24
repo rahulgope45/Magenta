@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
-import { address, fit, panned, photoOps, zoomed } from './picture.ts'
+import { address, fit, panned, photoOps, zoomed, type Spot } from './picture.ts'
 import { grow } from './tree.ts'
 
 test('the address of a picture holds any name it can have', () => {
@@ -22,7 +22,20 @@ test('a photo keeps its shape and is no larger than there is room for', () => {
   assert.deepEqual(fit({ w: 2000, h: 1 }, { w: 800, h: 800 }), { w: 800, h: 1 })
 })
 test('a photo in a frame only changes what that frame shows', () => {
-  assert.deepEqual(photoOps(page, { into: 'photo' }, [beach]), { id: 'photo', ops: [{ op: 'update', id: 'photo', props: { picture: { file: 'My beach.jpg' } } }] })
+  assert.deepEqual(photoOps(page, { into: 'photo', box: { w: 90, h: 90 } }, [beach]), { id: 'photo', ops: [{ op: 'update', id: 'photo', props: { picture: { file: 'My beach.jpg' } } }] })
+})
+test('an empty frame that is as large as what is in it gets a size, or nobody would see the photo', () => {
+  const props = (w: number | null, h: number | null) => (photoOps(page, { into: 'photo', box: { w, h } }, [beach]).ops[0] as { props: object }).props
+  const picture = { file: 'My beach.jpg' }
+  assert.deepEqual(props(null, null), { picture, w: 800, h: 400 })
+  assert.deepEqual(props(300, null), { picture, h: 150 })
+  assert.deepEqual(props(null, 300), { picture, w: 600 })
+})
+test('a frame that grows with what is in it is no limit for a new photo', () => {
+  const size = (spot: object) => { const { w, h, x } = (photoOps(page, { parent: 'page', x: 10, y: 10, ...spot } as Spot, [beach]).ops[0] as { node: { w: number; h: number; x?: number } }).node; return [w, h, x] }
+  assert.deepEqual(size({ index: 0, room: { w: null, h: 40 } }), [800, 400, undefined])
+  assert.deepEqual(size({ room: { w: null, h: null } }), [800, 400, -390])
+  assert.deepEqual(size({ room: { w: null, h: 200 } }), [400, 200, -190])
 })
 test('a new photo has its middle where it was dropped, and stays inside the frame there', () => {
   const at = (x: number, y: number) => photoOps(page, { parent: 'page', x, y, room: { w: 600, h: 500 } }, [beach]).ops[0] as { node: { x: number; y: number } }

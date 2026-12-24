@@ -179,12 +179,18 @@ export function Canvas(props: Props) {
     if (id && node?.type === 'frame') {
       // Pasting twice gives two photos, but one that is dropped on another takes its place.
       const takes = node.picture ? at !== null : !children!.length && (outer !== null || (!at && id === selected))
-      if (takes && !many) return { into: id }
+      if (takes && !many) {
+        const { w, h } = upright(element(id)!, id), empty = !children!.length
+        return { into: id, box: { w: empty && node.w === 'hug' ? null : w / v.zoom, h: empty && node.h === 'hug' ? null : h / v.zoom } }
+      }
       if (takes || node.picture) id = outer
     }
     if (!id) return { parent: null, x: (point.x - box.x - v.x) / v.zoom, y: (point.y - box.y - v.y) / v.zoom, room: null }
-    const el = upright(element(id)!, id), { x, y } = around(point, middle(el), -el.angle), { layout } = shown.branches.get(id)!.node as { layout: Layout }
-    const place = { parent: id, x: (x - el.x) / v.zoom, y: (y - el.y) / v.zoom, room: { w: el.w / v.zoom, h: el.h / v.zoom } }
+    const el = upright(element(id)!, id), { x, y } = around(point, middle(el), -el.angle), parent = shown.branches.get(id)!.node as Extract<Node, { type: 'frame' }>, { layout } = parent
+    // Only a row or column keeps its padding free. One that hugs grows with the photo.
+    const padding = layout === 'none' ? 0 : 2 * parseFloat(getComputedStyle(element(id)!).paddingLeft)
+    const room = { w: parent.w === 'hug' ? null : el.w / v.zoom - padding, h: parent.h === 'hug' ? null : el.h / v.zoom - padding }
+    const place = { parent: id, x: (x - el.x) / v.zoom, y: (y - el.y) / v.zoom, room }
     return layout === 'none' ? place : { ...place, index: slot(id, layout, point).index }
   }
   /** What a drag has changed so far: a place in a row or column, or properties. */
@@ -370,14 +376,22 @@ export function Canvas(props: Props) {
   }
   const crop = (id: string, save: boolean) => {
     const picture = cropped(id)?.picture
+    // The button can still be down, and nobody would save what is dragged after this.
+    if (press.current?.drag?.crop) release()
     setCropping(null)
     if (save && picture) void now.current.change(id, { picture })
     else now.current.setPreview(null)
   }
   useEffect(() => {
-    if (!cropping || tree.branches.has(cropping)) return
+    if (!cropping) return
+    const file = ({ branches }: Tree) => { const node = branches.get(cropping)?.node; return node?.type === 'frame' ? node.picture?.file : undefined }
+    const saved = file(tree)
+    // What is drawn can still have the picture from before.
+    if (saved && saved === file(now.current.shown)) return
+    if (press.current?.drag?.crop) release()
     setCropping(null)
-    now.current.fail('This layer was deleted while you were cropping its picture.')
+    now.current.setPreview(null)
+    now.current.fail('This picture was changed or removed while you were cropping it.')
   }, [tree, cropping])
   useEffect(() => {
     if (!editing || tree.branches.has(editing.id)) return
