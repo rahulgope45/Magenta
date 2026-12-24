@@ -113,6 +113,7 @@ A fill, a stroke and the color of a text take a color or a gradient. The format 
 - **Parts of the box, not pixels:** an angle for a straight gradient, and a middle and radius from 0 to 1 for a round one. Only the window knows the size of a layer that hugs or fills. So a round gradient is as round as its box is square.
 - **A stroke with a gradient** is a box with its middle cut out, because CSS shadows, which draw the other strokes, have one color.
 - **Contrast:** a text is reported when it is hard to read on every color of the gradient, and fine when it is easy to read on all of them and lighter, or darker, than all. Otherwise it is listed as not checked, until `look` measures the real colors (stage 9C).
+- **Measured** in the finished app with 500 plain layers and one selected: 287 to 289 MB in three runs, and 285 to 287 MB for `main`, in turn. Dragging in the color picker draws 60 frames a second. A design full of gradients is measured with the rest of stage 9B.
 
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
