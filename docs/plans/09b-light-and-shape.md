@@ -34,7 +34,7 @@
 1. **Color picker in the panel**, instead of the system's color window: an area, a hue and a transparency slider, hex, and R, G and B. Works with the keyboard. A drag is a preview and one undo step; Escape restores. Done.
 2. **Gradients in Rust:** format, tokens in stops, outline, schema, contrast. A text over a gradient is only reported when it is hard to read on every stop, until part C measures the real colors. Done.
 3. **Gradients in the window**, on frames, lines, texts and vectors, with stops in the panel. Done.
-4. **Dragging the ends of a gradient** on the canvas.
+4. **Dragging the ends of a gradient** on the canvas. Done.
 
 ## Second pull request: light and shape
 5. **`blur`, `blend` and `rotation`**, in Rust, the window and the panel. The blur of a vector goes on the `svg`; WebKit ignores it on the `path`.

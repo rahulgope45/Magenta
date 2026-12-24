@@ -18,6 +18,8 @@ type Control = {
   save: Save
   /** Draws a value without saving it, or the saved one again for null. */
   show: (value: unknown) => void
+  /** Hears when a color or gradient is opened, and closed. */
+  opened?: (open: boolean) => void
 }
 
 const NEW_SHADOW: Shadow = { x: 0, y: 4, blur: 16, spread: 0, color: '#00000033' }
@@ -104,9 +106,9 @@ function Shadows({ value, tokens, styles, save, show }: Control) {
 }
 
 /** One property: its name, what it is edited with, and `children` after that. */
-export function Row({ children, open: opened = false, ...control }: Control & { children?: ReactNode; open?: boolean }) {
+export function Row({ children, open: first = false, ...control }: Control & { children?: ReactNode; open?: boolean }) {
   const { field, label, value, save, show, tokens } = control
-  const [open, setOpen] = useState(opened), picker = useId(), swatch = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(first), picker = useId(), swatch = useRef<HTMLButtonElement>(null)
   if (field.kind === 'shadows') return <Shadows {...control} />
   // The color itself, also when the value is a token. Choosing another one replaces the token.
   const paint = field.kind === 'color' || field.kind === 'fill' ? css(tokens, value as Fill | undefined) ?? '' : null
@@ -143,7 +145,7 @@ export function Row({ children, open: opened = false, ...control }: Control & { 
   return (
     <>
       {row}
-      {field.kind === 'fill' ? <FillEditor id={picker} label={label} value={value as Fill | undefined} tokens={tokens} save={save} show={show} close={close} />
+      {field.kind === 'fill' ? <FillEditor id={picker} label={label} value={value as Fill | undefined} tokens={tokens} save={save} show={show} opened={control.opened} close={close} />
         : <Picker id={picker} label={label} color={paint} save={save} show={show} close={close} />}
     </>
   )

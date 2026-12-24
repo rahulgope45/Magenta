@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { add, css, drop, MAX_STOPS, shift, turnInto, type Kind } from './gradient.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Gradient } from './generated/Gradient.ts'
@@ -30,10 +30,13 @@ function Handle({ label, at, color, chosen, choose, move, end, remove }: HandleP
   )
 }
 
-type Props = { id: string; label: string; value: Fill | undefined; tokens: Tokens; save: (value: unknown) => Promise<boolean>; show: (value: unknown) => void; close: () => void }
+type Props = { id: string; label: string; value: Fill | undefined; tokens: Tokens; save: (value: unknown) => Promise<boolean>; show: (value: unknown) => void; opened?: ((open: boolean) => void) | undefined; close: () => void }
 
 /** Edits a color or a gradient, and turns one into the other. */
-export function FillEditor({ id, label, value, tokens, save, show, close }: Props) {
+export function FillEditor({ id, label, value, tokens, save, show, opened, close }: Props) {
+  const hear = useRef(opened)
+  useEffect(() => { hear.current = opened })
+  useEffect(() => { hear.current?.(true); return () => hear.current?.(false) }, [])
   /** What is being changed, until it is saved and on screen. */
   const [draft, setDraft] = useState<Fill | null>(null), now = draft ?? value
   const [chosen, setChosen] = useState(0)

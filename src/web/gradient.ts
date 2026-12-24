@@ -70,3 +70,33 @@ export function shift(stops: Stop[], i: number, to: number): Stop[] {
   const at = Math.min(stops[i + 1]?.at ?? 1, Math.max(stops[i - 1]?.at ?? 0, place(to)))
   return stops.with(i, { ...stops[i]!, at })
 }
+
+type Pair = [number, number]
+
+/** What is dragged on the canvas: where the first and last color are, or the middle and the edge of a round gradient. */
+export function ends(fill: Gradient, w: number, h: number): [Pair, Pair] {
+  if (fill.type === 'radial') return [[fill.x * w, fill.y * h], [(fill.x + fill.radius) * w, fill.y * h]]
+  const [[x, y], [endX, endY]] = line(fill.angle, w, h), on = ({ at }: Stop): Pair => [x + (endX - x) * at, y + (endY - y) * at]
+  return [on(fill.stops[0]!), on(fill.stops.at(-1)!)]
+}
+
+/** So close to a straight or diagonal line, in degrees, that this is what was meant. */
+const NEAR = 3
+
+/** The gradient with one end somewhere else. The other end stays, and the colors in between keep their share. */
+export function aim(fill: Gradient, end: 0 | 1, to: readonly [number, number], w: number, h: number): Gradient {
+  const thousandth = (n: number) => Math.round(n * 1000) / 1000 + 0
+  if (fill.type === 'radial') {
+    return end ? { ...fill, radius: Math.max(0.01, thousandth(Math.abs(to[0] / w - fill.x))) } : { ...fill, x: thousandth(to[0] / w), y: thousandth(to[1] / h) }
+  }
+  const other = ends(fill, w, h)[1 - end]!, [from, until] = end ? [other, to] : [to, other], x = until[0] - from[0], y = until[1] - from[1]
+  if (Math.hypot(x, y) < 1) return fill
+  const exact = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, straight = Math.round(exact / 45) * 45
+  const angle = (Math.abs(exact - straight) <= NEAR ? straight : Math.round(exact)) % 360
+  // A color is the same all along a line across the gradient. So on the new line, each end is straight across from its place.
+  const [start, stop] = line(angle, w, h), along = [stop[0] - start[0], stop[1] - start[1]] as const, long = along[0] ** 2 + along[1] ** 2
+  const at = (point: readonly [number, number]) => place(((point[0] - start[0]) * along[0] + (point[1] - start[1]) * along[1]) / long)
+  const first = at(from), last = at(until), old = fill.stops[0]!.at, range = fill.stops.at(-1)!.at - old
+  if (first >= last) return fill
+  return { ...fill, angle, stops: fill.stops.map((s, i) => ({ ...s, at: place(first + (last - first) * (range ? (s.at - old) / range : i / (fill.stops.length - 1))) })) }
+}
