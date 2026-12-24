@@ -86,6 +86,27 @@ Text styles are in the document as `textStyles`, and the format is version 2. A 
 ## 24. Striking designs before components (2026-12-24)
 Components were next. Looking at about 25 popular product pages showed that what Magenta lacks most is light, artwork, pictures and type with character, so these come first, and components move to stage 11. The agent should draw abstract artwork itself, from shapes and light, and not download or generate pictures. See the [plan](plans/09-striking-designs.md). The memory limit stays 350 MB for a simple design, and becomes 450 MB for four full pages with photos, glass and glow.
 
+## 25. How light and glass are drawn (2026-12-24)
+Measured before building stage 9B, with throwaway pages in WebKitGTK 2.54.5 outside the app. The scene is a page of 1440 x 1000 px with 24 gradient shapes and 12 glass cards; "rich" also blends all shapes and blurs 8 of them.
+
+| Picture for an agent, in a new process | Time |
+|---|---|
+| No glass | 0.03 s |
+| Each card with its own copy of what is behind it | 0.15 to 0.26 s, rich 0.29 to 0.30 s |
+| One shared picture without the glass, four times smaller, for all cards | 0.12 to 0.14 s, rich 0.19 s |
+
+| Canvas with four rich pages, in a window of 1400 x 900 px | Median for each frame |
+|---|---|
+| Zooming, blended but not blurred | 17 ms |
+| Zooming, blurred but not blended | 28 ms |
+| Zooming, blended and blurred | 31 ms |
+| The same, with each page drawn once and then moved | 17 ms in three runs, worst 26 ms |
+
+- **Glass in the picture is one shared picture.** Copies are fast enough here, but each one draws the whole design again, so they get slower with every layer. Glass on glass needs one more picture for each level.
+- **Each top layer is drawn once and then moved**, because blur is what makes the canvas slow. Its sharpness when zoomed in, and its memory in the app, are still to be checked.
+- WebKit's picture has gradients, blending, blur, rotation and clipping right, compared with Chrome by eye. It leaves out `backdrop-filter`, and blur on a `path` inside an `svg`; on the `svg` itself it works.
+- **Our own color picker** replaces the system's color window, which has no transparency, covers the design and cannot be tested. Gradients and glass need all three.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 
