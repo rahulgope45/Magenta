@@ -1,7 +1,6 @@
 //! The contrast between a text and what is behind it.
 
 use crate::{
-    clip::Clip,
     doc::Doc,
     drawing::{Drawing, Rect},
     node::{FrameNode, Node, TextNode},
@@ -301,7 +300,7 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     let paints: Vec<Paint> = doc.colors(fill).map(faded).collect();
     if paints.iter().all(|paint| paint.alpha == 0.0) {
         Behind::Nothing
-    } else if node.is_artwork() || node.glass() > 0.0 || matches!(frame.clip, Clip::Shape(_)) {
+    } else if node.is_artwork() || node.glass() > 0.0 {
         // Mixed with other colors, or its box says too little about where it is.
         Behind::Unclear
     } else if area.is_some_and(|area| area.contains(words)) {

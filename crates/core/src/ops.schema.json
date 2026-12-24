@@ -216,7 +216,7 @@
           "minimum": 0,
           "maximum": 100,
           "default": 0,
-          "description": "Blurs what is behind the frame, in pixels. Needs a fill that is partly transparent, or none."
+          "description": "Blurs what is behind the frame, in pixels. Needs a fill that is partly transparent, or none. Does nothing with a blend, its own or of a frame around it."
         },
         "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] }
       },

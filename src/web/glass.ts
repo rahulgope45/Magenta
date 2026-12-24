@@ -6,6 +6,9 @@ export type Painted = { box: Box; glass: number }
 const meet = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 export const grown = ({ x, y, w, h }: Box, by: number): Box => ({ x: x - by, y: y - by, w: w + 2 * by, h: h + 2 * by })
 
+/** Each takes about 0.1 s, and a look has 10 s. What is above so much glass can hardly be seen through it. */
+const MOST = 40
+
 /** One picture of what is behind some layers of glass, and what is over any of them and must not be in it. */
 export type Round = { glass: number[]; hide: number[] }
 
@@ -22,7 +25,8 @@ export function rounds(layers: Painted[], seen: Box): Round[] {
     const behind = near.filter((at) => at < i), over = near.filter((at) => at >= i)
     // After the glass behind it, which has to be frosted by then.
     let at = 1 + Math.max(-1, ...behind.map((other) => round.get(other) ?? -1))
-    while (found[at] && (behind.some((b) => found[at]!.over.has(b)) || over.some((o) => found[at]!.behind.has(o)))) at++
+    while (at < MOST - 1 && found[at] && (behind.some((b) => found[at]!.over.has(b)) || over.some((o) => found[at]!.behind.has(o)))) at++
+    at = Math.min(at, MOST - 1)
     const mine = found[at] ??= { glass: [], behind: new Set(), over: new Set() }
     mine.glass.push(i)
     for (const b of behind) mine.behind.add(b)

@@ -23,6 +23,10 @@ test('glass spreads what is just next to it', () => {
   assert.deepEqual(glass(at(0, 10), at(90), at(205, 10)), [[0], [2]])
   assert.deepEqual(glass(at(0, 10), at(90), at(215, 10)), [[0, 2]])
 })
+test('a very high pile of glass still ends', () => {
+  const pile = rounds(Array.from({ length: 100 }, () => at(0, 10)), all)
+  assert.deepEqual([pile.length, pile.flatMap((round) => round.glass).length], [40, 100])
+})
 test('glass outside the picture is left out', () => assert.deepEqual(rounds([at(0, 10), at(500, 10)], { x: 0, y: 0, w: 300, h: 300 }).map((r) => r.glass), [[0]]))
 test('a design without glass takes no picture', () => assert.deepEqual(glass(at(0), at(0)), []))
 test('only a picture that is blurred enough gets smaller', () => {

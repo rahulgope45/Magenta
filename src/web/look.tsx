@@ -9,59 +9,80 @@ import { blurred, grown, rounds, shrink } from './glass.ts'
 import { measure } from './measure.ts'
 import { NodeView } from './NodeView.tsx'
 import './styles.css'
-import { grow, type Tree } from './tree.ts'
+import { blends, grow, softness, type Tree } from './tree.ts'
 
 // The page of the hidden window that draws one picture for an agent. src-tauri/src/look.rs opens and closes it.
 // Nothing here may wait for requestAnimationFrame: it does not fire in a hidden window.
 /** How far a layer paints outside its box: its shadows, and the blur of it and of the frames around it. */
-function spread({ branches, parents }: Tree, id: string): number {
-  const { node } = branches.get(id)!
-  let far = node.type === 'frame' ? Math.max(0, ...node.shadows.map((s) => Math.max(Math.abs(s.x), Math.abs(s.y)) + s.blur + s.spread)) : 0
-  for (let at: string | null | undefined = id; at; at = parents.get(at)) far += 2 * branches.get(at)!.node.blur
-  return far
+function spread(tree: Tree, id: string): number {
+  const { node } = tree.branches.get(id)!
+  const shadows = node.type === 'frame' ? node.shadows.map((s) => Math.max(Math.abs(s.x), Math.abs(s.y)) + s.blur + s.spread) : []
+  return Math.max(0, ...shadows) + 2 * softness(tree, id)
 }
 
-/** Puts a blurred picture of what is behind it into every layer of glass, because WebKit leaves `backdrop-filter` out of pictures. */
+/** Shows the part of the design that the picture is of, so large that WebKit gives it the right number of pixels. */
+function show(picture: HTMLElement, { x, y, w, h, scale }: Crop, smaller = 1) {
+  // WebKit takes the picture in the pixels of the screen, which can be smaller than those of the page.
+  const zoom = scale / smaller / devicePixelRatio
+  Object.assign(picture.style, { width: `${w * zoom}px`, height: `${h * zoom}px` })
+  Object.assign((picture.firstElementChild as HTMLElement).style, { transform: `scale(${zoom}) translate(${-x}px, ${-y}px)` })
+  // WebKit cannot take a picture of a page whose layout is out of date, and does not bring it up to date itself.
+  picture.getBoundingClientRect()
+}
+
+/** Puts a blurred picture of what is behind it under every layer of glass, because WebKit leaves `backdrop-filter` out of pictures. */
 async function frost(tree: Tree, drawing: Record<string, Drawn>, picture: HTMLElement, crop: Crop) {
   const layers = [...picture.querySelectorAll<HTMLElement>('[data-id]')]
+  // Glass that blends, or is in something that does, sees nothing through it on the canvas either.
   const all = rounds(layers.map((el) => {
     const id = el.dataset.id!
-    return { box: grown(drawing[id]!, spread(tree, id)), glass: Number(el.dataset.glass ?? 0) }
+    return { box: grown(drawing[id]!, spread(tree, id)), glass: blends(tree, id) ? 0 : Number(el.dataset.glass ?? 0) }
   }), crop)
   for (const { glass, hide } of all) {
+    const blurs = glass.map((i) => Number(layers[i]!.dataset.glass)), smaller = shrink(Math.min(...blurs) * crop.scale)
     for (const i of hide) layers[i]!.style.visibility = 'hidden'
-    picture.getBoundingClientRect()
-    const panes = glass.map((i) => layers[i]!), blurs = panes.map((el) => Number(el.dataset.glass))
-    const smaller = shrink(Math.min(...blurs) * crop.scale)
+    show(picture, crop, smaller)
     // Its width, then its pixels.
     const bytes = await invoke<ArrayBuffer>('look_behind', { shrink: smaller })
     const width = new DataView(bytes).getUint32(0, true), pixels = new Uint8ClampedArray(bytes, 4)
     for (const i of hide) layers[i]!.style.visibility = ''
+    show(picture, crop)
     const soft = new Map([...new Set(blurs)].map((blur) => [blur, new ImageData(blurred(pixels, width, blur * crop.scale / smaller), width)]))
-    panes.forEach((el, i) => pane(el, soft.get(blurs[i]!)!, picture))
+    glass.forEach((i, at) => { layers[i] = pane(layers[i]!, soft.get(blurs[at]!)!, picture) })
   }
 }
 
-function pane(el: HTMLElement, pixels: ImageData, picture: HTMLElement) {
-  const behind = document.createElement('div'), canvas = document.createElement('canvas'), tint = document.createElement('div')
+/** What the glass and what is in it have in common. The rest is only for what is in it. */
+const SHARED = ['position', 'left', 'top', 'alignSelf', 'opacity', 'filter', 'rotate'] as const
+
+/**
+ * Puts a layer in a box of the same size, on top of what is behind it, and gives back that box. Not into the layer itself:
+ * as with `backdrop-filter`, a layer in the glass that blends must not mix with what is behind the glass.
+ */
+function pane(el: HTMLElement, pixels: ImageData, picture: HTMLElement): HTMLElement {
+  const box = document.createElement('div'), behind = document.createElement('div'), canvas = document.createElement('canvas')
+  const { width, height } = getComputedStyle(el)
+  for (const key of SHARED) { box.style[key] = el.style[key]; el.style[key] = '' }
+  Object.assign(box.style, { width, height, flex: 'none' })
+  Object.assign(el.style, { position: 'relative', width: '100%', height: '100%', isolation: 'isolate' })
+  Object.assign(behind.style, { borderRadius: el.style.borderRadius, clipPath: el.style.clipPath })
+  behind.className = 'behind'
   const corners = [[0, 0], [100, 0], [0, 100]].map(([left, top]) => {
     const corner = document.createElement('i')
     Object.assign(corner.style, { left: `${left}px`, top: `${top}px` })
     behind.append(corner)
     return corner
   })
-  behind.className = 'behind'
   Object.assign(canvas, { width: pixels.width, height: pixels.height })
   canvas.getContext('2d', { willReadFrequently: true })!.putImageData(pixels, 0, 0)
-  // The fill and an inner stroke lie over what is behind. In CSS both are under everything in the frame.
-  Object.assign(tint.style, { background: el.style.background, boxShadow: el.style.boxShadow })
-  el.style.background = 'none'
-  behind.append(canvas, tint)
-  el.prepend(behind)
+  behind.append(canvas)
+  el.replaceWith(box)
+  box.append(behind, el)
   // Where the glass is in the picture, however it and the frames around it are turned. The canvas goes the other way.
   const [o, a, b] = corners.map((corner) => corner.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect]
   const back = new DOMMatrix([(a.x - o.x) / 100, (a.y - o.y) / 100, (b.x - o.x) / 100, (b.y - o.y) / 100, o.x, o.y]).inverse()
   Object.assign(canvas.style, { width: picture.style.width, height: picture.style.height, transform: back.toString() })
+  return box
 }
 
 async function look() {
@@ -76,14 +97,9 @@ async function look() {
   world.getBoundingClientRect()
   await document.fonts.ready
   const drawing = measure()
-  const { x, y, w, h, scale } = await invoke<Crop>('look_measured', { drawing })
-  // WebKit takes the picture in the pixels of the screen, which can be smaller than those of the page.
-  const zoom = scale / devicePixelRatio
-  Object.assign(picture.style, { width: `${w * zoom}px`, height: `${h * zoom}px` })
-  world.style.transform = `scale(${zoom}) translate(${-x}px, ${-y}px)`
-  await frost(tree, drawing, picture, { x, y, w, h, scale })
-  // WebKit cannot take a picture of a page whose layout is out of date, and does not bring it up to date itself.
-  picture.getBoundingClientRect()
+  const crop = await invoke<Crop>('look_measured', { drawing })
+  await frost(tree, drawing, picture, crop)
+  show(picture, crop)
   await invoke('look_ready')
 }
 look().catch((error: unknown) => invoke('look_failed', { reason: error instanceof Error ? error.message : String(error) }))

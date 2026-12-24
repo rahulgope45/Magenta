@@ -389,7 +389,12 @@ impl Node {
 
     /// Drawn as a part of a picture. Such layers lie over each other and stick out on purpose.
     pub(crate) fn is_artwork(&self) -> bool {
-        self.mixes_colors() || self.is_tilted()
+        self.mixes_colors() || self.is_tilted() || self.has_shape()
+    }
+
+    /// Its box says little about where it is seen.
+    pub(crate) fn has_shape(&self) -> bool {
+        matches!(self, Self::Frame(frame) if matches!(frame.clip, Clip::Shape(_)))
     }
 
     /// Whether it cuts off what is in it.

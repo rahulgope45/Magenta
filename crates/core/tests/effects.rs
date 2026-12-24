@@ -124,6 +124,7 @@ fn artwork_may_overlap() {
         json!({ "blur": 8 }),
         json!({ "blend": "screen" }),
         json!({ "rotation": 20 }),
+        json!({ "clip": petal() }),
     ] {
         for id in ["a", "b"] {
             let doc = apply(&plain, json!([{ "op": "update", "id": id, "props": more }])).expect("applies");
