@@ -40,12 +40,14 @@ async function frost(tree: Tree, drawing: Record<string, Drawn>, picture: HTMLEl
   }), crop)
   for (const { glass, hide } of all) {
     const blurs = glass.map((i) => Number(layers[i]!.dataset.glass)), smaller = shrink(Math.min(...blurs) * crop.scale)
-    for (const i of hide) layers[i]!.style.visibility = 'hidden'
+    // Said of every layer, because one that is not hidden can be in a frame that is, and lie outside it.
+    const hidden = new Set(hide)
+    layers.forEach((el, i) => { el.style.visibility = hidden.has(i) ? 'hidden' : 'visible' })
     show(picture, crop, smaller)
     // Its width, then its pixels.
     const bytes = await invoke<ArrayBuffer>('look_behind', { shrink: smaller })
     const width = new DataView(bytes).getUint32(0, true), pixels = new Uint8ClampedArray(bytes, 4)
-    for (const i of hide) layers[i]!.style.visibility = ''
+    for (const el of layers) el.style.visibility = ''
     show(picture, crop)
     const soft = new Map([...new Set(blurs)].map((blur) => [blur, new ImageData(blurred(pixels, width, blur * crop.scale / smaller), width)]))
     glass.forEach((i, at) => { layers[i] = pane(layers[i]!, soft.get(blurs[at]!)!, picture) })

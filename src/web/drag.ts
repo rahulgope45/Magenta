@@ -30,8 +30,11 @@ export function around({ x, y }: Point, middle: Point, degrees: number): Point {
   return { x: middle.x + dx * cos - dy * sin, y: middle.y + dx * sin + dy * cos }
 }
 
-/** The new box. `by` is how far the pointer went along the sides of the layer, which is itself turned by `degrees`. */
-export function resized(start: Box, by: Point, handle: Handle, degrees = 0): Partial<Box> {
+/**
+ * The new box. `by` is how far the pointer went along the sides of the layer, which is itself turned by `degrees`.
+ * `drawn` is how large it is by now, because the side that is not dragged can change too: a narrower text gets higher.
+ */
+export function resized(start: Box, by: Point, handle: Handle, degrees = 0, drawn?: { w: number; h: number }): Partial<Box> {
   // Where a turned layer starts is seldom a whole pixel, and its size should be.
   const from = degrees ? { ...start, x: 0, y: 0 } : start
   const across = side(from.x, start.w, by.x, handle.x), down = side(from.y, start.h, by.y, handle.y)
@@ -39,7 +42,7 @@ export function resized(start: Box, by: Point, handle: Handle, degrees = 0): Par
   const changed = Object.fromEntries(Object.entries(box).filter(([, value]) => value !== undefined)) as Partial<Box>
   if (!degrees || !Object.keys(changed).length) return changed
   // It turns around its middle, which has moved. So the other corner would move too, unless the layer goes back by that much.
-  const next = { ...from, ...changed }, off = { x: start.w / 2 - next.x - next.w / 2, y: start.h / 2 - next.y - next.h / 2 }
+  const next = { ...from, ...drawn, ...changed }, off = { x: start.w / 2 - next.x - next.w / 2, y: start.h / 2 - next.y - next.h / 2 }
   const back = around(off, { x: 0, y: 0 }, degrees), hundredth = (n: number) => Math.round(n * 100) / 100 + 0
   return { ...changed, x: hundredth(start.x + next.x + off.x - back.x), y: hundredth(start.y + next.y + off.y - back.y) }
 }

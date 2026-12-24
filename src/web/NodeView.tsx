@@ -95,9 +95,10 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const { node, children } = branch, blend = node.blend === 'normal' ? undefined : node.blend
   const place: CSSProperties = { ...size(node, parent), ...(parent === 'none' ? { position: 'absolute', left: node.x, top: node.y } : { position: 'relative' }) }
   const own = { 'data-id': node.id, 'data-turned': node.rotation ? '' : undefined }
-  const style: CSSProperties = { ...(!blend && place), opacity: node.opacity, boxSizing: 'border-box', ...effects(node), ...(blend && { position: 'relative', minWidth: 0, minHeight: 0 }) }
+  const style: CSSProperties = { ...(!blend && place), opacity: node.opacity, boxSizing: 'border-box', ...effects(node), ...(blend && { position: 'relative', minWidth: 0, minHeight: 0, pointerEvents: 'auto' }) }
   // A box around the layer that only blends. On the layer itself, WebKit forgets to blend over glass when it is also blurred or turned.
-  const mixed = (layer: ReactNode, more: CSSProperties = {}) => (blend ? <div style={{ ...place, ...more, display: 'grid', mixBlendMode: blend }}>{layer}</div> : layer)
+  // A press goes through it to what is seen there, because the layer can be turned or cut to a shape and the box is not.
+  const mixed = (layer: ReactNode, more: CSSProperties = {}) => (blend ? <div style={{ ...place, ...more, display: 'grid', mixBlendMode: blend, pointerEvents: 'none' }}>{layer}</div> : layer)
 
   if (node.type === 'text') {
     const { font, size, weight, lineHeight } = letters(styles, node)
@@ -145,6 +146,6 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     </>
   )
   // CSS blurs an element before it cuts it, which leaves hard edges. So what is cut is in a box that is blurred.
-  if (shape && node.blur && !node.glass) return mixed(<div {...own} style={{ ...style, display: 'grid' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0 }}>{content}</div></div>)
+  if (shape && node.blur && !node.glass) return mixed(<div {...own} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto' }}>{content}</div></div>)
   return mixed(<div {...own} data-glass={node.glass || undefined} style={{ ...style, ...inside }}>{content}</div>)
 })

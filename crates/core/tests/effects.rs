@@ -402,6 +402,56 @@ fn contrast_on_glass_and_shapes() {
 }
 
 #[test]
+fn glass_without_a_fill_spreads_colors_under_a_text_next_to_it() {
+    let judged = |glass: u32| {
+        let doc = design(&[
+            ("frame", "page", None, json!({ "fill": "#FFFFFF" })),
+            ("frame", "s", Some("page"), json!({ "fill": "#D6006C" })),
+            ("frame", "g", Some("page"), json!({ "glass": glass })),
+            ("text", "t", Some("page"), json!({ "color": "#DDDDDD" })),
+        ])
+        .expect("applies");
+        let boxes = [
+            ("page", [0.0, 0.0, 800.0, 300.0]),
+            ("s", [100.0, 0.0, 140.0, 300.0]),
+            ("g", [200.0, 50.0, 200.0, 200.0]),
+            ("t", [250.0, 100.0, 80.0, 22.4]),
+        ];
+        found(&doc, &drawn(&doc, &boxes, false)).1
+    };
+    assert_eq!(judged(20), json!(["t"]));
+    assert_eq!(judged(0), json!([]));
+}
+
+#[test]
+fn a_layer_next_to_a_text_in_a_tilted_frame_is_not_taken_for_its_background() {
+    // The bar is beside the words, but the upright box around it has them in it.
+    let boxes = [
+        ("outer", [0.0, 0.0, 400.0, 400.0]),
+        ("card", [0.0, 0.0, 400.0, 400.0]),
+        ("bar", [100.0, 100.0, 148.0, 148.0]),
+        ("t", [120.0, 120.0, 70.0, 70.0]),
+    ];
+    for (outer, card, unclear) in [(0, 45, true), (45, 0, true), (0, 90, false), (0, 0, false)] {
+        let doc = design(&[
+            ("frame", "outer", None, json!({ "rotation": outer })),
+            (
+                "frame",
+                "card",
+                Some("outer"),
+                json!({ "fill": "#111111", "rotation": card }),
+            ),
+            ("frame", "bar", Some("card"), json!({ "fill": "#FFFFFF" })),
+            ("text", "t", Some("card"), json!({ "color": "#FFFFFF" })),
+        ])
+        .expect("applies");
+        let (list, not_checked) = found(&doc, &drawn(&doc, &boxes, true));
+        assert_eq!(not_checked == json!(["t"]), unclear, "{outer} {card}");
+        assert_eq!(list.contains(&"contrast t".to_owned()), !unclear, "{outer} {card}");
+    }
+}
+
+#[test]
 fn glass_over_words_hides_them() {
     let words = ("text", "t", None, json!({}));
     let boxes = [("t", [10.0, 10.0, 80.0, 22.4]), ("g", LEFT)];

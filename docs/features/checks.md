@@ -26,7 +26,7 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 
 **Artwork** is a layer with blur, a blend mode, a shape it is cut to, or a rotation that is not a quarter turn. Such layers lie over each other and stick out on purpose. Of a tilted layer only the upright box around it is measured, so what is in it cannot be compared.
 
-**Background of a text:** the fills behind it, from the inside out, with their transparency and opacity, until nothing shines through. It is unclear when that never happens, when a frame on the way does not hold the whole text, when a vector or a partly covering node lies between, or when a blur, a blend mode, a tilted layer, or glass or a shape next to it has a part in it. Under a text on glass, what lies near it counts too, because the glass spreads it. The ids of these texts are listed as not checked.
+**Background of a text:** the fills behind it, from the inside out, with their transparency and opacity, until nothing shines through. It is unclear when that never happens, when a frame on the way does not hold the whole text, when a vector or a partly covering node lies between, or when a blur, a blend mode, a tilted layer, or glass or a shape next to it has a part in it. In a tilted frame, a fill next to the text is unclear too, because its upright box can hold a text that is beside it. Under a text on glass, what lies near it counts too, because the glass spreads it. The ids of these texts are listed as not checked.
 
 ## Notes
 - A look waits at most 15 s for the ones before it and draws for at most 10 s, because `magenta-mcp` gives up after 30 s.

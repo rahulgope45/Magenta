@@ -6,7 +6,7 @@ use crate::{
     node::{FrameNode, Node, TextNode},
     value::{HexColor, Id},
 };
-use std::{collections::HashMap, fmt};
+use std::{collections::HashMap, fmt, iter};
 
 /// Where every node is in the tree, and how far what is drawn of it reaches.
 pub(crate) struct Layers<'doc> {
@@ -64,6 +64,11 @@ impl<'doc> Layers<'doc> {
             }
         }
         layers
+    }
+
+    /// The frames a node is in, from the inside out.
+    fn around(&self, id: &Id) -> impl Iterator<Item = &'doc FrameNode> {
+        iter::successors(self.places[id].0, |frame| self.places[&frame.id].0)
     }
 
     /// The nodes in a frame, or at the top level, that reach the words. The nearest to `end` first, without it.
@@ -173,11 +178,13 @@ pub(crate) fn contrast<'doc>(
     loop {
         let (parent, place) = layers.places[id];
         if !are_opaque(&pairs) {
+            // The boxes in a tilted frame are larger than what is in them, so one can have words in it that are beside it.
+            let tilted = layers.around(id).any(|frame| doc.nodes[&frame.id].is_tilted());
             for sibling in layers.touching(parent.map(|frame| &frame.id), place, words) {
                 match background(doc, sibling, words, layers, drawing) {
                     Behind::Nothing => {}
-                    Behind::Fill(paints) => pairs = put_under(&pairs, &paints),
-                    Behind::Unclear => return Contrast::Unclear,
+                    Behind::Fill(paints) if !tilted => pairs = put_under(&pairs, &paints),
+                    Behind::Fill(_) | Behind::Unclear => return Contrast::Unclear,
                 }
                 if pairs.len() > MAX_PAIRS {
                     return Contrast::Unclear;
@@ -293,6 +300,10 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     if layers.touching(Some(id), usize::MAX, near).any(inside) {
         return Behind::Unclear;
     }
+    if touches && node.glass() > 0.0 {
+        // Also without a fill, it spreads what is next to the words under them.
+        return Behind::Unclear;
+    }
     let Some(fill) = frame.fill.as_ref().filter(|_| touches) else {
         return Behind::Nothing;
     };
@@ -300,7 +311,7 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     let paints: Vec<Paint> = doc.colors(fill).map(faded).collect();
     if paints.iter().all(|paint| paint.alpha == 0.0) {
         Behind::Nothing
-    } else if node.is_artwork() || node.glass() > 0.0 {
+    } else if node.is_artwork() {
         // Mixed with other colors, or its box says too little about where it is.
         Behind::Unclear
     } else if area.is_some_and(|area| area.contains(words)) {

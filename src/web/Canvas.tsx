@@ -136,7 +136,7 @@ export function Canvas(props: Props) {
     }
   }
   /** What a drag has changed so far: a place in a row or column, or properties. */
-  const result = (p: Press, { id, parent, layout, box, handle, end, turned: start }: NonNullable<Press['drag']>) => {
+  const result = (p: Press, { id, parent, layout, box, handle, end, turned: start }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
     const { shown } = now.current, { node } = shown.branches.get(id)!
     if (end) {
       const whole = upright(element(id)!, id), at = area(node, whole), to = around(p.at, middle(whole), -whole.angle)
@@ -149,7 +149,7 @@ export function Canvas(props: Props) {
       return { props: rotation === start ? {} : { rotation } }
     }
     // What the frame decides stays where it is: there, a turned layer does not hold on to its other corner.
-    if (handle) return { props: resized(box, around(distance(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0) }
+    if (handle) return { props: resized(box, around(distance(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn) }
     const outside = parent ? turn(shown, parent) : 0
     if (layout === 'none' || !parent) return { props: moved(box, around(distance(p), ZERO, -outside)) }
     // As if the frame was upright, because then a row goes to the right and a column down.
@@ -160,6 +160,19 @@ export function Canvas(props: Props) {
     })
     const index = dropIndex(siblings, around(p.at, ZERO, -outside), layout), line = dropLine(siblings, index, layout), back = around(middle(line), ZERO, outside)
     return { index: index === own ? null : index, line: { ...line, x: back.x - line.w / 2, y: back.y - line.h / 2 }, outside }
+  }
+  /** What a drag has changed so far. Properties are drawn at once, so that the layer and the pointer are in the same picture. */
+  const follow = (p: Press, dragged: NonNullable<Press['drag']>) => {
+    const { id, handle, layout } = dragged, found = result(p, dragged)
+    const draw = (props: Preview['props']) => flushSync(() => { now.current.select(id); now.current.setPreview({ id, props }) })
+    if (!found.props) return found
+    draw(found.props)
+    if (!handle || layout !== 'none' || !now.current.shown.branches.get(id)!.node.rotation) return found
+    // How large a turned layer is by now decides where it has to be for its other corner to stay.
+    const { width, height } = getComputedStyle(element(id)!), again = result(p, dragged, { w: parseFloat(width), h: parseFloat(height) })
+    if (!again.props || JSON.stringify(again.props) === JSON.stringify(found.props)) return found
+    draw(again.props)
+    return again
   }
   /** Ends the press, whatever came of it. The preview stays for whoever saves it. */
   const release = () => {
@@ -177,12 +190,9 @@ export function Canvas(props: Props) {
   const drag = () => {
     const p = press.current
     if (!p?.drag || !(p.dragging ||= far(p.from, p.at))) return
-    const { id, handle, layout } = p.drag, found = result(p, p.drag)
+    const { id, handle, layout } = p.drag, found = follow(p, p.drag)
     canvas.current!.dataset.dragging = ''
-    if (found.props) {
-      // Drawn at once, so that the layer and the pointer are in the same picture.
-      return flushSync(() => { now.current.select(id); now.current.setPreview({ id, props: found.props }) })
-    }
+    if (found.props) return
     if (now.current.selected !== id) now.current.select(id)
     if (!handle && layout !== 'none') element(id)?.setAttribute('data-dragged', '')
     const box = line.current!, { x, y } = canvas.current!.getBoundingClientRect(), at = found.line
@@ -247,7 +257,7 @@ export function Canvas(props: Props) {
     if (p?.pointer !== e.pointerId || e.button !== 0) return
     p.at = { x: e.clientX, y: e.clientY }
     if (!p.dragging && !far(p.from, p.at)) { release(); return pick(p.under) }
-    const found = p.drag && result(p, p.drag)
+    const found = p.drag && (p.drag.handle ? follow : result)(p, p.drag)
     release()
     if (!p.drag || !found) return
     const { id, parent } = p.drag

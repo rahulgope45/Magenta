@@ -64,6 +64,15 @@ test('the opposite corner of a turned layer stays where it is', () => {
   // Its place has decimals once it was resized, but its size does not.
   assert.equal(resized(box(10.41, 20.09, 100, 50), { x: -24, y: 0 }, { x: -1, y: 0 }, 20).w, 124)
 })
+test('a turned layer that gets higher as it gets narrower keeps its corner too', () => {
+  const start = box(10, 20, 100, 20), middle = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
+  for (const x of [1, -1] as const) for (const angle of [90, 30]) {
+    const now = { ...start, ...resized(start, { x: -60 * x, y: 0 }, { x, y: 0 }, angle, { w: 40, h: 60 }), h: 60 }
+    const corner = (b: Box) => around({ x: x < 0 ? b.x + b.w : b.x, y: b.y }, middle(b), angle)
+    assert.equal(now.w, 40)
+    near(corner(now), corner(start))
+  }
+})
 test('a layer follows the pointer around its middle, in whole degrees', () => {
   const middle = { x: 100, y: 100 }, from = { x: 100, y: 50 }
   assert.equal(turned(0, middle, from, { x: 160, y: 130 }), 117)
