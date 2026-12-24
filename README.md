@@ -8,8 +8,8 @@ Everything stays on your computer: no account, no hosting, no network port. Desi
 
 | Works | Not yet |
 |---|---|
-| Frames, text, vector shapes, shadows, row and column layout | Components, such as one button used in many places |
-| Moving, resizing, reordering, renaming, deleting and editing by hand | Gradients, glass, images, adding layers by hand, dragging into another frame |
+| Frames, text, vector shapes, photos, gradients, glass, shadows, row and column layout | Components, such as one button used in many places |
+| Moving, resizing, turning, reordering, renaming, deleting and editing by hand, and dropping and cropping photos | Adding other layers by hand, dragging into another frame |
 | Color and number tokens, text styles | Light and dark values |
 | Reading, drawing and checking by an agent | Export to PNG, SVG or code, and an installer |
 

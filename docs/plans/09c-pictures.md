@@ -2,7 +2,7 @@
 
 **Goal:** a photo in a design, put there by hand or by an agent, cropped inside its frame, with words on it that are checked for contrast.
 
-**State:** approved on 2026-12-24, with `gdk-pixbuf` and version 5. Being built.
+**State:** approved on 2026-12-24, with `gdk-pixbuf` and version 5. Built: see decision 28.
 
 ## Measured first (2026-12-24)
 Four rich pages with 48 glass cards, and made-up photos of 6,000 x 4,000 px (24 megapixels, 8 MB each).

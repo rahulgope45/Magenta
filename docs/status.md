@@ -16,7 +16,7 @@ Update this when a stage or feature changes state.
 | 8A Text styles and a token panel | Done: [results](decisions.md#stage-8a-results-2026-12-24), [plan](plans/08-text-styles.md) |
 | 9A Layer list: folding, renaming, deleting | Done: [plan](plans/09-striking-designs.md) |
 | 9B Light and shape: gradients, glass, glow, blending, rotation, clipping | Built: [results](decisions.md#27-light-and-shape-2026-12-24), the user still compares the petals, [plan](plans/09b-light-and-shape.md) |
-| 9C Pictures | Planned |
+| 9C Pictures | Built: [results](decisions.md#28-pictures-2026-12-25), the user still tries it, [plan](plans/09c-pictures.md) |
 | 9D Type: letter spacing, italics, more fonts | Planned |
 | 9E The agent as a designer | Planned |
 | 10 Composing by hand: adding layers, dragging into another frame, selecting several, snapping | Planned |
@@ -27,7 +27,7 @@ Update this when a stage or feature changes state.
 
 | Feature | State |
 |---|---|
-| [Canvas](features/canvas.md) | Works: draws, pans, zooms, and edits by hand |
+| [Canvas](features/canvas.md) | Works: draws, pans, zooms, and edits by hand, also photos |
 | [Agent tools](features/agent-tools.md) | Started: read, edit, look and undo from Claude Code |
 | [Storage](features/storage.md) | Started: many designs, autosave, undo |
 | [Tokens and text styles](features/tokens.md) | Works: color and number tokens, text styles, and a panel for them |
