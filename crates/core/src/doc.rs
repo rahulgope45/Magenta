@@ -22,7 +22,7 @@ pub struct Version;
 
 /// The first had no text styles, the second no gradients, and the third no blur, blending, rotation, glass or shapes to
 /// clip to.
-const VERSION: u64 = 4;
+const VERSION: u64 = 5;
 
 /// Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take over 4 s, and 6,000 freeze the window.
 const MAX_DEPTH: usize = 500;
@@ -363,10 +363,10 @@ mod tests {
         let text = doc.to_json();
         assert_eq!(
             serde_json::from_str::<Value>(&text).expect("json"),
-            json!({ "version": 4, "name": "Untitled", "tokens": {}, "textStyles": {}, "roots": [], "nodes": {} })
+            json!({ "version": 5, "name": "Untitled", "tokens": {}, "textStyles": {}, "roots": [], "nodes": {} })
         );
         assert!(
-            text.ends_with("}\n") && text.contains("\n  \"version\": 4"),
+            text.ends_with("}\n") && text.contains("\n  \"version\": 5"),
             "readable, one property per line: {text}"
         );
         assert_eq!(Doc::from_json(&text).expect("loads"), doc);
@@ -405,7 +405,7 @@ mod tests {
         let error = Doc::from_json(r#"{ "version": 1"#).expect_err("cut off").to_string();
         assert!(error.starts_with("This is not a valid Magenta document"), "{error}");
         let mut newer = doc(&[], json!({}));
-        newer["version"] = json!(5);
+        newer["version"] = json!(6);
         assert!(refused(&newer).contains("newer version of Magenta"));
         newer["version"] = json!(0);
         assert!(refused(&newer).contains("0 is not a version"));
@@ -415,10 +415,10 @@ mod tests {
     #[test]
     fn a_newer_file_says_so_before_anything_else() {
         let mut newer = doc(&["a"], json!({ "a": { "id": "a", "name": "A", "type": "ellipse" } }));
-        newer["version"] = json!(5);
+        newer["version"] = json!(6);
         newer["components"] = json!({});
         assert!(
-            refused(&newer).contains("version 5 needs a newer version of Magenta"),
+            refused(&newer).contains("version 6 needs a newer version of Magenta"),
             "{}",
             refused(&newer)
         );

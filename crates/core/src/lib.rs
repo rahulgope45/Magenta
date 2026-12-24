@@ -14,6 +14,7 @@ mod json;
 mod node;
 mod op;
 mod outline;
+mod picture;
 mod schema;
 #[cfg(test)]
 mod typescript;
@@ -32,5 +33,6 @@ pub use node::{
 };
 pub use op::{Create, Delete, Move, Op, SetTextStyle, SetToken, Update, apply_ops, parse_ops};
 pub use outline::{Outline, Part};
+pub use picture::{Picture, is_picture_name};
 pub use schema::OPS_SCHEMA;
 pub use value::{Color, HexColor, Id, Measure, Number, Size, SizeWord, StyleName, TokenName, TokenValue};

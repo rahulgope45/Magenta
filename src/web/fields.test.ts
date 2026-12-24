@@ -27,6 +27,11 @@ test('a position only shows where it does something', () => {
 test('a fill and stroke that are not there can still be added', () => {
   for (const node of [frame(), vector]) assert.ok(keys(node).includes('fill') && keys(node).includes('stroke'))
 })
+test('a picture is named after the fill, once there is one', () => {
+  const photo = frame({ picture: { file: 'beach.jpg', x: 0.5, y: 0.5, zoom: 1 } })
+  assert.ok(!keys(frame()).includes('picture'))
+  assert.equal(keys(photo)[keys(photo).indexOf('fill') + 1], 'picture')
+})
 test('every layer can be made soft, mixed and turned', () => {
   for (const node of [frame(), text, vector]) assert.deepEqual(['blur', 'blend', 'rotation'].filter((key) => !keys(node, 'row').includes(key)), [])
 })

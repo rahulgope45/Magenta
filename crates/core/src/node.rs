@@ -4,6 +4,7 @@
 use crate::clip::Clip;
 use crate::fill::Fill;
 use crate::json::{Object, located, word};
+use crate::picture::Picture;
 use crate::value::{Color, HexColor, Id, Measure, Number, Size, StyleName, shown};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use serde_json::{Map, Value};
@@ -50,6 +51,10 @@ pub struct FrameNode {
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub(crate) fill: Option<Fill>,
+    /// Over the fill, and under what is in the frame.
+    #[serde(default, deserialize_with = "picture", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) picture: Option<Picture>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub(crate) stroke: Option<Fill>,
@@ -432,7 +437,7 @@ impl Node {
     pub fn property_names(&self) -> &'static [&'static str] {
         match self {
             Self::Frame(_) => &[
-                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "radius", "layout",
+                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "picture", "stroke", "strokeWidth", "radius", "layout",
                 "gap", "padding", "align", "justify", "clip", "glass", "shadows", "children",
             ],
             Self::Text(_) => &[
@@ -470,6 +475,10 @@ impl<'de> Deserialize<'de> for Node {
 /// The property can be left out, but not set to null.
 pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)
+}
+
+fn picture<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Picture>, D::Error> {
+    Object::deserialize(deserializer).map(|Object(picture)| Some(picture))
 }
 
 fn one() -> Number {
@@ -619,6 +628,7 @@ mod tests {
         let shape = json!({ "x": 1.5, "y": -2, "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
         let frame = json!({
             "radius": "$radius", "layout": "row", "gap": 8, "padding": 12, "align": "center", "justify": "between", "glass": 12,
+            "picture": { "file": "beach.jpg", "x": 0.25, "y": 1, "zoom": 1.5 },
             "clip": { "path": "M0 0h1v1z", "viewBox": [0, 0, 1, 1] },
             "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }], "children": ["a", "b"],
         });

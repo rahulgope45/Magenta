@@ -262,6 +262,7 @@ impl Doc {
     fn is_visible(&self, frame: &FrameNode) -> bool {
         frame.glass.get() > 0.0
             || self.shows(&frame.fill)
+            || frame.picture.is_some()
             || self.shows(&frame.stroke)
             || !frame.shadows.is_empty()
             || !frame.children.is_empty()
@@ -269,6 +270,7 @@ impl Doc {
 
     fn has_fill(&self, node: &Node) -> bool {
         let fill = match node {
+            Node::Frame(node) if node.picture.is_some() => return true,
             Node::Frame(node) => &node.fill,
             Node::Vector(node) => &node.fill,
             Node::Text(_) => &None,

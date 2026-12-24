@@ -198,6 +198,9 @@ pub(crate) fn contrast<'doc>(
             return Contrast::Unclear;
         }
         let Some(frame) = parent else { break };
+        if frame.picture.is_some() && !are_opaque(&pairs) {
+            return Contrast::Unclear;
+        }
         if let Some(fill) = frame
             .fill
             .as_ref()
@@ -300,8 +303,8 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     if layers.touching(Some(id), usize::MAX, near).any(inside) {
         return Behind::Unclear;
     }
-    if touches && node.glass() > 0.0 {
-        // Also without a fill, it spreads what is next to the words under them.
+    if touches && (node.glass() > 0.0 || frame.picture.is_some()) {
+        // Also without a fill, glass spreads what is next to the words under them.
         return Behind::Unclear;
     }
     let Some(fill) = frame.fill.as_ref().filter(|_| touches) else {

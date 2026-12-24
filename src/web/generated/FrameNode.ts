@@ -5,6 +5,7 @@ import type { Clip } from "./Clip.ts";
 import type { Fill } from "./Fill.ts";
 import type { Justify } from "./Justify.ts";
 import type { Layout } from "./Layout.ts";
+import type { Picture } from "./Picture.ts";
 import type { Shadow } from "./Shadow.ts";
 
 /**
@@ -22,7 +23,11 @@ blur: number, blend: Blend,
 /**
  * Clockwise around the middle, in degrees. Does not change the layout.
  */
-rotation: number, fill?: Fill, stroke?: Fill, strokeWidth: number | string, radius: number | string, layout: Layout, gap: number | string, padding: number | string, align: Align, justify: Justify, clip: Clip, 
+rotation: number, fill?: Fill, 
+/**
+ * Over the fill, and under what is in the frame.
+ */
+picture?: Picture, stroke?: Fill, strokeWidth: number | string, radius: number | string, layout: Layout, gap: number | string, padding: number | string, align: Align, justify: Justify, clip: Clip, 
 /**
  * How much it frosts what is behind it, in pixels.
  */

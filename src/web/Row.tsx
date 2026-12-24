@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { fitting, SHADOW, typed, type Field } from './fields.ts'
 import type { Fill } from './generated/Fill.ts'
+import type { Picture } from './generated/Picture.ts'
 import type { Shadow } from './generated/Shadow.ts'
 import { css } from './gradient.ts'
 import { FillEditor, nameOf } from './Gradients.tsx'
@@ -135,6 +136,12 @@ export function Row({ children, open: first = false, ...control }: Control & { c
             <option value="">No style</option>
             {Object.keys(control.styles).map((name) => <option key={name}>{name}</option>)}
           </select>
+        )
+        : field.kind === 'picture' ? (
+          <>
+            <input aria-label={label} readOnly value={(value as Picture).file} />
+            <button aria-label="Remove the picture" title="Remove" onClick={() => void save(null)}>×</button>
+          </>
         )
         : field.kind === 'shown' ? <input aria-label={label} readOnly value={Array.isArray(value) ? value.join(' ') : String(value)} />
         : <>
