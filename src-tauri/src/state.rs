@@ -148,13 +148,21 @@ impl State {
         self.selected = id.filter(|_| self.session.is_some());
     }
 
+    /// Says so when the design that an agent means is not the open one.
+    pub fn is_open(&self, design: &str) -> Result<(), String> {
+        let name = self.session.as_ref().ok_or(NO_DESIGN)?.name();
+        if design == name.as_str() {
+            Ok(())
+        } else {
+            Err(another_is_open(design, name))
+        }
+    }
+
     /// What an agent looks at. Drawing it takes a window, so that happens elsewhere.
     pub fn sight(&self, design: &str, id: Option<String>) -> Result<Sight, String> {
         let session = self.session.as_ref().ok_or(NO_DESIGN)?;
+        self.is_open(design)?;
         let (name, doc) = (session.name(), session.doc());
-        if design != name.as_str() {
-            return Err(another_is_open(design, name));
-        }
         if doc.node_count() == 0 {
             return Err(format!("\"{name}\" is empty, so there is nothing to see."));
         }

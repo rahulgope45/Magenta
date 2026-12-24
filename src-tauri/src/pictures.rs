@@ -3,8 +3,10 @@
 //! The canvas never gets an original. Four photos of 24 megapixels took 370 MB there, and small ones take 50.
 
 use gdk_pixbuf::Pixbuf;
-use magenta_store::Pictures;
-use std::{path::Path, sync::Arc, thread};
+use magenta_core::is_picture_name;
+use magenta_store::{Pictures, read_picture};
+use serde_json::Value;
+use std::{collections::HashMap, mem, path::Path, sync::Arc, thread};
 use tauri::{
     UriSchemeResponder,
     http::{Request, Response, StatusCode, header},
@@ -50,6 +52,50 @@ fn make_small(file: &Path) -> Result<Vec<u8>, String> {
     written.map_err(|error| error.message().to_owned())
 }
 
+/// Keeps every picture that an agent names with the whole path of a file, and puts its short name in the operations.
+/// What makes no sense stays as it is, so that the format can say what is allowed.
+///
+/// # Errors
+/// Says which operation names a picture that cannot be used, and why.
+pub fn keep_named(pictures: &Pictures, ops: &mut Value) -> Result<(), String> {
+    // One photo is often in many frames, and each can be 50 MB.
+    let mut kept: HashMap<String, String> = HashMap::new();
+    for (i, op) in ops.as_array_mut().into_iter().flatten().enumerate() {
+        let Some(name) = op.get("op").and_then(Value::as_str).map(str::to_owned) else {
+            continue;
+        };
+        let place = if name == "create" {
+            "/node/picture/file"
+        } else {
+            "/props/picture/file"
+        };
+        let Some(Value::String(file)) = op.pointer_mut(place) else {
+            continue;
+        };
+        if let Some(short) = kept.get(file) {
+            file.clone_from(short);
+            continue;
+        }
+        let refused = |reason: String| format!("Operation {i} ({name}): picture.file: {reason}");
+        if Path::new(file).is_absolute() {
+            let short = keep_file(pictures, Path::new(file)).map_err(refused)?;
+            kept.insert(mem::replace(file, short.clone()), short);
+        } else if is_picture_name(file) && !pictures.has(file) {
+            return Err(refused(format!(
+                "There is no picture called \"{file}\" yet. Use the whole path of the file."
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Keeps a file from anywhere on this computer, and gives back its short name.
+fn keep_file(pictures: &Pictures, path: &Path) -> Result<String, String> {
+    let bytes = read_picture(path).map_err(|e| e.to_string())?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    pictures.keep(&name, &bytes, shrink).map_err(|e| e.to_string())
+}
+
 /// Answers the window's request for a picture, away from the main thread.
 pub fn answer(pictures: Arc<Pictures>, request: &Request<Vec<u8>>, responder: UriSchemeResponder) {
     let name = name_in(request.uri().path());
@@ -87,6 +133,7 @@ fn name_in(path: &str) -> String {
 mod tests {
     use super::*;
     use gdk_pixbuf::Colorspace;
+    use serde_json::json;
     use std::{env, fs, path::PathBuf, process};
 
     /// A file of its own for one test, removed when the test ends.
@@ -157,6 +204,90 @@ mod tests {
     fn a_file_that_is_no_picture_says_so() {
         let file = File::new("wrong", b"\xff\xd8\xff not a picture");
         assert!(shrink(&file.0).is_err());
+    }
+
+    /// A folder with a designs folder in it and photos beside that, removed when the test ends.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(test: &str) -> (Self, Pictures) {
+            let path = env::temp_dir().join(format!("magenta-test-{}-{test}", process::id()));
+            fs::create_dir_all(path.join("designs")).expect("creates");
+            let pictures = Pictures::new(&path.join("designs"));
+            (Self(path), pictures)
+        }
+
+        fn photo(&self, name: &str, width: i32) -> String {
+            let path = self.0.join(name);
+            fs::write(&path, picture("jpeg", false, (width, 10), &[])).expect("writes");
+            path.to_str().expect("is text").to_owned()
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn an_agent_names_a_file_and_the_design_gets_its_short_name() {
+        let (scratch, pictures) = Scratch::new("photo-agent");
+        let (beach, wood) = (scratch.photo("My beach.JPEG", 10), scratch.photo("wood.jpg", 20));
+        let mut ops = json!([
+            { "op": "create", "node": { "id": "a", "picture": { "file": beach, "zoom": 2 } } },
+            { "op": "update", "id": "b", "props": { "picture": { "file": wood } } },
+            { "op": "update", "id": "c", "props": { "picture": { "file": beach } } },
+            { "op": "update", "id": "d", "props": { "picture": null, "name": "/tmp/a.jpg" } },
+            { "op": "delete", "id": "e" },
+        ]);
+        keep_named(&pictures, &mut ops).expect("keeps");
+        assert_eq!(ops[0]["node"]["picture"], json!({ "file": "My beach.jpg", "zoom": 2 }));
+        assert_eq!(ops[1]["props"]["picture"]["file"], "wood.jpg");
+        assert_eq!(ops[2]["props"]["picture"]["file"], "My beach.jpg");
+        assert_eq!(ops[3]["props"], json!({ "picture": null, "name": "/tmp/a.jpg" }));
+        let once = ops.clone();
+        keep_named(&pictures, &mut ops).expect("short names stay");
+        assert_eq!(ops, once);
+    }
+
+    #[test]
+    fn an_agent_hears_which_picture_is_wrong_and_why() {
+        let (scratch, pictures) = Scratch::new("photo-agent-wrong");
+        let photo = scratch.photo("a.jpg", 10);
+        let refused = |file: &str| {
+            let node = json!({ "id": "a", "picture": { "file": file } });
+            let mut ops = json!([{ "op": "delete", "id": "e" }, { "op": "create", "node": node }]);
+            keep_named(&pictures, &mut ops).expect_err("refused")
+        };
+        let gone = refused("/nowhere/a.jpg");
+        assert!(
+            gone.starts_with("Operation 1 (create): picture.file: Could not read \"/nowhere/a.jpg\""),
+            "{gone}"
+        );
+        assert_eq!(
+            refused("a.jpg"),
+            "Operation 1 (create): picture.file: There is no picture called \"a.jpg\" yet. Use the whole path of the file."
+        );
+        fs::write(&photo, "words").expect("writes");
+        assert!(refused(&photo).ends_with("is not a JPEG, PNG or WebP picture."));
+    }
+
+    /// Everything that is not a file on this computer is for the format to refuse, with its own message.
+    #[test]
+    fn what_makes_no_sense_is_passed_on() {
+        let (_scratch, pictures) = Scratch::new("photo-agent-odd");
+        for ops in [
+            json!(null),
+            json!([1, { "op": "create" }]),
+            json!([{ "op": "create", "node": { "picture": 5 } }]),
+            json!([{ "op": "create", "node": { "picture": { "file": 5 } } }]),
+            json!([{ "op": "create", "node": { "picture": { "file": "../a.jpg" } } }]),
+        ] {
+            let mut same = ops.clone();
+            keep_named(&pictures, &mut same).expect("passes on");
+            assert_eq!(same, ops);
+        }
     }
 
     #[test]

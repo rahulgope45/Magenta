@@ -1,11 +1,12 @@
 //! Lets coding agents in, through the private socket. Their calls run as the window's own commands do.
 
-use crate::{commands, look::Look, state::State};
+use crate::{commands, look::Look, pictures, state::State};
 use magenta_agent::{Answer, Listening, Request, listen, socket_path};
+use magenta_store::Pictures;
 use std::{
     io,
     path::Path,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
 };
 use tauri::{AppHandle, Manager};
 
@@ -25,6 +26,13 @@ impl Agents {
                     // The state is free again before anything is drawn, so the user never waits for a picture.
                     let sight = commands::change(&handle, &state, |state| state.sight(&design, id))?;
                     handle.state::<Look>().take(&handle, sight)
+                }
+                Request::Edit { design, mut ops } => {
+                    // Before the edit, and without the state: a large photo takes half a second.
+                    commands::change(&handle, &state, |state| state.is_open(&design))?;
+                    pictures::keep_named(&handle.state::<Arc<Pictures>>(), &mut ops)?;
+                    let edit = Request::Edit { design, ops };
+                    commands::change(&handle, &state, |state| state.answer(edit)).map(Answer::from)
                 }
                 request => commands::change(&handle, &state, |state| state.answer(request)).map(Answer::from),
             }
