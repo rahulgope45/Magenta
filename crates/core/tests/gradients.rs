@@ -147,7 +147,7 @@ fn tokens_in_a_gradient_must_exist_and_are_in_use() {
 }
 
 #[test]
-fn older_files_open_and_are_saved_as_version_3() {
+fn older_files_open_and_are_saved_as_the_newest() {
     for version in [1, 2] {
         let old = json!({ "version": version, "name": "T", "tokens": {}, "roots": ["a"], "nodes": {
             "a": { "id": "a", "name": "A", "type": "frame", "fill": WHITE, "children": [] },
@@ -155,7 +155,7 @@ fn older_files_open_and_are_saved_as_version_3() {
         let doc = Doc::from_json(&old.to_string()).expect("opens");
         assert_eq!(
             (&saved(&doc)["version"], &saved(&doc)["nodes"]["a"]["fill"]),
-            (&json!(3), &json!(WHITE))
+            (&json!(4), &json!(WHITE))
         );
     }
 }

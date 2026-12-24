@@ -55,3 +55,31 @@ export const layoutAround = (tree: Tree, id: string): Layout => {
   const frame = tree.branches.get(tree.parents.get(id) ?? '')?.node
   return frame?.type === 'frame' ? frame.layout : 'none'
 }
+
+/** Whether it takes WebKit longer than a frame to draw this again, which it does for blurred layers and glass. */
+export const isSlow = (tree: Tree): boolean => [...tree.branches.values()].some(({ node }) => node.blur > 0 || (node.type === 'frame' && node.glass > 0))
+
+/** A layer and the frames around it, from the inside out. */
+function* outward({ branches, parents }: Tree, id: string): Generator<Node> {
+  for (let at: string | null | undefined = id; at; at = parents.get(at)) {
+    const branch = branches.get(at)
+    if (branch) yield branch.node
+  }
+}
+
+/** How far a layer is turned with the frames around it, in degrees. */
+export function turn(tree: Tree, id: string): number {
+  let all = 0
+  for (const node of outward(tree, id)) all += node.rotation ?? 0
+  return all
+}
+
+/** How far a layer is blurred with the frames around it, in pixels. */
+export function softness(tree: Tree, id: string): number {
+  let all = 0
+  for (const node of outward(tree, id)) all += node.blur ?? 0
+  return all
+}
+
+/** Whether a layer mixes its colors, or a frame around it does. */
+export const blends = (tree: Tree, id: string): boolean => [...outward(tree, id)].some((node) => (node.blend ?? 'normal') !== 'normal')

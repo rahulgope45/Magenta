@@ -32,6 +32,8 @@ aside { padding: 12px 21px 12px 12px; border-left: 1px solid var(--line); color:
 .layer > input { height: 22px; padding: 0 5px; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--accent); border-radius: 4px; outline: 0; }
 main { position: relative; overflow: clip; background: #ecece8; user-select: none; -webkit-user-select: none; }
 .world { position: absolute; transform-origin: 0 0; }
+/* The colors of a layer mix with those of its own page, and not with the canvas. */
+.world > * { isolation: isolate; }
 #picture { position: relative; overflow: hidden; background: #ecece8; }
 .hint { position: absolute; border: 1px solid var(--accent); pointer-events: none; }
 .outline { position: absolute; top: 0; left: 0; border: 2px solid var(--accent); pointer-events: none; }
@@ -50,6 +52,8 @@ main[data-dragging] { cursor: grabbing; }
 [data-handle$=' 1'] { bottom: -5px; }
 [data-handle='-1 -1'], [data-handle='1 1'] { cursor: nwse-resize; }
 [data-handle='1 -1'], [data-handle='-1 1'] { cursor: nesw-resize; }
+/* Outside the corner, so that it is not in the way of the handle there. */
+[data-turn] { position: absolute; top: -20px; right: -20px; width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 50%; background: #fff; pointer-events: auto; cursor: grab; }
 [data-narrow] [data-handle^='0 '], [data-low] [data-handle$=' 0'] { display: none; }
 .typing { display: block; field-sizing: content; margin: 0; border: 0; padding: 0; outline: 0; resize: none; overflow: hidden; background: none; user-select: text; -webkit-user-select: text; }
 .empty { margin: 48px; color: var(--quiet); }
@@ -70,6 +74,12 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .field [type='checkbox'] { margin: 0; accent-color: var(--accent); }
 /* As large as the text, or its box if that is larger, and `1em` more on each side. The letters stay where they are. */
 .letters { display: block; min-width: min-content; min-height: calc(100% + 2em); margin: -1em; padding: 1em; color: transparent; background-clip: text; -webkit-background-clip: text; background-repeat: no-repeat; pointer-events: none; }
+/* Holds the shape that a frame is cut to, and takes no room. */
+.cut { position: absolute; width: 0; height: 0; }
+/* Glass in a picture, which WebKit leaves out: see look.tsx. */
+.behind, .behind > * { position: absolute; }
+.behind { inset: 0; overflow: clip; }
+.behind > canvas { top: 0; left: 0; transform-origin: 0 0; }
 /* A gradient cannot be a border or a shadow, so it is a box with its middle cut out. */
 /* The outer one cuts off a stroke that is thicker than its frame. */
 .stroke, .stroke > div { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }

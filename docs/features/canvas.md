@@ -5,6 +5,8 @@
 ## Works now
 - Frames, text and vectors, with row and column auto-layout
 - Shadows, and the Inter font included
+- Frames can be glass, which blurs what is behind them, and can be cut to a shape that stretches with them. A shape comes from an agent; the side panel can only take it away
+- Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is a page, or has opacity, blur, blending or rotation itself
 - Pan (scroll), zoom (Ctrl+scroll), select
 - A layer list, as follows
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z)
@@ -27,6 +29,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - **Move:** at the top level and in a frame without layout, the layer follows the pointer in whole pixels.
 - **In a row or column:** x and y do nothing there, so dragging changes the order. A line shows where the layer will land. It stays in its own frame.
 - **Resize:** handles on the selected layer. In a row or column only right, bottom and their corner, because the frame decides where a layer starts. A side set to `hug` or `fill` becomes a number only when that side is dragged.
+- **Turn:** drag the round knob outside the top right corner. In whole degrees, and near a straight or diagonal line it snaps to it. A layer turns around its middle, and the layout does not change. The outline, the handles and the ends of a gradient turn with it, and dragging follows the pointer in a turned frame too.
 - Escape cancels. A press that moves less than 3 px is a click.
 
 **Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed, once no other text is being edited.
@@ -61,7 +64,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. Two things keep it fast: pan and zoom move one element without React (`Canvas.tsx`), and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
 
 Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 

@@ -3,6 +3,7 @@
 //! Pure on purpose. Nothing here opens files, talks to a network or draws.
 
 mod check;
+mod clip;
 mod contrast;
 mod doc;
 mod drawing;
@@ -19,13 +20,16 @@ mod typescript;
 mod value;
 
 pub use check::{Check, Finding, Findings};
+pub use clip::{Clip, Shape};
 pub use doc::{Doc, Version};
 pub use drawing::{Crop, Drawing, Drawn, Written};
 pub use error::EditError;
 pub use fill::{Fill, Gradient, Linear, Radial, Stop};
 pub use history::History;
 pub use json::parse_json;
-pub use node::{Align, FillRule, FrameNode, Justify, Layout, Node, Shadow, TextAlign, TextNode, TextStyle, VectorNode};
+pub use node::{
+    Align, Blend, FillRule, FrameNode, Justify, Layout, Node, Shadow, TextAlign, TextNode, TextStyle, VectorNode,
+};
 pub use op::{Create, Delete, Move, Op, SetTextStyle, SetToken, Update, apply_ops, parse_ops};
 pub use outline::{Outline, Part};
 pub use schema::OPS_SCHEMA;

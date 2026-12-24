@@ -11,4 +11,9 @@ x: number, w: number, lines: number,
 /**
  * The last paragraph has more than one line, and the last of them is a single word.
  */
-lastWordAlone: boolean, };
+lastWordAlone: boolean, 
+/**
+ * It is turned, or a frame around it is. Then `x` and `w` are those of its box, and its lines say nothing about its
+ * height.
+ */
+turned: boolean, };

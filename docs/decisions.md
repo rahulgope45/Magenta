@@ -116,6 +116,25 @@ A fill, a stroke and the color of a text take a color or a gradient. The format 
 - **Contrast:** a text is reported when it is hard to read on every color of the gradient, and fine when it is easy to read on all of them and lighter, or darker, than all. Otherwise it is listed as not checked, until `look` measures the real colors (stage 9C).
 - **Measured** in the finished app with 500 plain layers and one selected: 287 to 289 MB in three runs, and 285 to 287 MB for `main`, in turn. Dragging in the color picker draws 60 frames a second. A design full of gradients is measured with the rest of stage 9B.
 
+## 27. Light and shape (2026-12-24)
+Every layer has `blur`, `blend` and `rotation`; a frame has `glass`, and `clip` takes a shape. The format is version 4; older files open, and are written as version 4 at the next change.
+
+- **Glow is a blurred copy** behind a shape, not a property of its own. That works for any shape, color and gradient.
+- **A frame cut to a shape** uses a `clipPath` in parts of the box, so the browser stretches it and the path is never read or changed by us. It also cuts the frame's own stroke and shadows. CSS blurs before it cuts, so a frame with both is drawn as a box in a box.
+- **The canvas is drawn once while it moves,** and not all the time: a layer that is kept stays blurred at 600%. Only in designs with blur or glass. One layer for the whole canvas; one for each page, as in decision 25, did not help in the app.
+- **Glass in pictures** is blurred by the page and not by CSS, which made WebKit hang from about 40 glass frames. Glass over glass takes about 0.1 s for each level, so at most 40 levels are told apart.
+- **Blending has a box of its own** around the layer. On the layer itself, WebKit's canvas forgets it over glass when the layer is also blurred or turned.
+- **Glass that blends,** or is in a frame that does, sees nothing behind it, as CSS says. In a frame with opacity, blur, a shape or glass it only sees what is in that frame on the canvas; the picture for the agent shows a little more.
+- **Turned layers** are measured as the upright box around them, so the checks say less about them: see [checks](features/checks.md).
+
+| Limit | Result in the finished app |
+|---|---|
+| 350 MB with 500 simple layers | 331 to 336 MB in four runs, and 327 to 328 MB before stage 9B, in turn |
+| 450 MB with four rich pages | 341 MB: 96 blended shapes, 32 of them blurred, and 48 glass cards |
+| Median 17 ms for each frame, 95% under 34 ms | 17 ms and 17 ms with those pages. **Over it in the first second** of zooming after the design opens, 25 to 38 ms, and in one or two frames when panning starts |
+| A picture with 12 glass cards within 1 s | 0.4 s, and 0.5 s for all four pages with 48. A flower of 19 glass petals over each other takes 1.7 s |
+| No limit was set: dragging a layer in one of those pages | Median 24 to 31 ms for each frame |
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

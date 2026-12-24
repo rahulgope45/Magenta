@@ -65,6 +65,8 @@ struct Seen<'doc> {
     parent: Option<&'doc FrameNode>,
     /// The node that was asked for, or something in it.
     asked_for: bool,
+    /// It is tilted, or a frame around it is.
+    tilted: bool,
 }
 
 /// Where a node with everything in it paints something that hides words, and where its own words are.
@@ -123,22 +125,24 @@ impl Doc {
     /// Every node that is not made invisible by its opacity, in drawing order.
     fn seen(&self, only: Option<&Id>) -> Vec<Seen<'_>> {
         let mut seen = Vec::with_capacity(self.nodes.len());
-        let mut left: Vec<(&Id, Option<&FrameNode>, bool)> = Vec::new();
-        left.extend(self.roots.iter().rev().map(|id| (id, None, only.is_none())));
-        while let Some((id, parent, asked_for)) = left.pop() {
+        let mut left: Vec<(&Id, Option<&FrameNode>, bool, bool)> = Vec::new();
+        left.extend(self.roots.iter().rev().map(|id| (id, None, only.is_none(), false)));
+        while let Some((id, parent, asked_for, tilted)) = left.pop() {
             let node = &*self.nodes[id];
             let asked_for = asked_for || only == Some(id);
             if node.opacity() == 0.0 {
                 continue;
             }
+            let tilted = tilted || node.is_tilted();
             seen.push(Seen {
                 node,
                 parent,
                 asked_for,
+                tilted,
             });
             if let Node::Frame(frame) = node {
                 let children = frame.children.iter().rev();
-                left.extend(children.map(|child| (child, Some(frame), asked_for)));
+                left.extend(children.map(|child| (child, Some(frame), asked_for, tilted)));
             }
         }
         seen
@@ -151,10 +155,12 @@ impl Doc {
         let name = shown(node.name());
         if let Some((frame, room)) = parent.and_then(|frame| Some((frame, self.area(&frame.id, drawing)?))) {
             let beyond = room.beyond(area);
-            if beyond != [None; 4] {
+            // Artwork may be cut off, but not the words in it.
+            let on_purpose = || node.is_artwork() && self.painted_in(node, drawing).words.is_empty();
+            if beyond != [None; 4] && !on_purpose() {
                 findings.add(Check::Overflow, node.id(), || {
                     let (holder, id, sides) = (shown(&frame.name), &frame.id, sides(beyond));
-                    if frame.clip {
+                    if frame.clip.cuts() {
                         format!("\"{name}\" is cut off by \"{holder}\" ({id}): {sides}.")
                     } else {
                         format!("\"{name}\" sticks out {sides} of \"{holder}\" ({id}).")
@@ -181,7 +187,9 @@ impl Doc {
     /// Compares the nodes in each frame, and those at the top level, with each other.
     fn overlaps(&self, seen: &[Seen<'_>], drawing: &Drawing, findings: &mut Findings) {
         let asked_for: HashMap<&Id, bool> = seen.iter().map(|seen| (seen.node.id(), seen.asked_for)).collect();
-        let lists = seen.iter().map(|seen| seen.node.children());
+        // In a tilted frame, the boxes of layers next to each other overlap.
+        let upright = seen.iter().filter(|seen| !seen.tilted);
+        let lists = upright.map(|seen| seen.node.children());
         for list in [&self.roots[..]].into_iter().chain(lists) {
             let nodes: Vec<(&Node, Rect, bool, OnceCell<Painted>)> = list
                 .iter()
@@ -203,9 +211,10 @@ impl Doc {
                         continue;
                     }
                     let Some((w, h)) = top.overlap(bottom) else { continue };
-                    // One inside the other is how a badge lies on a card, unless there are words under it.
+                    // One inside the other is how a badge lies on a card, and artwork is made of layers over each other.
+                    // Unless there are words under it.
                     let inside = top.contains(bottom) || bottom.contains(top);
-                    if inside {
+                    if inside || above.is_artwork() || below.is_artwork() {
                         let over = over.get_or_init(|| self.painted_in(above, drawing));
                         let under = under.get_or_init(|| self.painted_in(below, drawing));
                         if !over.hides_words_of(under) {
@@ -237,12 +246,12 @@ impl Doc {
             let area = self.painted(node, drawing).and_then(cut);
             if matches!(node, Node::Text(_)) {
                 painted.words.extend(area);
-            } else if self.has_fill(node) {
+            } else if self.has_fill(node) || node.glass() > 0.0 {
                 painted.fills.extend(area);
             }
             let clip = match (node, area) {
-                (Node::Frame(frame), None) if frame.clip => continue,
-                (Node::Frame(frame), Some(area)) if frame.clip => Some(area),
+                (Node::Frame(_), None) if node.cuts() => continue,
+                (Node::Frame(_), Some(area)) if node.cuts() => Some(area),
                 _ => clip,
             };
             left.extend(node.children().iter().map(|id| (&*self.nodes[id], clip)));
@@ -251,7 +260,11 @@ impl Doc {
     }
 
     fn is_visible(&self, frame: &FrameNode) -> bool {
-        self.shows(&frame.fill) || self.shows(&frame.stroke) || !frame.shadows.is_empty() || !frame.children.is_empty()
+        frame.glass.get() > 0.0
+            || self.shows(&frame.fill)
+            || self.shows(&frame.stroke)
+            || !frame.shadows.is_empty()
+            || !frame.children.is_empty()
     }
 
     fn has_fill(&self, node: &Node) -> bool {

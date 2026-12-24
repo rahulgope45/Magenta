@@ -6,7 +6,7 @@ use crate::{
     node::{FrameNode, Node, TextNode},
     value::{HexColor, Id},
 };
-use std::{collections::HashMap, fmt};
+use std::{collections::HashMap, fmt, iter};
 
 /// Where every node is in the tree, and how far what is drawn of it reaches.
 pub(crate) struct Layers<'doc> {
@@ -52,16 +52,23 @@ impl<'doc> Layers<'doc> {
                 continue;
             }
             let area = doc.painted(node, drawing);
-            let clips = matches!(node, Node::Frame(frame) if frame.clip);
-            let inside = layers.lists.get(&Some(id)).filter(|_| !clips);
+            let inside = layers.lists.get(&Some(id)).filter(|_| !node.cuts());
             let all = inside.into_iter().flat_map(|list| &list.reach).copied().chain([area]);
-            let reach = all.flatten().reduce(Rect::union);
+            let reach = all
+                .flatten()
+                .reduce(Rect::union)
+                .map(|reach| reach.blurred(node.blur()));
             let (parent, place) = layers.places[id];
             if let Some(list) = layers.lists.get_mut(&parent.map(|frame| &frame.id)) {
                 list.reach[place] = reach;
             }
         }
         layers
+    }
+
+    /// The frames a node is in, from the inside out.
+    fn around(&self, id: &Id) -> impl Iterator<Item = &'doc FrameNode> {
+        iter::successors(self.places[id].0, |frame| self.places[&frame.id].0)
     }
 
     /// The nodes in a frame, or at the top level, that reach the words. The nearest to `end` first, without it.
@@ -156,7 +163,7 @@ pub(crate) fn shows(hex: &HexColor) -> bool {
 pub(crate) fn contrast<'doc>(
     doc: &'doc Doc,
     text: &'doc TextNode,
-    words: Rect,
+    mut words: Rect,
     layers: &Layers<'doc>,
     drawing: &Drawing,
 ) -> Contrast {
@@ -171,11 +178,13 @@ pub(crate) fn contrast<'doc>(
     loop {
         let (parent, place) = layers.places[id];
         if !are_opaque(&pairs) {
+            // The boxes in a tilted frame are larger than what is in them, so one can have words in it that are beside it.
+            let tilted = layers.around(id).any(|frame| doc.nodes[&frame.id].is_tilted());
             for sibling in layers.touching(parent.map(|frame| &frame.id), place, words) {
                 match background(doc, sibling, words, layers, drawing) {
                     Behind::Nothing => {}
-                    Behind::Fill(paints) => pairs = put_under(&pairs, &paints),
-                    Behind::Unclear => return Contrast::Unclear,
+                    Behind::Fill(paints) if !tilted => pairs = put_under(&pairs, &paints),
+                    Behind::Fill(_) | Behind::Unclear => return Contrast::Unclear,
                 }
                 if pairs.len() > MAX_PAIRS {
                     return Contrast::Unclear;
@@ -184,6 +193,9 @@ pub(crate) fn contrast<'doc>(
                     break;
                 }
             }
+        }
+        if doc.nodes[id].mixes_colors() {
+            return Contrast::Unclear;
         }
         let Some(frame) = parent else { break };
         if let Some(fill) = frame
@@ -203,6 +215,8 @@ pub(crate) fn contrast<'doc>(
             (*front, *behind) = (front.faded(frame.opacity.get()), behind.faded(frame.opacity.get()));
         }
         id = &frame.id;
+        // Glass spreads what is next to the words under them.
+        words = words.blurred(frame.glass.get());
     }
     if !are_opaque(&pairs) {
         return Contrast::Unclear;
@@ -274,14 +288,20 @@ enum Behind {
 /// What an earlier node next to the text, or next to a frame around it, puts behind the words.
 fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'doc>, drawing: &Drawing) -> Behind {
     let node = &*doc.nodes[id];
-    let area = doc.painted(node, drawing);
+    let area = doc.painted(node, drawing).map(|area| area.blurred(node.blur()));
     let touches = area.is_some_and(|area| area.overlap(words).is_some());
     let Node::Frame(frame) = node else {
         return if touches { Behind::Unclear } else { Behind::Nothing };
     };
     // Its own fill is the background only when nothing in it is behind the words too.
-    let inside = |child| !matches!(background(doc, child, words, layers, drawing), Behind::Nothing);
-    if layers.touching(Some(id), usize::MAX, words).any(inside) {
+    // What is in a soft frame is soft too, and reaches further.
+    let near = words.blurred(node.blur());
+    let inside = |child| !matches!(background(doc, child, near, layers, drawing), Behind::Nothing);
+    if layers.touching(Some(id), usize::MAX, near).any(inside) {
+        return Behind::Unclear;
+    }
+    if touches && node.glass() > 0.0 {
+        // Also without a fill, it spreads what is next to the words under them.
         return Behind::Unclear;
     }
     let Some(fill) = frame.fill.as_ref().filter(|_| touches) else {
@@ -291,6 +311,9 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     let paints: Vec<Paint> = doc.colors(fill).map(faded).collect();
     if paints.iter().all(|paint| paint.alpha == 0.0) {
         Behind::Nothing
+    } else if node.is_artwork() {
+        // Mixed with other colors, or its box says too little about where it is.
+        Behind::Unclear
     } else if area.is_some_and(|area| area.contains(words)) {
         Behind::Fill(paints)
     } else {

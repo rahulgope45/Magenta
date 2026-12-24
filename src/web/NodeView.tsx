@@ -1,6 +1,7 @@
-import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { Fill } from './generated/Fill.ts'
 import type { Node } from './generated/Node.ts'
+import type { Shape } from './generated/Shape.ts'
 import type { TextNode } from './generated/TextNode.ts'
 import { css, even, line } from './gradient.ts'
 import { boxShadow } from './shadow.ts'
@@ -23,6 +24,11 @@ function size(node: Node, parent: Layout): CSSProperties {
   }
   return css
 }
+
+/** Only what is set, because each of these makes WebKit draw the layer apart from the others. */
+const effects = ({ blur, rotation }: Node): CSSProperties => ({
+  ...(blur && { filter: `blur(${blur}px)` }), ...(rotation && { rotate: `${rotation}deg` }),
+})
 
 export type TextEdit = {
   id: string
@@ -79,12 +85,20 @@ function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: stri
   return <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={left! + x1} y1={top! + y1} x2={left! + x2} y2={top! + y2}>{stops}</linearGradient>
 }
 
+/** What a frame is cut to, stretched to its box. */
+const ClipShape = ({ id, shape: { path, viewBox: [left, top, w, h] } }: { id: string; shape: Shape }) => (
+  <svg className="cut" aria-hidden="true"><clipPath id={id} clipPathUnits="objectBoundingBox"><path d={path} transform={`scale(${1 / w} ${1 / h}) translate(${-left} ${-top})`} /></clipPath></svg>
+)
+
 /** Draws a node and what is inside it. Skipped when none of that changed: see tree.ts. */
 export const NodeView = memo(function NodeView({ branch, tokens, styles, parent = 'none' }: { branch: Branch; tokens: Tokens; styles: Styles; parent?: Layout }) {
-  const { node, children } = branch
-  const style: CSSProperties = { ...size(node, parent), opacity: node.opacity, boxSizing: 'border-box' }
-  if (parent === 'none') Object.assign(style, { position: 'absolute', left: node.x, top: node.y })
-  else style.position = 'relative'
+  const { node, children } = branch, blend = node.blend === 'normal' ? undefined : node.blend
+  const place: CSSProperties = { ...size(node, parent), ...(parent === 'none' ? { position: 'absolute', left: node.x, top: node.y } : { position: 'relative' }) }
+  const own = { 'data-id': node.id, 'data-turned': node.rotation ? '' : undefined }
+  const style: CSSProperties = { ...(!blend && place), opacity: node.opacity, boxSizing: 'border-box', ...effects(node), ...(blend && { position: 'relative', minWidth: 0, minHeight: 0, pointerEvents: 'auto' }) }
+  // A box around the layer that only blends. On the layer itself, WebKit forgets to blend over glass when it is also blurred or turned.
+  // A press goes through it to what is seen there, because the layer can be turned or cut to a shape and the box is not.
+  const mixed = (layer: ReactNode, more: CSSProperties = {}) => (blend ? <div style={{ ...place, ...more, display: 'grid', mixBlendMode: blend, pointerEvents: 'none' }}>{layer}</div> : layer)
 
   if (node.type === 'text') {
     const { font, size, weight, lineHeight } = letters(styles, node)
@@ -97,35 +111,41 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       whiteSpace: node.w === 'hug' ? 'pre' : 'pre-wrap',
     })
     const edit = use(Editing)
-    if (edit?.id === node.id) return <TextField node={node} style={style} edit={edit} />
+    if (edit?.id === node.id) return <TextField node={node} style={{ ...style, ...place }} edit={edit} />
     // The letters are cut out of a gradient, which has to be larger than the box for those that reach outside it.
-    if (typeof node.color === 'object') return <div data-id={node.id} style={style}><span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{node.text}</span></div>
-    return <div data-id={node.id} style={style}>{node.text}</div>
+    const words = typeof node.color === 'object' ? <span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{node.text}</span> : node.text
+    return mixed(<div {...own} style={style}>{words}</div>)
   }
   if (node.type === 'vector') {
     const [, , vw, vh] = node.viewBox
     const paint = (prop: 'fill' | 'stroke') => (typeof node[prop] === 'object' ? `url(#paint-${prop}-${node.id})` : String(resolve(tokens, node[prop]) ?? 'none'))
-    return (
-      <svg data-id={node.id} viewBox={node.viewBox.join(' ')} overflow="visible"
-        style={{ ...style, ...(node.w === 'hug' && { width: vw }), ...(node.h === 'hug' && { height: vh }) }}>
+    const hug = { ...(node.w === 'hug' && { width: vw }), ...(node.h === 'hug' && { height: vh }) }
+    return mixed(
+      <svg {...own} viewBox={node.viewBox.join(' ')} overflow="visible" style={{ ...style, ...(blend ? { width: '100%', height: '100%' } : hug) }}>
         {(['fill', 'stroke'] as const).map((prop) => <VectorGradient key={prop} id={`paint-${prop}-${node.id}`} fill={node[prop]} box={node.viewBox} tokens={tokens} />)}
         <path d={node.path} fillRule={node.fillRule} fill={paint('fill')} stroke={paint('stroke')} strokeWidth={resolve(tokens, node.strokeWidth)} />
-      </svg>
+      </svg>, hug,
     )
   }
-  Object.assign(style, {
+  const shape = typeof node.clip === 'object' ? node.clip : null
+  const inside: CSSProperties = {
     background: css(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: resolve(tokens, node.padding),
     // Not `hidden`, which the browser scrolls to follow someone typing.
-    overflow: node.clip ? 'clip' : 'visible', boxShadow: boxShadow(node, tokens),
+    overflow: node.clip === true ? 'clip' : 'visible', boxShadow: boxShadow(node, tokens),
+    ...(shape && { clipPath: `url(#clip-${node.id})` }), ...(node.glass && { backdropFilter: `blur(${node.glass}px)` }),
     ...(node.layout !== 'none' && {
       display: 'flex', flexDirection: node.layout, gap: resolve(tokens, node.gap),
       alignItems: FLEX[node.align], justifyContent: FLEX[node.justify],
     }),
-  })
-  return (
-    <div data-id={node.id} style={style}>
+  }
+  const content = (
+    <>
+      {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
       {typeof node.stroke === 'object' && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>}
       {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}
-    </div>
+    </>
   )
+  // CSS blurs an element before it cuts it, which leaves hard edges. So what is cut is in a box that is blurred.
+  if (shape && node.blur && !node.glass) return mixed(<div {...own} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto' }}>{content}</div></div>)
+  return mixed(<div {...own} data-glass={node.glass || undefined} style={{ ...style, ...inside }}>{content}</div>)
 })

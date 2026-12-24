@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { dropIndex, dropLine, far, moved, resized, type Box, type Handle, type Point } from './drag.ts'
+import { around, dropIndex, dropLine, far, moved, resized, turned, type Box, type Handle, type Point } from './drag.ts'
 import type { Change } from './Editor.tsx'
 import type { Gradient } from './generated/Gradient.ts'
 import type { Layout } from './generated/Layout.ts'
@@ -8,9 +8,11 @@ import type { Node } from './generated/Node.ts'
 import { aim, css, ends } from './gradient.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { leaveField } from './typing.ts'
-import { layoutAround, overlay, type Preview, type Tree } from './tree.ts'
+import { isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
+/** How long after its last move the canvas counts as still, in milliseconds. */
+const STILL = 200
 
 export type View = {
   reset: () => void
@@ -32,7 +34,7 @@ type Press = {
   view: typeof START
   /** The layer under the pointer, which a click selects. */
   under: string | null
-  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null; end: End | null } | null
+  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null; end: End | null; /** Where it was turned to, when that is what is dragged. */ turned: number | null } | null
   dragging: boolean
 }
 
@@ -40,11 +42,13 @@ const idOf = (el: Element | null | undefined) => el?.closest('[data-id]')?.getAt
 const HANDLES = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const
 
 /** Where a gradient is drawn: the whole box, or what a vector fills of it. */
-function area(node: Node, { x, y, width, height }: DOMRect): Box {
+function area(node: Node, { x, y, w: width, h: height }: Box): Box {
   if (node.type !== 'vector') return { x, y, w: width, h: height }
   const [, , w, h] = node.viewBox, scale = Math.min(width / w, height / h)
   return { x: x + (width - w * scale) / 2, y: y + (height - h * scale) / 2, w: w * scale, h: h * scale }
 }
+const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
+const ZERO = { x: 0, y: 0 }
 const gradientOf = (node: Node | undefined, painted: Painted | null): Gradient | null => {
   const fill = node && painted && (node as { [key in Painted]?: unknown })[painted]
   return fill && typeof fill === 'object' ? fill as Gradient : null
@@ -86,32 +90,43 @@ export function Canvas(props: Props) {
   const now = useRef({ ...props, shown })
   useLayoutEffect(() => { now.current = { ...props, shown } })
 
+  const element = (id: string) => canvas.current!.querySelector<HTMLElement>(`[data-id="${id}"]`)
+  /** The box of a layer on the screen as if it was upright, and how far it is turned around its middle. */
+  const upright = (el: Element, id: string): Box & { angle: number } => {
+    const { x, y, width, height } = el.getBoundingClientRect(), angle = turn(now.current.shown, id)
+    if (!angle) return { x, y, w: width, h: height, angle }
+    // What the window measures is the upright box around it. That has the same middle, but not the same size.
+    const own = getComputedStyle(el), { zoom } = view.current, w = parseFloat(own.width) * zoom, h = parseFloat(own.height) * zoom
+    return { x: x + (width - w) / 2, y: y + (height - h) / 2, w, h, angle }
+  }
   const place = useCallback(() => {
     const { x, y, zoom } = view.current
     world.current!.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`
     percent.current!.textContent = `${Math.round(zoom * 100)}%`
     for (const box of [outline.current!, hint.current!]) {
-      const target = box.dataset.for && canvas.current!.querySelector(`[data-id="${box.dataset.for}"]`)
+      const id = box.dataset.for, target = id && element(id)
       box.hidden = !target
       if (!target) continue
-      const a = target.getBoundingClientRect(), b = canvas.current!.getBoundingClientRect()
-      Object.assign(box.style, { left: `${a.x - b.x}px`, top: `${a.y - b.y}px`, width: `${a.width}px`, height: `${a.height}px` })
+      const a = upright(target, id), b = canvas.current!.getBoundingClientRect()
+      Object.assign(box.style, { left: `${a.x - b.x}px`, top: `${a.y - b.y}px`, width: `${a.w}px`, height: `${a.h}px`, rotate: `${a.angle}deg` })
       // Three handles fit from here, so a text of one line still has one for its width.
-      box.toggleAttribute('data-narrow', a.width < 20)
-      box.toggleAttribute('data-low', a.height < 20)
+      box.toggleAttribute('data-narrow', a.w < 20)
+      box.toggleAttribute('data-low', a.h < 20)
     }
     if (!aimed.current) return
     const { shown, selected, painted } = now.current, node = shown.branches.get(selected ?? '')?.node, fill = gradientOf(node, painted)
-    const target = selected && canvas.current!.querySelector(`[data-id="${selected}"]`)
+    const target = selected && element(selected)
     aimed.current.hidden = !fill || !target
     if (!node || !fill || !target) return
-    const box = area(node, target.getBoundingClientRect()), b = canvas.current!.getBoundingClientRect(), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
-    const [from, to] = ends(fill, box.w, box.h).map(([x, y]) => [box.x - b.x + x, box.y - b.y + y]) as [[number, number], [number, number]]
+    const whole = upright(target, selected), box = area(node, whole), b = canvas.current!.getBoundingClientRect(), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
+    const [from, to] = ends(fill, box.w, box.h).map(([x, y]) => {
+      const at = around({ x: box.x + x, y: box.y + y }, middle(whole), whole.angle)
+      return [at.x - b.x, at.y - b.y]
+    }) as [[number, number], [number, number]]
     Object.assign(line!.style, { left: `${from[0]}px`, top: `${from[1]}px`, width: `${Math.hypot(to[0] - from[0], to[1] - from[1])}px`, rotate: `${Math.atan2(to[1] - from[1], to[0] - from[0])}rad` })
     points.forEach((point, i) => Object.assign(point.style, { left: `${[from, to][i]![0]}px`, top: `${[from, to][i]![1]}px` }))
   }, [percent])
 
-  const element = (id: string) => canvas.current!.querySelector<HTMLElement>(`[data-id="${id}"]`)
   /** How far the pointer went on the design itself, also when the canvas moved or was zoomed. */
   const distance = ({ from, at, view: old }: Press): Point => {
     const { x, y } = canvas.current!.getBoundingClientRect(), v = view.current
@@ -121,21 +136,43 @@ export function Canvas(props: Props) {
     }
   }
   /** What a drag has changed so far: a place in a row or column, or properties. */
-  const result = (p: Press, { id, parent, layout, box, handle, end }: NonNullable<Press['drag']>) => {
+  const result = (p: Press, { id, parent, layout, box, handle, end, turned: start }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
+    const { shown } = now.current, { node } = shown.branches.get(id)!
     if (end) {
-      const at = area(now.current.shown.branches.get(id)!.node, element(id)!.getBoundingClientRect())
-      return { props: { [end.painted]: aim(end.fill, end.which, [p.at.x - at.x, p.at.y - at.y], at.w, at.h) } }
+      const whole = upright(element(id)!, id), at = area(node, whole), to = around(p.at, middle(whole), -whole.angle)
+      return { props: { [end.painted]: aim(end.fill, end.which, [to.x - at.x, to.y - at.y], at.w, at.h) } }
     }
-    if (handle) return { props: resized(box, distance(p), handle) }
-    if (layout === 'none' || !parent) return { props: moved(box, distance(p)) }
-    // Without what draws the stroke, which is no layer.
-    const all = [...element(parent)!.children].filter((el) => el.hasAttribute('data-id')), own = all.findIndex((el) => el.getAttribute('data-id') === id)
-    const siblings = all.filter((_, i) => i !== own).map((el) => {
-      const r = el.getBoundingClientRect()
-      return { x: r.x, y: r.y, w: r.width, h: r.height }
+    if (start !== null) {
+      const { x, y } = canvas.current!.getBoundingClientRect(), v = view.current, went = distance(p)
+      // Where it was pressed, on the canvas as it is now.
+      const from = { x: p.at.x - went.x * v.zoom, y: p.at.y - went.y * v.zoom }, rotation = turned(start, middle(upright(element(id)!, id)), from, p.at)
+      return { props: rotation === start ? {} : { rotation } }
+    }
+    // What the frame decides stays where it is: there, a turned layer does not hold on to its other corner.
+    if (handle) return { props: resized(box, around(distance(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn) }
+    const outside = parent ? turn(shown, parent) : 0
+    if (layout === 'none' || !parent) return { props: moved(box, around(distance(p), ZERO, -outside)) }
+    // As if the frame was upright, because then a row goes to the right and a column down.
+    const all = shown.branches.get(parent)!.children.map((child) => child.node.id), own = all.indexOf(id)
+    const siblings = all.filter((_, i) => i !== own).map((sibling) => {
+      const { w, h, ...at } = upright(element(sibling)!, sibling), { x, y } = around(middle({ ...at, w, h }), ZERO, -outside)
+      return { x: x - w / 2, y: y - h / 2, w, h }
     })
-    const index = dropIndex(siblings, p.at, layout)
-    return { index: index === own ? null : index, line: dropLine(siblings, index, layout) }
+    const index = dropIndex(siblings, around(p.at, ZERO, -outside), layout), line = dropLine(siblings, index, layout), back = around(middle(line), ZERO, outside)
+    return { index: index === own ? null : index, line: { ...line, x: back.x - line.w / 2, y: back.y - line.h / 2 }, outside }
+  }
+  /** What a drag has changed so far. Properties are drawn at once, so that the layer and the pointer are in the same picture. */
+  const follow = (p: Press, dragged: NonNullable<Press['drag']>) => {
+    const { id, handle, layout } = dragged, found = result(p, dragged)
+    const draw = (props: Preview['props']) => flushSync(() => { now.current.select(id); now.current.setPreview({ id, props }) })
+    if (!found.props) return found
+    draw(found.props)
+    if (!handle || layout !== 'none' || !now.current.shown.branches.get(id)!.node.rotation) return found
+    // How large a turned layer is by now decides where it has to be for its other corner to stay.
+    const { width, height } = getComputedStyle(element(id)!), again = result(p, dragged, { w: parseFloat(width), h: parseFloat(height) })
+    if (!again.props || JSON.stringify(again.props) === JSON.stringify(found.props)) return found
+    draw(again.props)
+    return again
   }
   /** Ends the press, whatever came of it. The preview stays for whoever saves it. */
   const release = () => {
@@ -153,28 +190,38 @@ export function Canvas(props: Props) {
   const drag = () => {
     const p = press.current
     if (!p?.drag || !(p.dragging ||= far(p.from, p.at))) return
-    const { id, handle, layout } = p.drag, found = result(p, p.drag)
+    const { id, handle, layout } = p.drag, found = follow(p, p.drag)
     canvas.current!.dataset.dragging = ''
-    if (found.props) {
-      // Drawn at once, so that the layer and the pointer are in the same picture.
-      return flushSync(() => { now.current.select(id); now.current.setPreview({ id, props: found.props }) })
-    }
+    if (found.props) return
     if (now.current.selected !== id) now.current.select(id)
     if (!handle && layout !== 'none') element(id)?.setAttribute('data-dragged', '')
     const box = line.current!, { x, y } = canvas.current!.getBoundingClientRect(), at = found.line
     box.hidden = found.index === null
-    Object.assign(box.style, { left: `${at.x - x - 1}px`, top: `${at.y - y - 1}px`, width: `${at.w + 2}px`, height: `${at.h + 2}px` })
+    Object.assign(box.style, { left: `${at.x - x - 1}px`, top: `${at.y - y - 1}px`, width: `${at.w + 2}px`, height: `${at.h + 2}px`, rotate: `${found.outside}deg` })
   }
   // However many events arrive, the canvas and what is dragged move once per frame.
   const soon = useCallback(() => {
     frame.current ||= requestAnimationFrame(() => { frame.current = 0; place(); drag() })
   }, [place])
-  const move = useCallback((next: typeof START) => { view.current = next; soon() }, [soon])
+  const slow = useMemo(() => isSlow(tree), [tree]), still = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const move = useCallback((next: typeof START) => {
+    view.current = next
+    soon()
+    if (!slow) return
+    // Drawn once and then only moved. Not for good, because a layer that is zoomed in later stays blurred.
+    world.current!.style.willChange = 'transform'
+    clearTimeout(still.current)
+    still.current = setTimeout(() => { world.current!.style.willChange = '' }, STILL)
+  }, [soon, slow])
+  useEffect(() => () => {
+    clearTimeout(still.current)
+    if (world.current) world.current.style.willChange = ''
+  }, [slow])
 
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || press.current) return
     const target = e.target as Element, under = idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
-    const which = target.getAttribute('data-end'), held = grip ?? which
+    const which = target.getAttribute('data-end'), turning = target.closest('[data-turn]') !== null, held = turning || (grip ?? which)
     // A color that is still being typed belongs to the gradient that is dragged.
     if (which) leaveField()
     const { shown } = now.current
@@ -184,15 +231,15 @@ export function Canvas(props: Props) {
     const at = { x: e.clientX, y: e.clientY }
     let dragged: Press['drag'] = null
     if (id && node && el) {
-      const r = el.getBoundingClientRect(), { zoom } = view.current, [x, y] = (grip ?? '0 0').split(' ').map(Number)
+      const r = upright(el, id), { zoom } = view.current, [x, y] = (grip ?? '0 0').split(' ').map(Number)
       const box = {
         x: node.x, y: node.y,
         // Rounded, because a zoomed box has a few thousandths too much.
-        w: typeof node.w === 'number' ? node.w : Math.round(r.width / zoom * 100) / 100,
-        h: typeof node.h === 'number' ? node.h : Math.round(r.height / zoom * 100) / 100,
+        w: typeof node.w === 'number' ? node.w : Math.round(r.w / zoom * 100) / 100,
+        h: typeof node.h === 'number' ? node.h : Math.round(r.h / zoom * 100) / 100,
       }
       dragged = { id, parent: tree.parents.get(id) ?? null, layout: layoutAround(tree, id), box, handle: grip ? { x, y } as Handle : null,
-        end: which && painted ? { which: Number(which) as 0 | 1, painted, fill: gradientOf(node, painted)! } : null }
+        end: which && painted ? { which: Number(which) as 0 | 1, painted, fill: gradientOf(node, painted)! } : null, turned: turning ? node.rotation : null }
     }
     press.current = { pointer: e.pointerId, from: at, at, view: view.current, under: held ? selected : under, drag: dragged, dragging: false }
     canvas.current!.setPointerCapture(e.pointerId)
@@ -210,7 +257,7 @@ export function Canvas(props: Props) {
     if (p?.pointer !== e.pointerId || e.button !== 0) return
     p.at = { x: e.clientX, y: e.clientY }
     if (!p.dragging && !far(p.from, p.at)) { release(); return pick(p.under) }
-    const found = p.drag && result(p, p.drag)
+    const found = p.drag && (p.drag.handle ? follow : result)(p, p.drag)
     release()
     if (!p.drag || !found) return
     const { id, parent } = p.drag
@@ -263,7 +310,7 @@ export function Canvas(props: Props) {
     // The press has just tried to save this one. It could not be, so it is open again.
     if (typeof editing?.typed === 'string') return
     // Not the target of the event, which is the canvas itself while it has the pointer.
-    const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest('[data-handle], [data-end]') ? selected : idOf(at)
+    const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest('[data-handle], [data-end], [data-turn]') ? selected : idOf(at)
     if (id && tree.branches.get(id)?.node.type === 'text') write(id)
   }
   useEffect(() => {
@@ -310,6 +357,7 @@ export function Canvas(props: Props) {
       <div ref={world} className="world"><Editing value={editing}><World tree={shown} /></Editing></div>
       <div ref={outline} className="outline" data-for={selected ?? ''} hidden>
         {!editing && !aiming && HANDLES.filter(([x, y]) => free || (x >= 0 && y >= 0)).map(([x, y]) => <i key={`${x} ${y}`} data-handle={`${x} ${y}`} />)}
+        {!editing && !aiming && <i data-turn title="Turn" />}
       </div>
       {aiming && <div ref={aimed} className="aim"><b /><i data-end="0" style={{ background: css(shown.tokens, aiming.stops[0]!.color) }} /><i data-end="1" style={{ background: css(shown.tokens, aiming.stops.at(-1)!.color) }} /></div>}
       <div ref={hint} className="hint" hidden />

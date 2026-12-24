@@ -70,6 +70,7 @@ pub fn run() {
             commands::select,
             look::look_design,
             look::look_measured,
+            look::look_behind,
             look::look_ready,
             look::look_failed,
         ])

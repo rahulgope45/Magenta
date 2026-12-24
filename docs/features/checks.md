@@ -18,16 +18,19 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 
 | Check | Reported when | Not reported |
 |---|---|---|
-| `overflow` | A node sticks out of the frame it is in, or is cut off by it (`clip`). Text needs more room than its own box has | |
-| `overlap` | Two nodes in the same frame, or at the top level, partly cover each other. A later node paints a fill or words over the words of an earlier one, also when either is deeper inside | One fully inside the other, unless it hides words. Two vectors, which are often one icon. Frames without fill, stroke, shadow or children |
+| `overflow` | A node sticks out of the frame it is in, or is cut off by it (`clip`). Text needs more room than its own box has | Artwork without words in it |
+| `overlap` | Two nodes in the same frame, or at the top level, partly cover each other. A later node paints a fill or words over the words of an earlier one, also when either is deeper inside | One fully inside the other, unless it hides words. Two vectors, which are often one icon. Frames without fill, stroke, shadow or children. Artwork, unless it hides words. What is in a tilted frame |
 | `contrast` | Text is below 4.5:1, or below 3:1 from 24 px, or from 18.66 px at weight 700 | Text whose background is unclear: see below |
 | `fixedValue` | A color or measure is exactly the value of a token. A text has exactly the letters of a text style | 0, and a default nobody chose: text size 16, text color `#1A1A1A`, stroke width 1 |
 | `lastLine` | A paragraph that wraps ends in a line of one word | A line the author ended with a line break |
 
-**Background of a text:** the fills behind it, from the inside out, with their transparency and opacity, until nothing shines through. It is unclear when that never happens, when a frame on the way does not hold the whole text, or when a vector or a partly covering node lies between. The ids of these texts are listed as not checked.
+**Artwork** is a layer with blur, a blend mode, a shape it is cut to, or a rotation that is not a quarter turn. Such layers lie over each other and stick out on purpose. Of a tilted layer only the upright box around it is measured, so what is in it cannot be compared.
+
+**Background of a text:** the fills behind it, from the inside out, with their transparency and opacity, until nothing shines through. It is unclear when that never happens, when a frame on the way does not hold the whole text, when a vector or a partly covering node lies between, or when a blur, a blend mode, a tilted layer, or glass or a shape next to it has a part in it. In a tilted frame, a fill next to the text is unclear too, because its upright box can hold a text that is beside it. Under a text on glass, what lies near it counts too, because the glass spreads it. The ids of these texts are listed as not checked.
 
 ## Notes
 - A look waits at most 15 s for the ones before it and draws for at most 10 s, because `magenta-mcp` gives up after 30 s.
 - The picture has to be tried at a display scale of 200% too: `GDK_SCALE=2 GDK_BACKEND=x11`. WebKit captures in the pixels of the screen, so the page divides by `devicePixelRatio`.
 - Sizes and line breaks are not in the document; only WebKit knows them. So a hidden second window (decisions 13 and 21) draws and measures everything, also for a look at one node, and `crates/core` applies the rules above. The app must be running.
+- **Glass:** WebKit leaves `backdrop-filter` out of pictures. So the page first takes a small picture without the glass and what is over it (`look_behind`), blurs it itself, and puts it under each glass frame, in a box around it. `glass.ts` decides which frames can share one. Not with a CSS blur on each frame: with about 40 of them WebKit never finished the picture.
 - `src-tauri/src/look.rs` opens the window, `src/web/look.tsx` is its page. It draws with the same `NodeView` as the canvas.

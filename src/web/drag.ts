@@ -24,10 +24,39 @@ function side(start: number, length: number, by: number, end: -1 | 0 | 1): { sta
   return { start: next, length: Math.round((edge - next) * 100) / 100 }
 }
 
-export function resized(start: Box, by: Point, handle: Handle): Partial<Box> {
-  const across = side(start.x, start.w, by.x, handle.x), down = side(start.y, start.h, by.y, handle.y)
+/** A point turned around another one, clockwise in degrees. */
+export function around({ x, y }: Point, middle: Point, degrees: number): Point {
+  const angle = degrees * Math.PI / 180, [cos, sin] = [Math.cos(angle), Math.sin(angle)], dx = x - middle.x, dy = y - middle.y
+  return { x: middle.x + dx * cos - dy * sin, y: middle.y + dx * sin + dy * cos }
+}
+
+/**
+ * The new box. `by` is how far the pointer went along the sides of the layer, which is itself turned by `degrees`.
+ * `drawn` is how large it is by now, because the side that is not dragged can change too: a narrower text gets higher.
+ */
+export function resized(start: Box, by: Point, handle: Handle, degrees = 0, drawn?: { w: number; h: number }): Partial<Box> {
+  // Where a turned layer starts is seldom a whole pixel, and its size should be.
+  const from = degrees ? { ...start, x: 0, y: 0 } : start
+  const across = side(from.x, start.w, by.x, handle.x), down = side(from.y, start.h, by.y, handle.y)
   const box = { x: across.start, w: across.length, y: down.start, h: down.length }
-  return Object.fromEntries(Object.entries(box).filter(([, value]) => value !== undefined))
+  const changed = Object.fromEntries(Object.entries(box).filter(([, value]) => value !== undefined)) as Partial<Box>
+  if (!degrees || !Object.keys(changed).length) return changed
+  // It turns around its middle, which has moved. So the other corner would move too, unless the layer goes back by that much.
+  const next = { ...from, ...drawn, ...changed }, off = { x: start.w / 2 - next.x - next.w / 2, y: start.h / 2 - next.y - next.h / 2 }
+  const back = around(off, { x: 0, y: 0 }, degrees), hundredth = (n: number) => Math.round(n * 100) / 100 + 0
+  return { ...changed, x: hundredth(start.x + next.x + off.x - back.x), y: hundredth(start.y + next.y + off.y - back.y) }
+}
+
+/** So close to a straight or diagonal line, in degrees, that this is what was meant. */
+export const NEAR = 3
+
+/** The new rotation of a layer whose corner is dragged around its middle. */
+export function turned(start: number, middle: Point, from: Point, to: Point): number {
+  const angle = ({ x, y }: Point) => Math.atan2(y - middle.y, x - middle.x) * 180 / Math.PI
+  const exact = start + angle(to) - angle(from), straight = Math.round(exact / 45) * 45
+  const whole = Math.abs(exact - straight) <= NEAR ? straight : Math.round(exact)
+  // From -179 to 180.
+  return 180 - (((180 - whole) % 360) + 360) % 360
 }
 
 /** The place among the siblings, without the dragged one, as the operation `move` counts it. */

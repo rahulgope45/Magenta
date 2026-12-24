@@ -6,7 +6,7 @@
 
 ## Constraints
 - No new dependency or agent tool, and no new operation: all of this is properties of layers.
-- The format becomes version 3. Files of version 1 and 2 open unchanged, and are saved as version 3 at the next change.
+- The format becomes version 3 with gradients and version 4 with the rest. Older files open unchanged, and are saved as the newest version at the next change.
 - Every task ends with all checks in `CLAUDE.md` passing and one commit. Try it with `MAGENTA_DIR` set to a scratch folder.
 
 ## Limits, measured in the finished app
@@ -37,11 +37,11 @@
 4. **Dragging the ends of a gradient** on the canvas. Done.
 
 ## Second pull request: light and shape
-5. **`blur`, `blend` and `rotation`**, in Rust, the window and the panel. The blur of a vector goes on the `svg`; WebKit ignores it on the `path`.
-6. **A smooth canvas:** each top layer is drawn once and then only moved (`will-change: transform`). Check that it stays sharp at 800%, and what it costs in memory. If either is bad, only while the canvas moves.
-7. **`glass`:** `backdrop-filter` on the canvas. For `look`, a first picture without the glass and what is above it, made four times smaller and blurred in Rust, becomes the background of each glass frame. Glass on glass takes one more picture for each level.
-8. **`clip` to a shape.** Not measured yet: try first that WebKit stretches the shape with the frame, on the canvas and in the picture.
-9. **Turning a layer at its corner.** Moving and resizing a turned layer follows the pointer.
+5. **`blur`, `blend` and `rotation`**, in Rust, the window and the panel. The blur of a vector goes on the `svg`; WebKit ignores it on the `path`. Done.
+6. **A smooth canvas:** each top layer is drawn once and then only moved (`will-change: transform`). Check that it stays sharp at 800%, and what it costs in memory. If either is bad, only while the canvas moves. Done: it did not stay sharp, so only while it moves.
+7. **`glass`:** `backdrop-filter` on the canvas. For `look`, a first picture without the glass and what is above it, made four times smaller and blurred in Rust, becomes the background of each glass frame. Glass on glass takes one more picture for each level. Done, but blurred in the page.
+8. **`clip` to a shape.** Not measured yet: try first that WebKit stretches the shape with the frame, on the canvas and in the picture. Done.
+9. **Turning a layer at its corner.** Moving and resizing a turned layer follows the pointer. Done.
 
 ## Review focus
 1. Old files: open, look the same, and are only written again at the next change.

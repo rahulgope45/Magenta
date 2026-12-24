@@ -40,6 +40,10 @@ pub struct Written {
     pub lines: u32,
     /// The last paragraph has more than one line, and the last of them is a single word.
     pub last_word_alone: bool,
+    /// It is turned, or a frame around it is. Then `x` and `w` are those of its box, and its lines say nothing about its
+    /// height.
+    #[serde(default)]
+    pub turned: bool,
 }
 
 /// The part of the design that a picture shows, and how much larger than the design it is.
@@ -113,6 +117,17 @@ impl Rect {
         .map(|px| (px > TOLERANCE).then_some(px))
     }
 
+    /// A blur of 10 px can be seen about 20 px further.
+    pub(crate) fn blurred(self, blur: f64) -> Self {
+        let by = 2.0 * blur;
+        Self {
+            left: self.left - by,
+            top: self.top - by,
+            right: self.right + by,
+            bottom: self.bottom + by,
+        }
+    }
+
     pub(crate) fn contains(self, inner: Self) -> bool {
         self.beyond(inner) == [None; 4]
     }
@@ -129,6 +144,9 @@ impl Doc {
         let Node::Text(text) = node else { return None };
         let drawn = drawing.get(text.id.as_str())?;
         let written = drawn.text.as_ref().filter(|written| written.lines > 0)?;
+        if written.turned {
+            return self.area(&text.id, drawing);
+        }
         let letters = self.letters(text);
         let height = f64::from(written.lines) * self.measure(&letters.size) * letters.line_height.get();
         Some(Rect::new(written.x, drawn.y, written.w, height))
@@ -148,12 +166,12 @@ impl Doc {
     /// When the node does not exist, or nothing can be seen.
     pub fn crop(&self, node: Option<&str>, drawing: &Drawing) -> Result<Crop, EditError> {
         let asked_for = node.map(|id| self.find(id).map(Node::id)).transpose()?;
-        let mut left: Vec<(&Id, Option<Rect>)> = match asked_for {
-            Some(id) => vec![(id, None)],
-            None => self.roots.iter().map(|id| (id, None)).collect(),
+        let mut left: Vec<(&Id, Option<Rect>, f64)> = match asked_for {
+            Some(id) => vec![(id, None, 0.0)],
+            None => self.roots.iter().map(|id| (id, None, 0.0)).collect(),
         };
         let mut all: Option<Rect> = None;
-        while let Some((id, clip)) = left.pop() {
+        while let Some((id, clip, blur)) = left.pop() {
             let node = &self.nodes[id];
             // Something far away that nobody can see would make the rest too small to read.
             if node.opacity() == 0.0 && asked_for != Some(id) {
@@ -161,13 +179,15 @@ impl Doc {
             }
             let Some(area) = self.area(id, drawing) else { continue };
             let whole = self.words(node, drawing).map_or(area, |words| area.union(words));
+            // What is in a soft frame is soft too.
+            let blur = blur + node.blur();
+            let whole = whole.blurred(blur);
             let Some(seen) = clip.map_or(Some(whole), |clip| clip.intersection(whole)) else {
                 continue;
             };
             all = Some(all.map_or(seen, |all| all.union(seen)));
-            let clips = matches!(&**node, Node::Frame(frame) if frame.clip);
-            let clip = if clips { Some(seen) } else { clip };
-            left.extend(node.children().iter().map(|child| (child, clip)));
+            let clip = if node.cuts() { Some(seen) } else { clip };
+            left.extend(node.children().iter().map(|child| (child, clip, blur)));
         }
         let all =
             all.ok_or_else(|| EditError::Batch("there is nothing to see. Is the opacity of everything 0?".to_owned()))?;
