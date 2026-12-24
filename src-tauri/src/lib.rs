@@ -75,6 +75,7 @@ pub fn run() {
             look::look_design,
             look::look_measured,
             look::look_behind,
+            look::look_words,
             look::look_ready,
             look::look_failed,
         ])

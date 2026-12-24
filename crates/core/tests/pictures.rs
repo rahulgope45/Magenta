@@ -1,6 +1,6 @@
 //! Pictures in frames: how they are read and written, and what the checks make of them.
 
-use magenta_core::{Doc, Drawing, Part, apply_ops, parse_ops};
+use magenta_core::{Check, Doc, Drawing, Part, apply_ops, parse_ops};
 use serde_json::{Value, json};
 
 fn apply(doc: &Doc, ops: Value) -> Result<Doc, String> {
@@ -128,4 +128,79 @@ fn a_picture_hides_words_as_a_fill_does() {
         found(&doc, [450.0, 150.0, 80.0, 22.4]).0,
         ["overlap photo", "contrast t"]
     );
+}
+
+/// Checks a design with what a picture without its words has behind them: a share of the pixels in the first color, and
+/// the rest in the second.
+fn on_pixels(doc: &Doc, words: [f64; 4], share: usize, [first, second]: [[u8; 3]; 2]) -> (Vec<String>, Value) {
+    let [x, y, w, h] = words;
+    let drawing: Drawing = serde_json::from_value(json!({
+        "page": { "x": 0, "y": 0, "w": 800, "h": 600 }, "photo": { "x": 100, "y": 100, "w": 400, "h": 300 },
+        "t": { "x": x, "y": y, "w": w, "h": h, "text": { "x": x, "w": w, "lines": 1, "lastWordAlone": false, "turned": false } },
+    }))
+    .expect("a drawing");
+    let mut findings = doc.check(None, &drawing).expect("checks");
+    doc.check_on_picture(&mut findings, &drawing, |area| {
+        assert_eq!((area.x, area.y, area.w), (x, y, w), "only what is behind the words");
+        (0..100).map(|i| if i < share { first } else { second }).collect()
+    });
+    let contrast = findings.findings.iter().filter(|f| f.check == Check::Contrast);
+    let messages = contrast.map(|f| f.message.clone()).collect();
+    let left = serde_json::to_value(findings).expect("serializes")["contrastNotChecked"].clone();
+    (messages, left)
+}
+
+const DARK: [u8; 3] = [20, 30, 40];
+const PALE: [u8; 3] = [230, 230, 220];
+const ON_PHOTO: [f64; 4] = [150.0, 150.0, 80.0, 22.4];
+
+#[test]
+fn words_on_a_picture_are_compared_with_what_is_really_there() {
+    let doc = design(&json!({ "picture": { "file": "beach.jpg" } })).expect("applies");
+    assert_eq!(on_pixels(&doc, ON_PHOTO, 100, [DARK, PALE]), (vec![], json!([])));
+    // A thin bright line behind the words is no trouble.
+    assert_eq!(on_pixels(&doc, ON_PHOTO, 85, [DARK, PALE]), (vec![], json!([])));
+    let (messages, left) = on_pixels(&doc, ON_PHOTO, 40, [DARK, PALE]);
+    assert_eq!(
+        messages,
+        ["\"Words\" is hard to read: 60% of what is behind it has a contrast below 4.5 with #DDDDDD, such as #E6E6DC."]
+    );
+    assert_eq!(left, json!([]));
+}
+
+#[test]
+fn large_words_need_less_contrast_on_a_picture_too() {
+    // 4.04 with #DDDDDD.
+    let grey = [105, 105, 105];
+    let doc = design(&json!({ "picture": { "file": "beach.jpg" } })).expect("applies");
+    assert_eq!(on_pixels(&doc, ON_PHOTO, 100, [grey, grey]).0.len(), 1);
+    let large = json!([{ "op": "update", "id": "t", "props": { "size": 30 } }]);
+    let doc = apply(&doc, large).expect("applies");
+    assert_eq!(on_pixels(&doc, ON_PHOTO, 100, [grey, grey]).0.len(), 0);
+}
+
+#[test]
+fn words_that_can_be_seen_through_are_paler_on_a_picture() {
+    let doc = design(&json!({ "picture": { "file": "beach.jpg" } })).expect("applies");
+    let faint = json!([{ "op": "update", "id": "t", "props": { "opacity": 0.3 } }]);
+    let doc = apply(&doc, faint).expect("applies");
+    assert_eq!(on_pixels(&doc, ON_PHOTO, 100, [DARK, DARK]).0.len(), 1);
+}
+
+#[test]
+fn a_picture_does_not_help_with_words_that_mix_or_are_not_in_it() {
+    let doc = design(&json!({ "picture": { "file": "beach.jpg" } })).expect("applies");
+    for props in [json!({ "blend": "screen" }), json!({ "blur": 2 })] {
+        let doc = apply(&doc, json!([{ "op": "update", "id": "t", "props": props }])).expect("applies");
+        assert_eq!(on_pixels(&doc, ON_PHOTO, 100, [PALE, PALE]), (vec![], json!(["t"])));
+    }
+    let drawing: Drawing = serde_json::from_value(json!({
+        "photo": { "x": 100, "y": 100, "w": 400, "h": 300 },
+        "t": { "x": 150, "y": 150, "w": 80, "h": 22, "text": { "x": 150, "w": 80, "lines": 1, "lastWordAlone": false } },
+    }))
+    .expect("a drawing");
+    let mut findings = doc.check(None, &drawing).expect("checks");
+    let before = findings.clone();
+    doc.check_on_picture(&mut findings, &drawing, |_| Vec::new());
+    assert_eq!(findings, before);
 }

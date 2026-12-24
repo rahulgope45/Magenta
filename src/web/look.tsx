@@ -20,6 +20,9 @@ function spread(tree: Tree, id: string): number {
   return Math.max(0, ...shadows) + 2 * softness(tree, id)
 }
 
+/** How many times smaller the picture is that shows what is behind words. */
+const SMALLER = 2
+
 /** Shows the part of the design that the picture is of, so large that WebKit gives it the right number of pixels. */
 function show(picture: HTMLElement, { x, y, w, h, scale }: Crop, smaller = 1) {
   // WebKit takes the picture in the pixels of the screen, which can be smaller than those of the page.
@@ -100,8 +103,16 @@ async function look() {
   // One that is missing does not hold up the rest: it has a pattern in its place.
   await Promise.all([document.fonts.ready, ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
   const drawing = measure()
-  const crop = await invoke<Crop>('look_measured', { drawing })
+  const { crop, unclear } = await invoke<{ crop: Crop; unclear: string[] }>('look_measured', { drawing })
   await frost(tree, drawing, picture, crop)
+  if (unclear.length) {
+    // Without these words, to see what is behind them. All at once, because they seldom lie over each other.
+    const words = unclear.map((id) => world.querySelector<HTMLElement>(`[data-id="${id}"]`)!)
+    for (const el of words) el.style.visibility = 'hidden'
+    show(picture, crop, SMALLER)
+    await invoke('look_words', { shrink: SMALLER })
+    for (const el of words) el.style.visibility = ''
+  }
   show(picture, crop)
   await invoke('look_ready')
 }
