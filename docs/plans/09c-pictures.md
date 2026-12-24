@@ -18,7 +18,7 @@ Four rich pages with 48 glass cards, and made-up photos of 6,000 x 4,000 px (24 
 
 - So the canvas never gets the original. At 2,000 px a photo takes about 10 to 13 MB, and moving the canvas is as smooth as without photos.
 - `gdk-pixbuf` makes the small copy of a 24-megapixel JPEG in 0.5 s, of a WebP of 11 megapixels in 0.7 s. The process that does it takes up to 111 MB meanwhile. It turns photos as the camera says, and reads WebP here without anything else installed.
-- Not measured yet: a picture for an agent with photos in it, which a second, hidden page draws. Step 3 does.
+- A picture for an agent, which a second, hidden page draws, takes 0.7 s for these four pages with a photo on each, against 0.6 s without.
 
 ## What it looks like in the format (version 5)
 A frame gets `picture`, or nothing: `{ "file": "beach.jpg", "x": 0.5, "y": 0.5, "zoom": 1 }`.

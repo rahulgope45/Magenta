@@ -3,15 +3,17 @@
 mod agents;
 mod commands;
 mod look;
+mod pictures;
 mod state;
 
 use agents::Agents;
 use look::Look;
+use magenta_store::Pictures;
 use state::State;
 use std::{
     mem,
     sync::{
-        Mutex, PoisonError,
+        Arc, Mutex, PoisonError,
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
@@ -74,8 +76,13 @@ pub fn run() {
             look::look_ready,
             look::look_failed,
         ])
+        .register_asynchronous_uri_scheme_protocol("picture", |context, request, responder| {
+            let pictures = context.app_handle().state::<Arc<Pictures>>();
+            pictures::answer(Arc::clone(&pictures), &request, responder);
+        })
         .setup(|app| {
             let folder = magenta_store::designs_folder()?;
+            app.manage(Arc::new(Pictures::new(&folder)));
             app.manage(Agents::default());
             app.manage(Look::default());
             app.manage(Closing::default());

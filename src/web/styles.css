@@ -76,11 +76,16 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .letters { display: block; min-width: min-content; min-height: calc(100% + 2em); margin: -1em; padding: 1em; color: transparent; background-clip: text; -webkit-background-clip: text; background-repeat: no-repeat; pointer-events: none; }
 /* Holds the shape that a frame is cut to, and takes no room. */
 .cut { position: absolute; width: 0; height: 0; }
+/* Under what is in the frame, because it comes first. The part of the picture that does not fit is cut off here. */
+.photo { position: absolute; inset: 0; border-radius: inherit; overflow: clip; pointer-events: none; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo[data-missing] { background: repeating-linear-gradient(45deg, #ccc 0 8px, #ddd 0 16px); }
+.photo[data-missing] img { visibility: hidden; }
 /* Glass in a picture, which WebKit leaves out: see look.tsx. */
 .behind, .behind > * { position: absolute; }
 .behind { inset: 0; overflow: clip; }
 .behind > canvas { top: 0; left: 0; transform-origin: 0 0; }
-/* A gradient cannot be a border or a shadow, so it is a box with its middle cut out. */
+/* A gradient cannot be a border or a shadow, and a shadow is under a photo, so it is a box with its middle cut out. */
 /* The outer one cuts off a stroke that is thicker than its frame. */
 .stroke, .stroke > div { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .stroke { overflow: clip; }

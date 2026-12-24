@@ -97,7 +97,8 @@ async function look() {
   if (failed) throw failed
   // Fonts start to load when the text is laid out.
   world.getBoundingClientRect()
-  await document.fonts.ready
+  // One that is missing does not hold up the rest: it has a pattern in its place.
+  await Promise.all([document.fonts.ready, ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
   const drawing = measure()
   const crop = await invoke<Crop>('look_measured', { drawing })
   await frost(tree, drawing, picture, crop)

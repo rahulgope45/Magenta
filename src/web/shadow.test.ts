@@ -17,6 +17,10 @@ test('a gradient is not a shadow, and is drawn in another way', () => {
   const stroke = { type: 'linear', angle: 0, stops: [] } as const
   assert.equal(boxShadow(frame({ stroke: { ...stroke, stops: [] } }), tokens), undefined)
 })
+test('a stroke is not under a photo, but drawn in another way over it', () => {
+  const props = { stroke: '#112233', picture: { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1 }, shadows: [shadow({ y: 4 })] }
+  assert.equal(boxShadow(frame(props), tokens), '0px 4px 0px 0px #000000')
+})
 test('the stroke is on top, and shadows keep their order', () => {
   const css = boxShadow(frame({ stroke: '#112233', shadows: [shadow({ x: 1, y: 4, blur: 16, spread: -2 }), shadow({ y: 1, color: '#00000033' })] }), tokens)
   assert.equal(css, 'inset 0 0 0 1px #112233, 1px 4px 16px -2px #000000, 0px 1px 0px 0px #00000033')

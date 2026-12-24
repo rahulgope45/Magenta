@@ -124,7 +124,11 @@ fn design_info(path: &Path) -> Option<DesignInfo> {
 ///
 /// # Errors
 /// Then the file has not changed.
-pub(crate) fn save(path: &Path, text: &str, check: impl FnOnce() -> Result<(), StoreError>) -> Result<(), StoreError> {
+pub(crate) fn save(
+    path: &Path,
+    bytes: impl AsRef<[u8]>,
+    check: impl FnOnce() -> Result<(), StoreError>,
+) -> Result<(), StoreError> {
     let failed = || StoreError::io(format!("save {}", path.display()));
     // The new file takes the place of the old one, so it also needs its permissions.
     let permissions = fs::metadata(path).ok().map(|old| old.permissions());
@@ -134,7 +138,7 @@ pub(crate) fn save(path: &Path, text: &str, check: impl FnOnce() -> Result<(), S
             "the file is read-only",
         )));
     }
-    let temporary = Temporary::write(path, text, permissions).map_err(failed())?;
+    let temporary = Temporary::write(path, bytes.as_ref(), permissions).map_err(failed())?;
     check()?;
     fs::rename(&temporary.0, path).map_err(failed())?;
     flush_folder(path);
@@ -146,29 +150,15 @@ pub(crate) fn save(path: &Path, text: &str, check: impl FnOnce() -> Result<(), S
 /// # Errors
 /// Fails with `AlreadyExists` when the name is taken, also by a link that leads nowhere.
 pub(crate) fn save_new(path: &Path, text: &str) -> io::Result<()> {
-    let temporary = Temporary::write(path, text, None)?;
-    // Unlike a rename, a second name for the same file never replaces anything.
-    match fs::hard_link(&temporary.0, path) {
-        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
-            // Some file systems, such as those on USB sticks, have no second names. Looking first is the best left.
-            if fs::symlink_metadata(path).is_ok() {
-                return Err(io::ErrorKind::AlreadyExists.into());
-            }
-            fs::rename(&temporary.0, path)?;
-        }
-        linked => linked?,
-    }
-    // Before the flush, so that a power cut later does not bring the hidden name back.
-    drop(temporary);
-    flush_folder(path);
-    Ok(())
+    let temporary = Temporary::write(path, text.as_bytes(), None)?;
+    temporary.link(path)
 }
 
-/// The new text, on the disk under a hidden name. Removed when dropped, which also frees the space on a full disk.
-struct Temporary(PathBuf);
+/// New text or a picture, on the disk under a hidden name. Removed when dropped, which also frees the space on a full disk.
+pub(crate) struct Temporary(PathBuf);
 
 impl Temporary {
-    fn write(path: &Path, text: &str, permissions: Option<fs::Permissions>) -> io::Result<Self> {
+    pub(crate) fn write(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>) -> io::Result<Self> {
         let name = path.file_name().ok_or(io::ErrorKind::InvalidFilename)?;
         let temporary = Self(path.with_file_name(format!(".{}.tmp", name.display())));
         // Always a new file. One left by a crash can be the design itself under a second name: see `save_new`.
@@ -180,9 +170,32 @@ impl Temporary {
         if let Some(permissions) = permissions {
             file.set_permissions(permissions)?;
         }
-        file.write_all(text.as_bytes())?;
+        file.write_all(bytes)?;
         file.sync_all()?;
         Ok(temporary)
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
+    /// Gives the file its name, if nothing has that name yet.
+    pub(crate) fn link(&self, path: &Path) -> io::Result<()> {
+        // Unlike a rename, a second name for the same file never replaces anything.
+        match fs::hard_link(&self.0, path) {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
+                // Some file systems, such as those on USB sticks, have no second names. Looking first is the best left.
+                if fs::symlink_metadata(path).is_ok() {
+                    return Err(io::ErrorKind::AlreadyExists.into());
+                }
+                fs::rename(&self.0, path)?;
+            }
+            linked => linked?,
+        }
+        // Before the flush, so that a power cut later does not bring the hidden name back.
+        let _ = fs::remove_file(&self.0);
+        flush_folder(path);
+        Ok(())
     }
 }
 
