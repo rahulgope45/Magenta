@@ -6,7 +6,7 @@ import type { Node } from './generated/Node.ts'
 
 const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0 } as const
 const frame = (more: Partial<FrameNode> = {}): Node => ({
-  ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, shadows: [], children: [], ...more,
+  ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, glass: 0, shadows: [], children: [], ...more,
 })
 const text: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, textAlign: 'left' }
 const vector: Node = { ...base, type: 'vector', strokeWidth: 1, viewBox: [0, 0, 24, 24], path: 'M0 0', fillRule: 'nonzero' }

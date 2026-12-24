@@ -67,6 +67,6 @@ test('without a preview, or for a node that is gone, the tree is the same', () =
   assert.equal(overlay(tree, { id: 'gone', props: { x: 5 } }), tree)
 })
 
-test('a design is slow to draw as soon as one layer in it is blurred', () => {
-  assert.deepEqual([{}, { blur: 0 }, { blur: 8 }].map((props) => isSlow(grow(make(props)))), [false, false, true])
+test('a design is slow to draw as soon as one layer in it is blurred or glass', () => {
+  assert.deepEqual([{}, { blur: 0 }, { blur: 8 }, { glass: 8 }].map((props) => isSlow(grow(make(props)))), [false, false, true, true])
 })

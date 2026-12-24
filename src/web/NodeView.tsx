@@ -1,6 +1,7 @@
 import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { Fill } from './generated/Fill.ts'
 import type { Node } from './generated/Node.ts'
+import type { Shape } from './generated/Shape.ts'
 import type { TextNode } from './generated/TextNode.ts'
 import { css, even, line } from './gradient.ts'
 import { boxShadow } from './shadow.ts'
@@ -84,6 +85,11 @@ function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: stri
   return <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={left! + x1} y1={top! + y1} x2={left! + x2} y2={top! + y2}>{stops}</linearGradient>
 }
 
+/** What a frame is cut to, stretched to its box. */
+const ClipShape = ({ id, shape: { path, viewBox: [left, top, w, h] } }: { id: string; shape: Shape }) => (
+  <svg className="cut" aria-hidden="true"><clipPath id={id} clipPathUnits="objectBoundingBox"><path d={path} transform={`scale(${1 / w} ${1 / h}) translate(${-left} ${-top})`} /></clipPath></svg>
+)
+
 /** Draws a node and what is inside it. Skipped when none of that changed: see tree.ts. */
 export const NodeView = memo(function NodeView({ branch, tokens, styles, parent = 'none' }: { branch: Branch; tokens: Tokens; styles: Styles; parent?: Layout }) {
   const { node, children } = branch
@@ -119,19 +125,26 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       </svg>
     )
   }
-  Object.assign(style, {
+  const shape = typeof node.clip === 'object' ? node.clip : null
+  const inside: CSSProperties = {
     background: css(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: resolve(tokens, node.padding),
     // Not `hidden`, which the browser scrolls to follow someone typing.
-    overflow: node.clip ? 'clip' : 'visible', boxShadow: boxShadow(node, tokens),
+    overflow: node.clip === true ? 'clip' : 'visible', boxShadow: boxShadow(node, tokens),
+    ...(shape && { clipPath: `url(#clip-${node.id})` }), ...(node.glass && { backdropFilter: `blur(${node.glass}px)` }),
     ...(node.layout !== 'none' && {
       display: 'flex', flexDirection: node.layout, gap: resolve(tokens, node.gap),
       alignItems: FLEX[node.align], justifyContent: FLEX[node.justify],
     }),
-  })
-  return (
-    <div data-id={node.id} data-turned={turned} style={style}>
+  }
+  const content = (
+    <>
+      {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
       {typeof node.stroke === 'object' && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>}
       {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}
-    </div>
+    </>
   )
+  const own = { 'data-id': node.id, 'data-turned': turned, 'data-glass': node.glass || undefined }
+  // CSS blurs an element before it cuts it, which leaves hard edges. So what is cut is in a box that is blurred.
+  if (shape && node.blur && !node.glass) return <div {...own} style={{ ...style, display: 'grid' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0 }}>{content}</div></div>
+  return <div {...own} style={{ ...style, ...inside }}>{content}</div>
 })

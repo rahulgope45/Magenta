@@ -72,6 +72,13 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .field [type='checkbox'] { margin: 0; accent-color: var(--accent); }
 /* As large as the text, or its box if that is larger, and `1em` more on each side. The letters stay where they are. */
 .letters { display: block; min-width: min-content; min-height: calc(100% + 2em); margin: -1em; padding: 1em; color: transparent; background-clip: text; -webkit-background-clip: text; background-repeat: no-repeat; pointer-events: none; }
+/* Holds the shape that a frame is cut to, and takes no room. */
+.cut { position: absolute; width: 0; height: 0; }
+/* Glass in a picture, which WebKit leaves out: see look.tsx. */
+.behind, .behind > * { position: absolute; inset: 0; border-radius: inherit; }
+.behind { overflow: clip; }
+.behind > canvas { inset: auto; top: 0; left: 0; border-radius: 0; transform-origin: 0 0; }
+.behind > i { width: 0; height: 0; }
 /* A gradient cannot be a border or a shadow, so it is a box with its middle cut out. */
 /* The outer one cuts off a stroke that is thicker than its frame. */
 .stroke, .stroke > div { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }

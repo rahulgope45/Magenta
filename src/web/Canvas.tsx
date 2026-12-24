@@ -130,10 +130,9 @@ export function Canvas(props: Props) {
     }
     if (handle) return { props: resized(box, distance(p), handle) }
     if (layout === 'none' || !parent) return { props: moved(box, distance(p)) }
-    // Without what draws the stroke, which is no layer.
-    const all = [...element(parent)!.children].filter((el) => el.hasAttribute('data-id')), own = all.findIndex((el) => el.getAttribute('data-id') === id)
-    const siblings = all.filter((_, i) => i !== own).map((el) => {
-      const r = el.getBoundingClientRect()
+    const all = now.current.shown.branches.get(parent)!.children.map((child) => child.node.id), own = all.indexOf(id)
+    const siblings = all.filter((_, i) => i !== own).map((sibling) => {
+      const r = element(sibling)!.getBoundingClientRect()
       return { x: r.x, y: r.y, w: r.width, h: r.height }
     })
     const index = dropIndex(siblings, p.at, layout)

@@ -281,3 +281,131 @@ fn boxes_in_a_tilted_frame_are_not_compared() {
         assert_eq!(found(&doc, &drawn(&doc, &boxes, false)).0, expected, "{rotation}");
     }
 }
+
+const PETAL: &str = "M12 0C24 8 24 16 12 24 0 16 0 8 12 0z";
+
+fn petal() -> Value {
+    json!({ "path": PETAL, "viewBox": [0, 0, 24, 24] })
+}
+
+#[test]
+fn a_frame_can_be_glass_and_have_a_shape() {
+    let plain = design(&[("frame", "a", None, json!({}))]).expect("applies");
+    let saved: Value = serde_json::from_str(&plain.to_json()).expect("is JSON");
+    assert_eq!(
+        (&saved["nodes"]["a"]["glass"], &saved["nodes"]["a"]["clip"]),
+        (&json!(0), &json!(false))
+    );
+
+    let doc = design(&[("frame", "a", None, json!({ "glass": 24, "clip": petal() }))]).expect("applies");
+    assert_eq!(Doc::from_json(&doc.to_json()).expect("opens"), doc);
+    let read = serde_json::to_value(doc.outline(Part::All, 10_000).expect("reads")).expect("serializes");
+    assert_eq!(
+        (&read["nodes"][0]["glass"], &read["nodes"][0]["clip"]),
+        (&json!(24), &petal())
+    );
+}
+
+#[test]
+fn wrong_glass_and_shapes_are_refused_with_what_is_allowed() {
+    for (kind, props, message) in [
+        (
+            "frame",
+            json!({ "glass": 101 }),
+            "glass: 101 is not allowed; use a number from 0 to 100",
+        ),
+        ("text", json!({ "glass": 10 }), "glass"),
+        (
+            "frame",
+            json!({ "clip": "yes" }),
+            "clip: \"yes\" is not a way to clip; use true, false or a shape with path and viewBox",
+        ),
+        (
+            "frame",
+            json!({ "clip": { "path": PETAL } }),
+            "clip: missing field `viewBox`",
+        ),
+        (
+            "frame",
+            json!({ "clip": { "path": PETAL, "viewBox": [0, 0, 0, 24] } }),
+            "viewBox: the width",
+        ),
+        (
+            "frame",
+            json!({ "clip": { "path": "", "viewBox": [0, 0, 24, 24] } }),
+            "path: SVG path data starts with M",
+        ),
+        (
+            "frame",
+            json!({ "clip": { "path": PETAL, "viewBox": [0, 0, 24, 24], "radius": 4 } }),
+            "radius",
+        ),
+    ] {
+        let error = design(&[(kind, "a", None, props)]).expect_err("is wrong");
+        assert!(error.contains(message), "{error}");
+    }
+}
+
+#[test]
+fn a_shape_cuts_off_as_a_box_does() {
+    let doc = design(&[
+        ("frame", "f", None, json!({ "fill": "#FFFFFF", "clip": petal() })),
+        ("frame", "a", Some("f"), json!({ "fill": "#D6006C" })),
+    ])
+    .expect("applies");
+    let drawing = drawn(&doc, &[("f", LEFT), ("a", [50.0, 50.0, 500.0, 100.0])], false);
+    let found = doc.check(None, &drawing).expect("checks");
+    assert!(
+        found.findings[0].message.contains("is cut off by"),
+        "{:?}",
+        found.findings
+    );
+    assert_eq!(doc.crop(None, &drawing).expect("shows").w, 164.0);
+}
+
+#[test]
+fn contrast_on_glass_and_shapes() {
+    let glass = json!({ "glass": 20, "fill": "#FFFFFF80" });
+    let on = |glass_box: Value, behind: Value, x: f64| {
+        let doc = design(&[
+            ("frame", "page", None, json!({ "fill": "#FFFFFF" })),
+            ("frame", "s", Some("page"), behind),
+            ("frame", "g", Some("page"), glass_box),
+            ("text", "t", Some("g"), json!({ "color": "#DDDDDD" })),
+        ])
+        .expect("applies");
+        let boxes = [
+            ("page", [0.0, 0.0, 800.0, 300.0]),
+            ("s", [x, 0.0, 100.0, 300.0]),
+            ("g", [200.0, 50.0, 200.0, 200.0]),
+            ("t", [250.0, 100.0, 80.0, 22.4]),
+        ];
+        let (list, unclear) = found(&doc, &drawn(&doc, &boxes, false));
+        (list.contains(&"contrast t".to_owned()), unclear == json!(["t"]))
+    };
+    let pink = || json!({ "fill": "#D6006C" });
+    assert_eq!(on(glass.clone(), pink(), 600.0), (true, false), "one color behind it");
+    // Next to the words, but the glass spreads it under them.
+    assert_eq!(on(glass, pink(), 340.0), (false, true), "frosted");
+    assert_eq!(
+        on(json!({ "fill": "#FFFFFF80" }), pink(), 340.0),
+        (true, false),
+        "without glass"
+    );
+    let shaped = json!({ "fill": "#D6006C", "clip": petal() });
+    assert_eq!(
+        on(json!({}), shaped, 240.0),
+        (false, true),
+        "a shape says too little about where it is"
+    );
+}
+
+#[test]
+fn glass_over_words_hides_them() {
+    let words = ("text", "t", None, json!({}));
+    let boxes = [("t", [10.0, 10.0, 80.0, 22.4]), ("g", LEFT)];
+    for (props, expected) in [(json!({ "glass": 10 }), &["overlap g"][..]), (json!({}), &NONE[..])] {
+        let doc = design(&[words.clone(), ("frame", "g", None, props)]).expect("applies");
+        assert_eq!(found(&doc, &drawn(&doc, &boxes, false)).0, expected);
+    }
+}

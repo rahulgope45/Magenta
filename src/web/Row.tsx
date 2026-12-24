@@ -116,7 +116,14 @@ export function Row({ children, open: first = false, ...control }: Control & { c
   const row = (
     <div className="field">
       <span aria-hidden="true" title={field.label}>{field.label}</span>
-      {field.kind === 'switch' ? <input type="checkbox" aria-label={label} checked={value === true} onChange={(e) => void save(e.currentTarget.checked)} />
+      {field.kind === 'clip' ? (
+        // A shape comes from an agent. Here it can only be taken away.
+        <select aria-label={label} value={typeof value === 'object' ? 'shape' : String(value)} onChange={(e) => void save(e.currentTarget.value === 'true')}>
+          <option value="false">no</option>
+          <option value="true">to its box</option>
+          {typeof value === 'object' && <option value="shape">to a shape</option>}
+        </select>
+      )
         : field.kind === 'choice' ? (
           <select aria-label={label} value={String(value)} onChange={(e) => void save(e.currentTarget.value)}>
             {field.options.map((word) => <option key={word}>{word}</option>)}

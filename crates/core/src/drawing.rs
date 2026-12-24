@@ -186,8 +186,7 @@ impl Doc {
                 continue;
             };
             all = Some(all.map_or(seen, |all| all.union(seen)));
-            let clips = matches!(&**node, Node::Frame(frame) if frame.clip);
-            let clip = if clips { Some(seen) } else { clip };
+            let clip = if node.cuts() { Some(seen) } else { clip };
             left.extend(node.children().iter().map(|child| (child, clip, blur)));
         }
         let all =

@@ -133,6 +133,21 @@
       "enum": ["normal", "multiply", "screen", "overlay", "plus-lighter"],
       "description": "How its colors mix with what is behind it in the frame around it. That is the top-level one, or a nearer one with opacity, blur, blend or rotation."
     },
+    "clip": {
+      "description": "true hides what is outside the frame. A shape is stretched to the frame and cuts off everything outside it, also the frame's own fill, stroke and shadows.",
+      "anyOf": [
+        { "type": "boolean" },
+        {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string", "description": "SVG path data." },
+            "viewBox": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
+          },
+          "required": ["path", "viewBox"],
+          "additionalProperties": false
+        }
+      ]
+    },
     "measure": {
       "description": "Pixels, or a token such as $space.",
       "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "pattern": "^\\$" }]
@@ -195,7 +210,14 @@
           "default": "start",
           "description": "Along the direction of the layout."
         },
-        "clip": { "type": "boolean", "default": false, "description": "Hides what is outside the frame." },
+        "clip": { "$ref": "#/$defs/clip", "default": false },
+        "glass": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0,
+          "description": "Blurs what is behind the frame, in pixels. Needs a fill that is partly transparent, or none."
+        },
         "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] }
       },
       "required": ["id", "type", "name"],

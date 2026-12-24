@@ -16,7 +16,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager, State as Managed, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State as Managed, WebviewUrl, WebviewWindow, WebviewWindowBuilder, ipc::Response};
 use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt, gio::Cancellable, glib};
 
 /// Together with `TURN_TIME` well within the 30 s that `magenta-mcp` waits for an answer.
@@ -55,6 +55,13 @@ struct Seen<'a> {
     shown: Crop,
     #[serde(flatten)]
     findings: Findings,
+}
+
+impl Job {
+    fn crop(&self) -> Result<Crop, String> {
+        let (crop, _) = self.measured.as_ref().ok_or("Send the measurements first")?;
+        Ok(*crop)
+    }
 }
 
 impl Look {
@@ -190,16 +197,35 @@ pub fn look_measured(window: WebviewWindow, look: Managed<'_, Look>, drawing: Dr
 /// Takes the picture, now that the page shows it.
 #[tauri::command(async)]
 pub fn look_ready(window: WebviewWindow, look: Managed<'_, Look>) -> Result<(), String> {
-    let (crop, done) = look.job(&window, |job| {
-        let (crop, _) = job.measured.as_ref().ok_or("Send the measurements first")?;
-        Ok((*crop, job.done.clone()))
-    })?;
+    let (crop, done) = look.job(&window, |job| Ok((job.crop()?, job.done.clone())))?;
+    snapshot(&window, crop, 1, done)
+}
+
+/// What the page shows so far, as the width of the picture and its pixels: red, green, blue and alpha. The page puts it
+/// behind glass, because WebKit leaves `backdrop-filter` out of pictures. `shrink` makes it that many times smaller.
+#[tauri::command(async)]
+pub fn look_behind(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) -> Result<Response, String> {
+    let crop = look.job(&window, |job| job.crop())?;
+    let (done, drawn) = mpsc::channel();
+    snapshot(&window, crop, shrink, done)?;
+    let pixels = drawn.recv_timeout(DRAW_TIME).map_err(|_| TOO_SLOW.to_owned())??;
+    Ok(Response::new(pixels.for_page()))
+}
+
+/// Sends a picture of the page. WebKit takes it on the main thread, which goes on meanwhile.
+fn snapshot(
+    window: &WebviewWindow,
+    crop: Crop,
+    shrink: u8,
+    done: Sender<Result<Pixels, String>>,
+) -> Result<(), String> {
     let take = move |view: tauri::webview::PlatformWebview| {
         let taken = move |surface: Result<cairo::Surface, glib::Error>| {
             let pixels = surface.map_err(|e| failed(&e.to_string()));
             // Nobody waits any more when it took too long.
-            let _ =
-                done.send(pixels.and_then(|surface| Pixels::cut(&surface, crop).map_err(|e| failed(&e.to_string()))));
+            let _ = done.send(
+                pixels.and_then(|surface| Pixels::cut(&surface, crop, shrink).map_err(|e| failed(&e.to_string()))),
+            );
         };
         let (region, options) = (SnapshotRegion::FullDocument, SnapshotOptions::NONE);
         view.inner().snapshot(region, options, None::<&Cancellable>, taken);
@@ -227,11 +253,13 @@ const FORMAT: Format = Format::Rgb24;
 
 impl Pixels {
     /// The part of the page with the design. A page is never captured smaller than its window.
-    fn cut(page: &cairo::Surface, crop: Crop) -> Result<Self, cairo::Error> {
-        let side = |length: f64| (length * crop.scale).round().max(1.0) as i32;
+    fn cut(page: &cairo::Surface, crop: Crop, shrink: u8) -> Result<Self, cairo::Error> {
+        let smaller = 1.0 / f64::from(shrink.max(1));
+        let side = |length: f64| ((length * crop.scale).round() * smaller).round().max(1.0) as i32;
         let (width, height) = (side(crop.w), side(crop.h));
         let mut cut = ImageSurface::create(FORMAT, width, height)?;
         let context = Context::new(&cut)?;
+        context.scale(smaller, smaller);
         context.set_source_surface(page, 0.0, 0.0)?;
         // Goes on with the colors at the edge, where the page is a part of a pixel too small.
         context.source().set_extend(Extend::Pad);
@@ -245,6 +273,16 @@ impl Pixels {
             stride,
             data,
         })
+    }
+
+    /// As a page can put them on a canvas, after four bytes with the width. Cairo has blue first and nothing for alpha.
+    fn for_page(self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(4 + self.data.len());
+        bytes.extend(self.width.cast_unsigned().to_le_bytes());
+        for [blue, green, red, _] in self.data.as_chunks().0 {
+            bytes.extend([*red, *green, *blue, u8::MAX]);
+        }
+        bytes
     }
 
     /// As base64.
@@ -295,7 +333,7 @@ mod tests {
             h: 10.0,
             scale: 1.5,
         };
-        let pixels = Pixels::cut(&page, crop).expect("cuts");
+        let pixels = Pixels::cut(&page, crop, 1).expect("cuts");
         assert_eq!(
             (pixels.width, pixels.height),
             (30, 15),
@@ -324,8 +362,34 @@ mod tests {
             h: 10.0,
             scale: 1.0,
         };
-        let pixels = Pixels::cut(&page, crop).expect("cuts");
+        let pixels = Pixels::cut(&page, crop, 1).expect("cuts");
         assert_eq!((pixels.width, pixels.data[100 * 4]), (101, 255));
+    }
+
+    /// Red on the left and blue on the right, 40 x 20 px, for a page to put behind glass.
+    #[test]
+    fn a_picture_for_behind_glass_is_smaller_and_in_the_order_of_a_canvas() {
+        let page = ImageSurface::create(Format::ARgb32, 100, 100).expect("creates");
+        let context = Context::new(&page).expect("draws");
+        for (x, red, blue) in [(0.0, 1.0, 0.0), (20.0, 0.0, 1.0)] {
+            context.set_source_rgb(red, 0.0, blue);
+            context.rectangle(x, 0.0, 20.0, 20.0);
+            context.fill().expect("fills");
+        }
+        let crop = Crop {
+            x: 0.0,
+            y: 0.0,
+            w: 40.0,
+            h: 20.0,
+            scale: 1.0,
+        };
+        let bytes = Pixels::cut(&page, crop, 4).expect("cuts").for_page();
+        let (width, pixels) = bytes.split_at(4);
+        assert_eq!((width, pixels.len()), (&[10, 0, 0, 0][..], 10 * 5 * 4));
+        assert_eq!(
+            (&pixels[..4], &pixels[36..40]),
+            (&[255, 0, 0, 255][..], &[0, 0, 255, 255][..])
+        );
     }
 
     #[test]
@@ -338,7 +402,7 @@ mod tests {
             h: 64.0,
             scale: 1568.0 / 1e7,
         };
-        let pixels = Pixels::cut(&page, crop).expect("cuts");
+        let pixels = Pixels::cut(&page, crop, 1).expect("cuts");
         assert_eq!((pixels.width, pixels.height), (1568, 1));
     }
 }

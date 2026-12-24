@@ -1,6 +1,7 @@
 //! The three kinds of node. Shared properties are written out in each kind on purpose:
 //! serde's `flatten` would drop the list of valid names from its errors.
 
+use crate::clip::Clip;
 use crate::fill::Fill;
 use crate::json::{Object, located, word};
 use crate::value::{Color, HexColor, Id, Measure, Number, Size, StyleName, shown};
@@ -67,7 +68,10 @@ pub struct FrameNode {
     #[serde(default, deserialize_with = "word")]
     pub(crate) justify: Justify,
     #[serde(default)]
-    pub(crate) clip: bool,
+    pub(crate) clip: Clip,
+    /// How much it frosts what is behind it, in pixels.
+    #[serde(default, deserialize_with = "glass")]
+    pub(crate) glass: Number,
     /// Drawn first to last, the first on top.
     #[serde(default, deserialize_with = "shadows")]
     pub(crate) shadows: Vec<Shadow>,
@@ -388,6 +392,19 @@ impl Node {
         self.mixes_colors() || self.is_tilted()
     }
 
+    /// Whether it cuts off what is in it.
+    pub(crate) fn cuts(&self) -> bool {
+        matches!(self, Self::Frame(frame) if frame.clip.cuts())
+    }
+
+    /// How much it frosts what is behind it. Only frames do.
+    pub(crate) fn glass(&self) -> f64 {
+        match self {
+            Self::Frame(frame) => frame.glass.get(),
+            Self::Text(_) | Self::Vector(_) => 0.0,
+        }
+    }
+
     /// The node's type as the format spells it.
     pub fn kind(&self) -> &'static str {
         match self {
@@ -411,7 +428,7 @@ impl Node {
         match self {
             Self::Frame(_) => &[
                 "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "radius", "layout",
-                "gap", "padding", "align", "justify", "clip", "shadows", "children",
+                "gap", "padding", "align", "justify", "clip", "glass", "shadows", "children",
             ],
             Self::Text(_) => &[
                 "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "text", "color", "style", "font", "size",
@@ -520,6 +537,9 @@ fn opacity<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Erro
 fn layer_blur<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "from 0 to 200", |n| (0.0..=200.0).contains(&n))
 }
+fn glass<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    number_where(deserializer, "from 0 to 100", |n| (0.0..=100.0).contains(&n))
+}
 fn line_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "above 0", |n| n > 0.0)
 }
@@ -541,7 +561,7 @@ fn own_weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>,
     weight(deserializer).map(Some)
 }
 
-fn view_box<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[Number; 4], D::Error> {
+pub(crate) fn view_box<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[Number; 4], D::Error> {
     let view_box = <[Number; 4]>::deserialize(deserializer)?;
     let [_, _, width, height] = view_box;
     if width.get() > 0.0 && height.get() > 0.0 {
@@ -593,7 +613,8 @@ mod tests {
     fn full_nodes() -> [Value; 3] {
         let shape = json!({ "x": 1.5, "y": -2, "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
         let frame = json!({
-            "radius": "$radius", "layout": "row", "gap": 8, "padding": 12, "align": "center", "justify": "between", "clip": true,
+            "radius": "$radius", "layout": "row", "gap": 8, "padding": 12, "align": "center", "justify": "between", "glass": 12,
+            "clip": { "path": "M0 0h1v1z", "viewBox": [0, 0, 1, 1] },
             "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }], "children": ["a", "b"],
         });
         let text = json!({
@@ -630,7 +651,7 @@ mod tests {
             json!({
                 "id": "n", "name": "N", "type": "frame", "x": 0, "y": 0, "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "strokeWidth": 1,
-                "radius": 0, "layout": "none", "gap": 0, "padding": 0, "align": "start", "justify": "start", "clip": false,
+                "radius": 0, "layout": "none", "gap": 0, "padding": 0, "align": "start", "justify": "start", "clip": false, "glass": 0,
                 "shadows": [{ "x": 0, "y": 0, "blur": 0, "spread": 0, "color": "$brand" }], "children": [],
             })
         );

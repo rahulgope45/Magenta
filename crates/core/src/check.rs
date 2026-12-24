@@ -160,7 +160,7 @@ impl Doc {
             if beyond != [None; 4] && !on_purpose() {
                 findings.add(Check::Overflow, node.id(), || {
                     let (holder, id, sides) = (shown(&frame.name), &frame.id, sides(beyond));
-                    if frame.clip {
+                    if frame.clip.cuts() {
                         format!("\"{name}\" is cut off by \"{holder}\" ({id}): {sides}.")
                     } else {
                         format!("\"{name}\" sticks out {sides} of \"{holder}\" ({id}).")
@@ -246,12 +246,12 @@ impl Doc {
             let area = self.painted(node, drawing).and_then(cut);
             if matches!(node, Node::Text(_)) {
                 painted.words.extend(area);
-            } else if self.has_fill(node) {
+            } else if self.has_fill(node) || node.glass() > 0.0 {
                 painted.fills.extend(area);
             }
             let clip = match (node, area) {
-                (Node::Frame(frame), None) if frame.clip => continue,
-                (Node::Frame(frame), Some(area)) if frame.clip => Some(area),
+                (Node::Frame(_), None) if node.cuts() => continue,
+                (Node::Frame(_), Some(area)) if node.cuts() => Some(area),
                 _ => clip,
             };
             left.extend(node.children().iter().map(|id| (&*self.nodes[id], clip)));
@@ -260,7 +260,11 @@ impl Doc {
     }
 
     fn is_visible(&self, frame: &FrameNode) -> bool {
-        self.shows(&frame.fill) || self.shows(&frame.stroke) || !frame.shadows.is_empty() || !frame.children.is_empty()
+        frame.glass.get() > 0.0
+            || self.shows(&frame.fill)
+            || self.shows(&frame.stroke)
+            || !frame.shadows.is_empty()
+            || !frame.children.is_empty()
     }
 
     fn has_fill(&self, node: &Node) -> bool {

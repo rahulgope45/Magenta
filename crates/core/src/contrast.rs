@@ -1,6 +1,7 @@
 //! The contrast between a text and what is behind it.
 
 use crate::{
+    clip::Clip,
     doc::Doc,
     drawing::{Drawing, Rect},
     node::{FrameNode, Node, TextNode},
@@ -52,8 +53,7 @@ impl<'doc> Layers<'doc> {
                 continue;
             }
             let area = doc.painted(node, drawing);
-            let clips = matches!(node, Node::Frame(frame) if frame.clip);
-            let inside = layers.lists.get(&Some(id)).filter(|_| !clips);
+            let inside = layers.lists.get(&Some(id)).filter(|_| !node.cuts());
             let all = inside.into_iter().flat_map(|list| &list.reach).copied().chain([area]);
             let reach = all
                 .flatten()
@@ -159,7 +159,7 @@ pub(crate) fn shows(hex: &HexColor) -> bool {
 pub(crate) fn contrast<'doc>(
     doc: &'doc Doc,
     text: &'doc TextNode,
-    words: Rect,
+    mut words: Rect,
     layers: &Layers<'doc>,
     drawing: &Drawing,
 ) -> Contrast {
@@ -209,6 +209,8 @@ pub(crate) fn contrast<'doc>(
             (*front, *behind) = (front.faded(frame.opacity.get()), behind.faded(frame.opacity.get()));
         }
         id = &frame.id;
+        // Glass spreads what is next to the words under them.
+        words = words.blurred(frame.glass.get());
     }
     if !are_opaque(&pairs) {
         return Contrast::Unclear;
@@ -299,8 +301,8 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     let paints: Vec<Paint> = doc.colors(fill).map(faded).collect();
     if paints.iter().all(|paint| paint.alpha == 0.0) {
         Behind::Nothing
-    } else if node.is_artwork() {
-        // Mixed with other colors, or turned, and then its box says too little about where it is.
+    } else if node.is_artwork() || node.glass() > 0.0 || matches!(frame.clip, Clip::Shape(_)) {
+        // Mixed with other colors, or its box says too little about where it is.
         Behind::Unclear
     } else if area.is_some_and(|area| area.contains(words)) {
         Behind::Fill(paints)

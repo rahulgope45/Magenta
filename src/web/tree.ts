@@ -56,5 +56,5 @@ export const layoutAround = (tree: Tree, id: string): Layout => {
   return frame?.type === 'frame' ? frame.layout : 'none'
 }
 
-/** Whether it takes WebKit longer than a frame to draw this again, which it does for blurred layers. */
-export const isSlow = (tree: Tree): boolean => [...tree.branches.values()].some(({ node }) => node.blur > 0)
+/** Whether it takes WebKit longer than a frame to draw this again, which it does for blurred layers and glass. */
+export const isSlow = (tree: Tree): boolean => [...tree.branches.values()].some(({ node }) => node.blur > 0 || (node.type === 'frame' && node.glass > 0))
