@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { fitting, SHADOW, typed, type Field } from './fields.ts'
+import type { Fill } from './generated/Fill.ts'
 import type { Shadow } from './generated/Shadow.ts'
+import { css } from './gradient.ts'
+import { FillEditor, nameOf } from './Gradients.tsx'
 import { Picker } from './Picker.tsx'
 import { resolve, type Styles, type Tokens } from './token.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
@@ -101,12 +104,13 @@ function Shadows({ value, tokens, styles, save, show }: Control) {
 }
 
 /** One property: its name, what it is edited with, and `children` after that. */
-export function Row({ children, ...control }: Control & { children?: ReactNode }) {
+export function Row({ children, open: opened = false, ...control }: Control & { children?: ReactNode; open?: boolean }) {
   const { field, label, value, save, show, tokens } = control
-  const [open, setOpen] = useState(false), picker = useId(), swatch = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(opened), picker = useId(), swatch = useRef<HTMLButtonElement>(null)
   if (field.kind === 'shadows') return <Shadows {...control} />
   // The color itself, also when the value is a token. Choosing another one replaces the token.
-  const color = field.kind === 'color' ? String(resolve(tokens, value as string | undefined) ?? '') : null
+  const paint = field.kind === 'color' || field.kind === 'fill' ? css(tokens, value as Fill | undefined) ?? '' : null
+  const gradient = paint !== null && typeof value === 'object'
   const row = (
     <div className="field">
       <span aria-hidden="true" title={field.label}>{field.label}</span>
@@ -125,14 +129,22 @@ export function Row({ children, ...control }: Control & { children?: ReactNode }
         )
         : field.kind === 'shown' ? <input aria-label={label} readOnly value={Array.isArray(value) ? value.join(' ') : String(value)} />
         : <>
-          {color !== null && (
+          {paint !== null && (
             <button ref={swatch} className="swatch" aria-label={`${label}: choose a color`} title="Choose a color" aria-expanded={open} aria-controls={open ? picker : undefined}
-              data-empty={!color || undefined} style={{ '--color': color || 'transparent' } as CSSProperties} onClick={() => setOpen(!open)} />
+              data-empty={!paint || undefined} style={{ '--paint': gradient ? paint : `linear-gradient(${paint}, ${paint})` } as CSSProperties} onClick={() => setOpen(!open)} />
           )}
-          <Typed {...control} /><Choices {...control} />
+          {gradient ? <input aria-label={label} readOnly value={nameOf(value as Fill)} /> : <><Typed {...control} /><Choices {...control} /></>}
         </>}
       {children}
     </div>
   )
-  return color === null || !open ? row : <>{row}<Picker id={picker} label={label} color={color} save={save} show={show} close={() => { setOpen(false); swatch.current!.focus() }} /></>
+  if (paint === null || !open) return row
+  const close = () => { setOpen(false); swatch.current!.focus() }
+  return (
+    <>
+      {row}
+      {field.kind === 'fill' ? <FillEditor id={picker} label={label} value={value as Fill | undefined} tokens={tokens} save={save} show={show} close={close} />
+        : <Picker id={picker} label={label} color={paint} save={save} show={show} close={close} />}
+    </>
+  )
 }

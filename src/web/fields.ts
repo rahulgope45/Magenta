@@ -9,10 +9,10 @@ import type { Tokens } from './token.ts'
 
 /**
  * How a property is edited. `text` and `lines` may be empty, and a `word` then goes back to the default.
- * A `size` is a number, hug or fill. A `measure` is a number or a token. A `style` is the name of a text style.
+ * A `size` is a number, hug or fill. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'switch' | 'shadows' | 'style' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'switch' | 'shadows' | 'style' | 'shown'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -27,8 +27,8 @@ const ALL = {
   opacity: { kind: 'number', label: 'Opacity' },
 } as const satisfies Record<string, Field>
 const PAINT = {
-  fill: { kind: 'color', label: 'Fill' },
-  stroke: { kind: 'color', label: 'Stroke' },
+  fill: { kind: 'fill', label: 'Fill' },
+  stroke: { kind: 'fill', label: 'Stroke' },
   strokeWidth: { kind: 'measure', label: 'Stroke width' },
 } as const satisfies Record<string, Field>
 
@@ -54,7 +54,7 @@ export const LETTERS: Record<keyof TextStyle, Field> = {
 const TEXT: Table<TextNode> = {
   ...ALL,
   text: { kind: 'lines', label: 'Text' },
-  color: { kind: 'color', label: 'Color' },
+  color: { kind: 'fill', label: 'Color' },
   style: { kind: 'style', label: 'Style' },
   ...LETTERS,
   textAlign: { kind: 'choice', label: 'Align', options: ['left', 'center', 'right'] },
@@ -94,6 +94,6 @@ export function typed({ kind }: Field, draft: string): unknown {
 
 /** Tokens that fit the field, as `$name` and value. */
 export function fitting({ kind }: Field, tokens: Tokens): [string, string | number][] {
-  const fits = kind === 'color' ? 'string' : kind === 'measure' ? 'number' : null
+  const fits = kind === 'color' || kind === 'fill' ? 'string' : kind === 'measure' ? 'number' : null
   return Object.entries(tokens).filter(([, value]) => typeof value === fits).map(([name, value]) => [`$${name}`, value])
 }

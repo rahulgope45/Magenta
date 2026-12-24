@@ -94,6 +94,35 @@
       "anyOf": [{ "type": "number", "minimum": 0 }, { "enum": ["hug", "fill"] }]
     },
     "color": { "type": "string", "description": "#RRGGBB, #RRGGBBAA or a token such as $primary." },
+    "fill": { "anyOf": [{ "$ref": "#/$defs/color" }, { "$ref": "#/$defs/gradient" }] },
+    "gradient": {
+      "type": "object",
+      "description": "linear takes an angle. radial takes x, y and radius, as parts of the box.",
+      "properties": {
+        "type": { "enum": ["linear", "radial"] },
+        "angle": { "type": "number", "default": 180, "description": "Degrees: 0 is up, 90 right, 180 down." },
+        "x": { "type": "number", "default": 0.5 },
+        "y": { "type": "number", "default": 0.5 },
+        "radius": { "type": "number", "exclusiveMinimum": 0, "default": 0.5 },
+        "stops": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "description": "In order. End with a color of alpha 00 to fade out.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "at": { "type": "number", "minimum": 0, "maximum": 1 },
+              "color": { "$ref": "#/$defs/color" }
+            },
+            "required": ["at", "color"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type", "stops"],
+      "additionalProperties": false
+    },
     "measure": {
       "description": "Pixels, or a token such as $space.",
       "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "pattern": "^\\$" }]
@@ -132,8 +161,8 @@
         "w": { "$ref": "#/$defs/size", "default": "hug" },
         "h": { "$ref": "#/$defs/size", "default": "hug" },
         "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
-        "fill": { "$ref": "#/$defs/color" },
-        "stroke": { "$ref": "#/$defs/color" },
+        "fill": { "$ref": "#/$defs/fill" },
+        "stroke": { "$ref": "#/$defs/fill" },
         "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
         "radius": { "$ref": "#/$defs/measure", "default": 0 },
         "layout": {
@@ -171,7 +200,7 @@
         "h": { "$ref": "#/$defs/size", "default": "hug" },
         "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
         "text": { "type": "string" },
-        "color": { "$ref": "#/$defs/color", "default": "#1A1A1A" },
+        "color": { "$ref": "#/$defs/fill", "default": "#1A1A1A" },
         "style": {
           "type": "string",
           "description": "The name of a text style, instead of font, size, weight and lineHeight."
@@ -202,8 +231,8 @@
         "w": { "$ref": "#/$defs/size", "default": "hug" },
         "h": { "$ref": "#/$defs/size", "default": "hug" },
         "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
-        "fill": { "$ref": "#/$defs/color" },
-        "stroke": { "$ref": "#/$defs/color" },
+        "fill": { "$ref": "#/$defs/fill" },
+        "stroke": { "$ref": "#/$defs/fill" },
         "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
         "viewBox": {
           "type": "array",

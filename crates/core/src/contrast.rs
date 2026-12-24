@@ -160,19 +160,27 @@ pub(crate) fn contrast<'doc>(
     layers: &Layers<'doc>,
     drawing: &Drawing,
 ) -> Contrast {
-    let mut front = Paint::new(doc.color(&text.color)).faded(text.opacity.get());
-    let mut behind = Paint::default();
+    let mut pairs: Vec<Pair> = doc
+        .colors(&text.color)
+        .map(|color| Pair {
+            front: Paint::new(color).faded(text.opacity.get()),
+            behind: Paint::default(),
+        })
+        .collect();
     let mut id = &text.id;
     loop {
         let (parent, place) = layers.places[id];
-        if !behind.is_opaque() {
+        if !are_opaque(&pairs) {
             for sibling in layers.touching(parent.map(|frame| &frame.id), place, words) {
                 match background(doc, sibling, words, layers, drawing) {
                     Behind::Nothing => {}
-                    Behind::Fill(paint) => (front, behind) = (front.over(paint), behind.over(paint)),
+                    Behind::Fill(paints) => pairs = put_under(&pairs, &paints),
                     Behind::Unclear => return Contrast::Unclear,
                 }
-                if behind.is_opaque() {
+                if pairs.len() > MAX_PAIRS {
+                    return Contrast::Unclear;
+                }
+                if are_opaque(&pairs) {
                     break;
                 }
             }
@@ -181,41 +189,85 @@ pub(crate) fn contrast<'doc>(
         if let Some(fill) = frame
             .fill
             .as_ref()
-            .map(|fill| doc.color(fill))
-            .filter(|fill| shows(fill) && !behind.is_opaque())
+            .filter(|fill| doc.colors(fill).any(shows) && !are_opaque(&pairs))
         {
             if !doc.area(&frame.id, drawing).is_some_and(|area| area.contains(words)) {
                 return Contrast::Unclear;
             }
-            let paint = Paint::new(fill);
-            (front, behind) = (front.over(paint), behind.over(paint));
+            pairs = put_under(&pairs, &doc.colors(fill).map(Paint::new).collect::<Vec<_>>());
+            if pairs.len() > MAX_PAIRS {
+                return Contrast::Unclear;
+            }
         }
-        (front, behind) = (front.faded(frame.opacity.get()), behind.faded(frame.opacity.get()));
+        for Pair { front, behind } in &mut pairs {
+            (*front, *behind) = (front.faded(frame.opacity.get()), behind.faded(frame.opacity.get()));
+        }
         id = &frame.id;
     }
-    if !behind.is_opaque() {
+    if !are_opaque(&pairs) {
         return Contrast::Unclear;
     }
-    let (a, b) = (front.luminance() + 0.05, behind.luminance() + 0.05);
-    let ratio = a.max(b) / a.min(b);
     let letters = doc.letters(text);
     let size = doc.measure(&letters.size);
     let large = size >= 24.0 || (size >= 18.66 && letters.weight >= 700);
     let needs = if large { 3.0 } else { 4.5 };
-    if ratio >= needs {
-        return Contrast::Fine;
+    let fine = pairs.iter().filter(|pair| pair.ratio() >= needs).count();
+    // Between a lighter and a darker color there is one that is as light as the text.
+    let lighter = pairs.iter().filter(|pair| pair.is_lighter()).count();
+    let best = pairs.iter().max_by(|a, b| a.ratio().total_cmp(&b.ratio()));
+    match best {
+        Some(best) if fine == 0 => Contrast::Low {
+            ratio: best.ratio(),
+            needs,
+            text: best.front,
+            background: best.behind,
+        },
+        _ if fine == pairs.len() && (lighter == 0 || lighter == pairs.len()) => Contrast::Fine,
+        _ => Contrast::Unclear,
     }
-    Contrast::Low {
-        ratio,
-        needs,
-        text: front,
-        background: behind,
+}
+
+/// More than two gradients over each other, with many stops, are not worth the time.
+const MAX_PAIRS: usize = 64;
+
+/// A color of the text on a color behind it. There is one of each, unless there are gradients.
+#[derive(Debug, Clone, Copy)]
+struct Pair {
+    front: Paint,
+    behind: Paint,
+}
+
+impl Pair {
+    fn is_lighter(&self) -> bool {
+        self.front.luminance() > self.behind.luminance()
     }
+
+    fn ratio(&self) -> f64 {
+        let (a, b) = (self.front.luminance() + 0.05, self.behind.luminance() + 0.05);
+        a.max(b) / a.min(b)
+    }
+}
+
+fn are_opaque(pairs: &[Pair]) -> bool {
+    pairs.iter().all(|pair| pair.behind.is_opaque())
+}
+
+/// Each pair on each of the colors.
+fn put_under(pairs: &[Pair], paints: &[Paint]) -> Vec<Pair> {
+    let on = |pair: &Pair, paint: Paint| Pair {
+        front: pair.front.over(paint),
+        behind: pair.behind.over(paint),
+    };
+    let all = pairs
+        .iter()
+        .flat_map(|pair| paints.iter().map(move |paint| on(pair, *paint)));
+    all.collect()
 }
 
 enum Behind {
     Nothing,
-    Fill(Paint),
+    /// The color, or each one of a gradient.
+    Fill(Vec<Paint>),
     Unclear,
 }
 
@@ -235,11 +287,12 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     let Some(fill) = frame.fill.as_ref().filter(|_| touches) else {
         return Behind::Nothing;
     };
-    let paint = Paint::new(doc.color(fill)).faded(frame.opacity.get());
-    if paint.alpha == 0.0 {
+    let faded = |color| Paint::new(color).faded(frame.opacity.get());
+    let paints: Vec<Paint> = doc.colors(fill).map(faded).collect();
+    if paints.iter().all(|paint| paint.alpha == 0.0) {
         Behind::Nothing
     } else if area.is_some_and(|area| area.contains(words)) {
-        Behind::Fill(paint)
+        Behind::Fill(paints)
     } else {
         Behind::Unclear
     }

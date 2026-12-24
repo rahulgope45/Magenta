@@ -107,6 +107,13 @@ Measured before building stage 9B, with throwaway pages in WebKitGTK 2.54.5 outs
 - WebKit's picture has gradients, blending, blur, rotation and clipping right, compared with Chrome by eye. It leaves out `backdrop-filter`, and blur on a `path` inside an `svg`; on the `svg` itself it works.
 - **Our own color picker** replaces the system's color window, which has no transparency, covers the design and cannot be tested. Gradients and glass need all three.
 
+## 26. Gradients (2026-12-24)
+A fill, a stroke and the color of a text take a color or a gradient. The format is version 3; older files open, and are written as version 3 at the next change.
+
+- **Parts of the box, not pixels:** an angle for a straight gradient, and a middle and radius from 0 to 1 for a round one. Only the window knows the size of a layer that hugs or fills. So a round gradient is as round as its box is square.
+- **A stroke with a gradient** is a box with its middle cut out, because CSS shadows, which draw the other strokes, have one color.
+- **Contrast:** a text is reported when it is hard to read on every color of the gradient, and fine when it is easy to read on all of them and lighter, or darker, than all. Otherwise it is listed as not checked, until `look` measures the real colors (stage 9C).
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

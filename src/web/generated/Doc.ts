@@ -12,7 +12,7 @@ import type { TextStyle } from "./TextStyle.ts";
  * # Ok::<(), serde_json::Error>(())
  * ```
  */
-export type Doc = { version: 2, name: string, tokens: { [key in string]: number | string }, textStyles: { [key in string]: TextStyle }, 
+export type Doc = { version: 3, name: string, tokens: { [key in string]: number | string }, textStyles: { [key in string]: TextStyle }, 
 /**
  * Top-level nodes, back to front.
  */

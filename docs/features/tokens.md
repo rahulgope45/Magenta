@@ -3,7 +3,7 @@
 **Goal:** One change updates every design.
 
 ## Works now
-- Color and number tokens, used as `$name`, also in shadows and in the size of a text style
+- Color and number tokens, used as `$name`, also in shadows, in the colors of a gradient and in the size of a text style
 - Text styles: a name for a font, size, weight and line height. The color and alignment stay the text's own.
 - With nothing selected, the side panel lists both, to add, change or delete
 - Missing or wrong-type tokens are rejected, and so is deleting a token or style in use

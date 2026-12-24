@@ -2,6 +2,7 @@
 
 use crate::{
     error::EditError,
+    fill::Fill,
     json::{self, Object, located},
     node::{Node, TextNode, TextStyle, name},
     value::{Color, HexColor, Id, Measure, StyleName, TokenName, TokenValue, shown},
@@ -19,8 +20,8 @@ use std::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Version;
 
-/// The first had no text styles.
-const VERSION: u64 = 2;
+/// The first had no text styles, and the second no gradients.
+const VERSION: u64 = 3;
 
 /// Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take over 4 s, and 6,000 freeze the window.
 const MAX_DEPTH: usize = 500;
@@ -258,6 +259,11 @@ impl Doc {
         }
     }
 
+    /// The one color of a fill, or that of each stop, without the names of tokens.
+    pub(crate) fn colors<'a>(&'a self, fill: &'a Fill) -> impl Iterator<Item = &'a HexColor> {
+        fill.colors().map(|color| self.color(color))
+    }
+
     /// The number itself, or the one its token holds.
     pub(crate) fn measure(&self, measure: &Measure) -> f64 {
         match measure {
@@ -282,18 +288,24 @@ pub(crate) enum StyleValue<'a> {
 }
 
 /// Every property of a node that accepts tokens. A new one must be added here.
-pub(crate) fn styles(node: &Node) -> Vec<Style<'_>> {
-    let color = |property: &'static str, color| Style {
-        property: property.into(),
-        value: StyleValue::Color(color),
-    };
+pub(crate) fn styles<'a>(node: &'a Node) -> Vec<Style<'a>> {
     let measure = |property: &'static str, measure| Style {
         property: property.into(),
         value: StyleValue::Measure(measure),
     };
-    let fill_and_stroke = |fill, stroke| {
-        let fill = Option::into_iter(fill).map(move |fill| color("fill", fill));
-        fill.chain(Option::into_iter(stroke).map(move |stroke| color("stroke", stroke)))
+    let filled = |property: &'static str, fill: Option<&'a Fill>| {
+        let one = fill.and_then(|fill| match fill {
+            Fill::Color(color) => Some(Style {
+                property: property.into(),
+                value: StyleValue::Color(color),
+            }),
+            Fill::Gradient(_) => None,
+        });
+        let stops = fill.map(Fill::stops).unwrap_or_default().iter().enumerate();
+        one.into_iter().chain(stops.map(move |(i, stop)| Style {
+            property: format!("{property}.stops[{i}].color").into(),
+            value: StyleValue::Color(&stop.color),
+        }))
     };
     match node {
         Node::Frame(n) => {
@@ -301,7 +313,8 @@ pub(crate) fn styles(node: &Node) -> Vec<Style<'_>> {
                 property: format!("shadows[{i}].color").into(),
                 value: StyleValue::Color(&shadow.color),
             });
-            fill_and_stroke(n.fill.as_ref(), n.stroke.as_ref())
+            filled("fill", n.fill.as_ref())
+                .chain(filled("stroke", n.stroke.as_ref()))
                 .chain([
                     measure("strokeWidth", &n.stroke_width),
                     measure("radius", &n.radius),
@@ -313,9 +326,10 @@ pub(crate) fn styles(node: &Node) -> Vec<Style<'_>> {
         }
         Node::Text(n) => {
             let size = n.size.iter().map(|size| measure("size", size));
-            [color("color", &n.color)].into_iter().chain(size).collect()
+            filled("color", Some(&n.color)).chain(size).collect()
         }
-        Node::Vector(n) => fill_and_stroke(n.fill.as_ref(), n.stroke.as_ref())
+        Node::Vector(n) => filled("fill", n.fill.as_ref())
+            .chain(filled("stroke", n.stroke.as_ref()))
             .chain([measure("strokeWidth", &n.stroke_width)])
             .collect(),
     }
@@ -348,10 +362,10 @@ mod tests {
         let text = doc.to_json();
         assert_eq!(
             serde_json::from_str::<Value>(&text).expect("json"),
-            json!({ "version": 2, "name": "Untitled", "tokens": {}, "textStyles": {}, "roots": [], "nodes": {} })
+            json!({ "version": 3, "name": "Untitled", "tokens": {}, "textStyles": {}, "roots": [], "nodes": {} })
         );
         assert!(
-            text.ends_with("}\n") && text.contains("\n  \"version\": 2"),
+            text.ends_with("}\n") && text.contains("\n  \"version\": 3"),
             "readable, one property per line: {text}"
         );
         assert_eq!(Doc::from_json(&text).expect("loads"), doc);
@@ -390,7 +404,7 @@ mod tests {
         let error = Doc::from_json(r#"{ "version": 1"#).expect_err("cut off").to_string();
         assert!(error.starts_with("This is not a valid Magenta document"), "{error}");
         let mut newer = doc(&[], json!({}));
-        newer["version"] = json!(3);
+        newer["version"] = json!(4);
         assert!(refused(&newer).contains("newer version of Magenta"));
         newer["version"] = json!(0);
         assert!(refused(&newer).contains("0 is not a version"));
@@ -400,10 +414,10 @@ mod tests {
     #[test]
     fn a_newer_file_says_so_before_anything_else() {
         let mut newer = doc(&["a"], json!({ "a": { "id": "a", "name": "A", "type": "ellipse" } }));
-        newer["version"] = json!(3);
+        newer["version"] = json!(4);
         newer["components"] = json!({});
         assert!(
-            refused(&newer).contains("version 3 needs a newer version of Magenta"),
+            refused(&newer).contains("version 4 needs a newer version of Magenta"),
             "{}",
             refused(&newer)
         );
