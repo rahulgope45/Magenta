@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { grow, overlay, type Tree } from './tree.ts'
+import { grow, isSlow, overlay, type Tree } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', children, ...props })
 const make = (props: object = {}, tokens = { brand: '#D6006C' }, textStyles = { body: { font: 'Inter', size: 16, weight: 400, lineHeight: 1.4 } }) => ({
@@ -65,4 +65,8 @@ test('without a preview, or for a node that is gone, the tree is the same', () =
   const tree = grow(make())
   assert.equal(overlay(tree, null), tree)
   assert.equal(overlay(tree, { id: 'gone', props: { x: 5 } }), tree)
+})
+
+test('a design is slow to draw as soon as one layer in it is blurred', () => {
+  assert.deepEqual([{}, { blur: 0 }, { blur: 8 }].map((props) => isSlow(grow(make(props)))), [false, false, true])
 })

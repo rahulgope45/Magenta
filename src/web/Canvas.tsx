@@ -8,9 +8,11 @@ import type { Node } from './generated/Node.ts'
 import { aim, css, ends } from './gradient.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { leaveField } from './typing.ts'
-import { layoutAround, overlay, type Preview, type Tree } from './tree.ts'
+import { isSlow, layoutAround, overlay, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
+/** How long after its last move the canvas counts as still, in milliseconds. */
+const STILL = 200
 
 export type View = {
   reset: () => void
@@ -169,7 +171,20 @@ export function Canvas(props: Props) {
   const soon = useCallback(() => {
     frame.current ||= requestAnimationFrame(() => { frame.current = 0; place(); drag() })
   }, [place])
-  const move = useCallback((next: typeof START) => { view.current = next; soon() }, [soon])
+  const slow = useMemo(() => isSlow(tree), [tree]), still = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const move = useCallback((next: typeof START) => {
+    view.current = next
+    soon()
+    if (!slow) return
+    // Drawn once and then only moved. Not for good, because a layer that is zoomed in later stays blurred.
+    world.current!.style.willChange = 'transform'
+    clearTimeout(still.current)
+    still.current = setTimeout(() => { world.current!.style.willChange = '' }, STILL)
+  }, [soon, slow])
+  useEffect(() => () => {
+    clearTimeout(still.current)
+    if (world.current) world.current.style.willChange = ''
+  }, [slow])
 
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || press.current) return

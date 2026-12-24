@@ -55,3 +55,6 @@ export const layoutAround = (tree: Tree, id: string): Layout => {
   const frame = tree.branches.get(tree.parents.get(id) ?? '')?.node
   return frame?.type === 'frame' ? frame.layout : 'none'
 }
+
+/** Whether it takes WebKit longer than a frame to draw this again, which it does for blurred layers. */
+export const isSlow = (tree: Tree): boolean => [...tree.branches.values()].some(({ node }) => node.blur > 0)
