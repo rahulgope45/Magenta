@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dropIndex, dropLine, far, moved, resized, type Box } from './drag.ts'
+import { around, dropIndex, dropLine, far, moved, resized, turned, type Box, type Point } from './drag.ts'
 
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h })
 const right = { x: 1, y: 0 } as const, topLeft = { x: -1, y: -1 } as const, bottomRight = { x: 1, y: 1 } as const
@@ -45,4 +45,33 @@ test('the line is halfway the gap, or at the edge, and as long as the row is hig
   assert.deepEqual(dropLine(row, 1, 'row'), box(105, 0, 0, 40))
   assert.deepEqual(dropLine([box(5, 0, 10, 100), box(0, 110, 30, 20)], 1, 'column'), box(0, 105, 30, 0))
   assert.deepEqual(dropLine([], 0, 'row'), box(0, 0, 0, 0))
+})
+
+const near = (a: Point, b: Point, off = 0.02) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) <= off, `${JSON.stringify(a)} is not ${JSON.stringify(b)}`)
+test('turning goes clockwise', () => {
+  near(around({ x: 10, y: 0 }, { x: 0, y: 0 }, 90), { x: 0, y: 10 })
+  near(around({ x: 7, y: 5 }, { x: 5, y: 5 }, 180), { x: 3, y: 5 })
+})
+test('the opposite corner of a turned layer stays where it is', () => {
+  const start = box(10, 20, 100, 50), middle = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
+  for (const angle of [30, 90, -120]) for (const [x, y] of [[1, 1], [-1, -1], [1, 0], [-1, 1]] as const) {
+    const now = { ...start, ...resized(start, { x: 21, y: -13 }, { x, y }, angle) }
+    // The corner across from the one that is dragged. A side has two of them.
+    const across = (b: Box) => around({ x: x < 0 ? b.x + b.w : b.x, y: y < 0 ? b.y + b.h : b.y }, middle(b), angle)
+    near(across(now), across(start))
+    assert.equal(now.w, 100 + x * 21)
+  }
+  // Its place has decimals once it was resized, but its size does not.
+  assert.equal(resized(box(10.41, 20.09, 100, 50), { x: -24, y: 0 }, { x: -1, y: 0 }, 20).w, 124)
+})
+test('a layer follows the pointer around its middle, in whole degrees', () => {
+  const middle = { x: 100, y: 100 }, from = { x: 100, y: 50 }
+  assert.equal(turned(0, middle, from, { x: 160, y: 130 }), 117)
+  assert.equal(turned(10, middle, from, { x: 160, y: 130 }), 127)
+  assert.equal(turned(170, middle, from, { x: 150, y: 90 }), -111)
+})
+test('near a straight or diagonal line, it turns to it', () => {
+  const at = (degrees: number) => turned(0, { x: 0, y: 0 }, { x: 0, y: -100 }, around({ x: 0, y: -100 }, { x: 0, y: 0 }, degrees))
+  assert.deepEqual([2, 43, 88, 182, -46, 20].map(at), [0, 45, 90, 180, -45, 20])
+  assert.ok(Object.is(at(-1), 0))
 })

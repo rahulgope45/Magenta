@@ -52,6 +52,8 @@ main[data-dragging] { cursor: grabbing; }
 [data-handle$=' 1'] { bottom: -5px; }
 [data-handle='-1 -1'], [data-handle='1 1'] { cursor: nwse-resize; }
 [data-handle='1 -1'], [data-handle='-1 1'] { cursor: nesw-resize; }
+/* Outside the corner, so that it is not in the way of the handle there. */
+[data-turn] { position: absolute; top: -20px; right: -20px; width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 50%; background: #fff; pointer-events: auto; cursor: grab; }
 [data-narrow] [data-handle^='0 '], [data-low] [data-handle$=' 0'] { display: none; }
 .typing { display: block; field-sizing: content; margin: 0; border: 0; padding: 0; outline: 0; resize: none; overflow: hidden; background: none; user-select: text; -webkit-user-select: text; }
 .empty { margin: 48px; color: var(--quiet); }

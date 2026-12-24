@@ -1,4 +1,5 @@
 import { read, write } from './color.ts'
+import { NEAR } from './drag.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Gradient } from './generated/Gradient.ts'
 import type { Stop } from './generated/Stop.ts'
@@ -108,9 +109,6 @@ export function ends(fill: Gradient, w: number, h: number): [Pair, Pair] {
   const [[x, y], [endX, endY]] = line(fill.angle, w, h), on = ({ at }: Stop): Pair => [x + (endX - x) * at, y + (endY - y) * at]
   return [on(fill.stops[0]!), on(fill.stops.at(-1)!)]
 }
-
-/** So close to a straight or diagonal line, in degrees, that this is what was meant. */
-const NEAR = 3
 
 /** The gradient with one end somewhere else. The other end stays, and the colors in between keep their share. */
 export function aim(fill: Gradient, end: 0 | 1, to: readonly [number, number], w: number, h: number): Gradient {

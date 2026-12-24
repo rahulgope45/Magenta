@@ -58,3 +58,10 @@ export const layoutAround = (tree: Tree, id: string): Layout => {
 
 /** Whether it takes WebKit longer than a frame to draw this again, which it does for blurred layers and glass. */
 export const isSlow = (tree: Tree): boolean => [...tree.branches.values()].some(({ node }) => node.blur > 0 || (node.type === 'frame' && node.glass > 0))
+
+/** How far a layer is turned with the frames around it, in degrees. */
+export function turn({ branches, parents }: Tree, id: string): number {
+  let all = 0
+  for (let at: string | null | undefined = id; at; at = parents.get(at)) all += branches.get(at)?.node.rotation ?? 0
+  return all
+}
