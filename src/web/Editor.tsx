@@ -19,7 +19,8 @@ export type Fail = (message: string) => void
 export function Editor({ design, revision, run }: { design: NonNullable<Shown['design']>; revision: number; run: Run }) {
   const { name, tree } = design
   const [selected, setSelected] = useState<string | null>(null)
-  const [painted, setPainted] = useState<Painted | null>(null)
+  /** What has its color open in the panel, the last one opened at the end. */
+  const [painted, setPainted] = useState<readonly Painted[]>([])
   // `until` is the revision that has the change. Until it is shown, the preview stays, so that nothing jumps back.
   const [pending, setPending] = useState<{ preview: Preview; until: number; saving: boolean } | null>(null)
   const preview = pending && revision < pending.until ? pending.preview : null
@@ -60,6 +61,8 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     return true
   }, [run])
 
+  const node = selected ? settled.branches.get(selected)?.node as { [key in Painted]?: unknown } | undefined : undefined
+  const aimed = painted.findLast((key) => typeof node?.[key] === 'object') ?? null
   const reorder = useCallback((id: string, parent: string, index: number) => void run(edit([{ op: 'move', id, parent, index }])), [run])
   /** Deletes a layer. It is selected again if that was refused. */
   const remove = useCallback(async (id: string) => {
@@ -118,7 +121,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       </header>
       <Layers tree={settled} selected={selected} picked={picked} select={setSelected} change={change} fail={fail} point={point} />
       <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
-        selected={selected} painted={painted} select={setSelected} pick={pick} percent={percent} />
+        selected={selected} painted={aimed} select={setSelected} pick={pick} percent={percent} />
       <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} setPainted={setPainted} save={save} fail={fail} />
     </div>
   )

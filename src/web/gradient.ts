@@ -12,12 +12,22 @@ export const MAX_STOPS = 8
 
 const percent = (part: number) => `${Math.round(part * 1e4) / 100}%`
 
-/** A color or gradient as CSS. */
-export function css(tokens: Tokens, fill: Fill | undefined): string | undefined {
-  if (typeof fill !== 'object') return resolve(tokens, fill) as string | undefined
-  const stops = fill.stops.map(({ at, color }) => `${resolve(tokens, color)} ${percent(at)}`).join(', ')
-  return fill.type === 'linear' ? `linear-gradient(${fill.angle}deg, ${stops})`
-    : `radial-gradient(${percent(fill.radius)} ${percent(fill.radius)} at ${percent(fill.x)} ${percent(fill.y)}, ${stops})`
+/**
+ * A color or gradient as CSS. `room` is how much larger than the box the painted area is on each side, such as "1em".
+ * The gradient still belongs to the box, and only goes on around it.
+ */
+export function css(tokens: Tokens, fill: Fill | undefined, room?: `${number}em`): string | undefined {
+  if (!fill || typeof fill !== 'object') return fill ? resolve(tokens, fill) as string | undefined : undefined
+  const em = parseFloat(room ?? '0'), rounded = (n: number) => Math.round(n * 1e4) / 1e4
+  const share = (part: number, em: number) => `${rounded(part)} * (100% - ${rounded(2 * em)}em)`
+  const place = (part: number, em: number) => (em ? `calc(${rounded(em)}em + ${share(part, em)})` : percent(part))
+  if (fill.type === 'radial') {
+    const radius = em ? `calc(${share(fill.radius, em)})` : percent(fill.radius)
+    return `radial-gradient(${radius} ${radius} at ${place(fill.x, em)} ${place(fill.y, em)}, ${fill.stops.map(({ at, color }) => `${resolve(tokens, color)} ${percent(at)}`).join(', ')})`
+  }
+  // The room makes a slanted gradient longer by more than a straight one.
+  const turn = fill.angle * Math.PI / 180, longer = em * (Math.abs(Math.sin(turn)) + Math.abs(Math.cos(turn)))
+  return `linear-gradient(${fill.angle}deg, ${fill.stops.map(({ at, color }) => `${resolve(tokens, color)} ${place(at, longer)}`).join(', ')})`
 }
 
 /** Where a straight gradient starts and ends in a box. As in CSS: the corners have exactly the first and last color. */
@@ -46,10 +56,32 @@ export function turnInto(tokens: Tokens, fill: Fill | undefined, kind: Kind): Fi
 
 const place = (at: number) => Math.round(Math.min(1, Math.max(0, at)) * 1000) / 1000
 
-/** Red, green and blue multiplied by the opacity, as the browser mixes them. */
-const parts = (color: string) => {
-  const [r = 0, g = 0, b = 0, a = 255] = color.slice(1).match(/../g)!.map((part) => parseInt(part, 16))
+/** Red, green and blue multiplied by the opacity, as the browser mixes them, and the opacity. */
+const parts = (tokens: Tokens, { color }: Stop) => {
+  const [r = 0, g = 0, b = 0, a = 255] = write(read(String(resolve(tokens, color)))).slice(1).match(/../g)!.map((part) => parseInt(part, 16))
   return [r * a / 255, g * a / 255, b * a / 255, a]
+}
+/** The color between two stops, from 0 for the first to 1 for the second. */
+function between(tokens: Tokens, one: Stop, two: Stop, share: number): string {
+  const end = parts(tokens, two), [r = 0, g = 0, b = 0, a = 0] = parts(tokens, one).map((part, i) => part + (end[i]! - part) * share), clear = a ? 255 / a : 0
+  return write(read(`#${[r * clear, g * clear, b * clear, a].map((part) => Math.round(part).toString(16).padStart(2, '0')).join('')}`))
+}
+
+const STEPS = 8
+/** Stops for SVG, which mixes the color and the opacity apart, so that a gradient looks as it does in CSS. */
+export function even(tokens: Tokens, stops: Stop[]): Stop[] {
+  const plain = stops.map(({ at, color }) => ({ at, color: write(read(String(resolve(tokens, color)))) }))
+  const opacity = (stop: Stop) => parts(tokens, stop)[3]!
+  const all = plain.slice(1).flatMap((to, i) => {
+    const from = plain[i]!
+    // What cannot be seen has no color of its own, and takes that of the other.
+    if (!opacity(from)) return [{ ...from, color: `${to.color.slice(0, 7)}00` }, to]
+    if (!opacity(to)) return [from, { ...to, color: `${from.color.slice(0, 7)}00` }]
+    const steps = opacity(from) === opacity(to) ? 1 : STEPS
+    return Array.from({ length: steps + 1 }, (_, n) => ({ at: from.at + (to.at - from.at) * n / steps, color: between(tokens, from, to, n / steps) }))
+  })
+  // Each stop in the middle ends one part and starts the next.
+  return all.filter((stop, i) => stop.at !== all[i - 1]?.at || stop.color !== all[i - 1]?.color)
 }
 
 /** Adds a stop with the color that is there already, and says which one it is. */
@@ -57,10 +89,7 @@ export function add(tokens: Tokens, stops: Stop[], to: number): [Stop[], number]
   if (stops.length >= MAX_STOPS) return [stops, 0]
   const at = place(to), next = stops.findIndex((stop) => stop.at > at), i = next < 0 ? stops.length : next
   const before = stops[i - 1] ?? stops[i]!, after = stops[i] ?? before, range = after.at - before.at, share = range ? (at - before.at) / range : 0
-  const [one, two] = [before, after].map((stop) => parts(String(resolve(tokens, stop.color)))) as [number[], number[]]
-  const [r = 0, g = 0, b = 0, a = 0] = one.map((part, j) => part + (two[j]! - part) * share), clear = a ? 255 / a : 0
-  const hex = [r * clear, g * clear, b * clear, a].map((part) => Math.round(part).toString(16).padStart(2, '0')).join('')
-  return [stops.toSpliced(i, 0, { at, color: write(read(`#${hex}`)) }), i]
+  return [stops.toSpliced(i, 0, { at, color: between(tokens, before, after, share) }), i]
 }
 
 export const drop = (stops: Stop[], i: number): Stop[] => (stops.length > MIN_STOPS ? stops.toSpliced(i, 1) : stops)
@@ -100,3 +129,4 @@ export function aim(fill: Gradient, end: 0 | 1, to: readonly [number, number], w
   if (first >= last) return fill
   return { ...fill, angle, stops: fill.stops.map((s, i) => ({ ...s, at: place(first + (last - first) * (range ? (s.at - old) / range : i / (fill.stops.length - 1))) })) }
 }
+

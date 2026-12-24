@@ -7,6 +7,7 @@ import type { Layout } from './generated/Layout.ts'
 import type { Node } from './generated/Node.ts'
 import { aim, css, ends } from './gradient.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
+import { leaveField } from './typing.ts'
 import { layoutAround, overlay, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
@@ -174,6 +175,9 @@ export function Canvas(props: Props) {
     if (e.button !== 0 || press.current) return
     const target = e.target as Element, under = idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
     const which = target.getAttribute('data-end'), held = grip ?? which
+    // A color that is still being typed belongs to the gradient that is dragged.
+    if (which) leaveField()
+    const { shown } = now.current
     // Inside the selected layer, that one is meant. It may be hidden under what is in it.
     const inside = selected && element(selected)?.contains(target), id = held || inside ? selected : under
     const node = id ? shown.branches.get(id)?.node : undefined, el = id && node ? element(id) : null

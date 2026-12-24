@@ -6,7 +6,7 @@ import { fields } from './fields.ts'
 import { Row } from './Row.tsx'
 import { layoutAround, type Preview, type Tree } from './tree.ts'
 
-type Props = { tree: Tree; selected: string | null; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<Painted | null>>; save: Save; fail: Fail }
+type Props = { tree: Tree; selected: string | null; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; save: Save; fail: Fail }
 
 export const Panel = memo(function Panel({ tree, selected, change, setPreview, setPainted, save, fail }: Props) {
   const node = selected ? tree.branches.get(selected)?.node : undefined
@@ -21,7 +21,7 @@ export const Panel = memo(function Panel({ tree, selected, change, setPreview, s
             <Row key={key} field={field} label={field.label} value={(node as Record<string, unknown>)[key]} tokens={tree.tokens} styles={tree.styles}
               save={(value) => change(node.id, { [key]: value })}
               show={(value) => setPreview(value === null ? null : { id: node.id, props: { [key]: value } })}
-              opened={(open) => setPainted((now) => (open ? key as Painted : now === key ? null : now))} />
+              opened={(open) => setPainted((now) => [...now.filter((other) => other !== key), ...(open ? [key as Painted] : [])])} />
           ))}
         </div>
       ) : <Design tokens={tree.tokens} styles={tree.styles} save={save} fail={fail} />}

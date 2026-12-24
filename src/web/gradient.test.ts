@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Gradient } from './generated/Gradient.ts'
-import { add, aim, css, drop, ends, line, shift, turnInto } from './gradient.ts'
+import { add, aim, css, drop, ends, even, line, shift, turnInto } from './gradient.ts'
 
 const tokens = { brand: '#D6006C' }
 const stops = [{ at: 0, color: '$brand' }, { at: 1, color: '#FFFFFF00' }]
@@ -94,4 +94,25 @@ test('a round gradient has a middle and an edge to drag', () => {
   assert.deepEqual(aim(radial, 0, [100, 25], 200, 100), { ...radial, x: 0.5, y: 0.25 })
   assert.deepEqual(aim(radial, 1, [150, 80], 200, 100), { ...radial, radius: 0.5 })
   assert.deepEqual(aim(radial, 1, [50, 50], 200, 100), { ...radial, radius: 0.01 })
+})
+
+test('a gradient with room around it looks the same in the box', () => {
+  assert.equal(css(tokens, { ...linear, angle: 90 }, '1em'), 'linear-gradient(90deg, #D6006C calc(1em + 0 * (100% - 2em)), #FFFFFF00 calc(1em + 1 * (100% - 2em)))')
+  assert.match(css(tokens, { ...linear, angle: 45 }, '1em')!, /#D6006C calc\(1\.4142em \+ 0 \* \(100% - 2\.8284em\)\)/)
+  assert.equal(css(tokens, radial, '1em'),
+    'radial-gradient(calc(0.75 * (100% - 2em)) calc(0.75 * (100% - 2em)) at calc(1em + 0.25 * (100% - 2em)) calc(1em + 0.5 * (100% - 2em)), #D6006C 0%, #FFFFFF00 100%)')
+})
+test('a vector mixes colors as CSS does', () => {
+  const stop = (at: number, color: string) => ({ at, color })
+  // Equally clear colors need nothing in between.
+  assert.deepEqual(even(tokens, [stop(0, '$brand'), stop(1, '#FFFFFF')]), [stop(0, '#D6006C'), stop(1, '#FFFFFF')])
+  // A clear end has no color of its own, on either side.
+  assert.deepEqual(even(tokens, [stop(0, '#FFFFFF'), stop(0.5, '#00000000'), stop(1, '$brand')]),
+    [stop(0, '#FFFFFF'), stop(0.5, '#FFFFFF00'), stop(0.5, '#D6006C00'), stop(1, '#D6006C')])
+  const mixed = even(tokens, [stop(0, '#FF0000'), stop(1, '#0000FF80')]), middle = mixed.find(({ at }) => at === 0.5)!
+  assert.deepEqual([mixed.length, middle.color], [9, '#AA0055C0'])
+})
+test('a color that was refused does not stop the panel', () => {
+  assert.equal(css(tokens, null as unknown as undefined), undefined)
+  assert.equal(add(tokens, [{ at: 0, color: '#f' }, { at: 1, color: '#FFFFFF' }], 0.5)[0].length, 3)
 })

@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 
 export const isUndo = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'
 
@@ -11,4 +12,10 @@ export function undoTyping(e: KeyboardEvent) {
   e.stopPropagation()
   // Deprecated, but the only way there is, and nothing is to replace it.
   document.execCommand(e.shiftKey ? 'redo' : 'undo')
+}
+
+/** Leaves the field that is typed in, which saves it, before a press changes what the field belongs to. */
+export function leaveField() {
+  const field = document.activeElement
+  if (field instanceof HTMLInputElement) flushSync(() => field.blur())
 }

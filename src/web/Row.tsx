@@ -111,7 +111,7 @@ export function Row({ children, open: first = false, ...control }: Control & { c
   const [open, setOpen] = useState(first), picker = useId(), swatch = useRef<HTMLButtonElement>(null)
   if (field.kind === 'shadows') return <Shadows {...control} />
   // The color itself, also when the value is a token. Choosing another one replaces the token.
-  const paint = field.kind === 'color' || field.kind === 'fill' ? css(tokens, value as Fill | undefined) ?? '' : null
+  const paint = field.kind === 'color' || field.kind === 'fill' ? String(css(tokens, value as Fill | undefined) ?? '') : null
   const gradient = paint !== null && typeof value === 'object'
   const row = (
     <div className="field">

@@ -2,7 +2,7 @@ import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties }
 import type { Fill } from './generated/Fill.ts'
 import type { Node } from './generated/Node.ts'
 import type { TextNode } from './generated/TextNode.ts'
-import { css, line } from './gradient.ts'
+import { css, even, line } from './gradient.ts'
 import { boxShadow } from './shadow.ts'
 import { letters, resolve, type Styles, type Tokens } from './token.ts'
 import { isUndo, undoTyping } from './typing.ts'
@@ -70,7 +70,7 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
 /** A gradient for the path of a vector. The box is that of the vector, so it looks as it does in CSS. */
 function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: string; fill: Fill | undefined; box: number[]; tokens: Tokens }) {
   if (typeof fill !== 'object') return null
-  const stops = fill.stops.map(({ at, color }, i) => <stop key={i} offset={at} stopColor={String(resolve(tokens, color))} />)
+  const stops = even(tokens, fill.stops).map(({ at, color }, i) => <stop key={i} offset={at} stopColor={color} />)
   if (fill.type === 'radial') {
     const place = `translate(${left! + fill.x * w!} ${top! + fill.y * h!}) scale(${fill.radius * w!} ${fill.radius * h!})`
     return <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={0} cy={0} r={1} gradientTransform={place}>{stops}</radialGradient>
@@ -91,15 +91,15 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     Object.assign(style, {
       // "Inter Variable" is the font that comes with the app.
       fontFamily: `"${font} Variable", "${font}", system-ui, sans-serif`,
-      ...(typeof node.color === 'object'
-        ? { background: css(tokens, node.color), WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', caretColor: resolve(tokens, node.color.stops[0]!.color) }
-        : { color: resolve(tokens, node.color) }),
+      color: resolve(tokens, typeof node.color === 'object' ? node.color.stops[0]!.color : node.color),
       fontSize: resolve(tokens, size),
       fontWeight: weight, lineHeight, textAlign: node.textAlign,
       whiteSpace: node.w === 'hug' ? 'pre' : 'pre-wrap',
     })
     const edit = use(Editing)
     if (edit?.id === node.id) return <TextField node={node} style={style} edit={edit} />
+    // The letters are cut out of a gradient, which has to be larger than the box for those that reach outside it.
+    if (typeof node.color === 'object') return <div data-id={node.id} style={style}><span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{node.text}</span></div>
     return <div data-id={node.id} style={style}>{node.text}</div>
   }
   if (node.type === 'vector') {
@@ -124,7 +124,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   })
   return (
     <div data-id={node.id} style={style}>
-      {typeof node.stroke === 'object' && <div className="stroke" style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} />}
+      {typeof node.stroke === 'object' && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>}
       {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}
     </div>
   )

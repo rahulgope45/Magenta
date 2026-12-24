@@ -43,3 +43,7 @@ test('a number that is too large or not whole becomes the nearest that fits', ()
 test('what is not a number is refused', () => {
   assert.deepEqual([null, 'red', NaN].map((value) => pick(read('#D6006C'), 'r', value)), [null, null, null])
 })
+test('what is not a color yet leaves the picker where it was', () => {
+  const before = { h: 200, s: 0.5, v: 0.5, a: 1 }
+  for (const wrong of ['#', '#f', '#12345', '5', 'red', '#GGGGGG']) assert.deepEqual(read(wrong, before), before)
+})

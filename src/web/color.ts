@@ -7,9 +7,12 @@ const NO_COLOR: Hsva = { h: 0, s: 1, v: 1, a: 1 }
 
 const hex = (parts: number[]) => `#${parts.map((part) => part.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
 
-/** #RRGGBB or #RRGGBBAA. A gray has no hue and black no saturation, and then those of `before` stay. */
+const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i
+
+/** #RRGGBB or #RRGGBBAA. A gray has no hue and black no saturation, and then those of `before` stay. So does all of it for anything else, which is drawn before Rust can refuse it. */
 export function read(color: string, before: Hsva = NO_COLOR): Hsva {
   if (!color) return NO_COLOR
+  if (!COLOR.test(color)) return before
   const [r = 0, g = 0, b = 0, a = 1] = color.slice(1).match(/../g)!.map((part) => parseInt(part, 16) / 255)
   const v = Math.max(r, g, b), range = v - Math.min(r, g, b)
   if (!v) return { ...before, v, a }
