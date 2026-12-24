@@ -1,6 +1,8 @@
 import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import type { Fill } from './generated/Fill.ts'
 import type { Node } from './generated/Node.ts'
 import type { TextNode } from './generated/TextNode.ts'
+import { css, even, line } from './gradient.ts'
 import { boxShadow } from './shadow.ts'
 import { letters, resolve, type Styles, type Tokens } from './token.ts'
 import { isUndo, undoTyping } from './typing.ts'
@@ -65,6 +67,18 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
   )
 }
 
+/** A gradient for the path of a vector. The box is that of the vector, so it looks as it does in CSS. */
+function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: string; fill: Fill | undefined; box: number[]; tokens: Tokens }) {
+  if (typeof fill !== 'object') return null
+  const stops = even(tokens, fill.stops).map(({ at, color }, i) => <stop key={i} offset={at} stopColor={color} />)
+  if (fill.type === 'radial') {
+    const place = `translate(${left! + fill.x * w!} ${top! + fill.y * h!}) scale(${fill.radius * w!} ${fill.radius * h!})`
+    return <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={0} cy={0} r={1} gradientTransform={place}>{stops}</radialGradient>
+  }
+  const [[x1, y1], [x2, y2]] = line(fill.angle, w!, h!)
+  return <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={left! + x1} y1={top! + y1} x2={left! + x2} y2={top! + y2}>{stops}</linearGradient>
+}
+
 /** Draws a node and what is inside it. Skipped when none of that changed: see tree.ts. */
 export const NodeView = memo(function NodeView({ branch, tokens, styles, parent = 'none' }: { branch: Branch; tokens: Tokens; styles: Styles; parent?: Layout }) {
   const { node, children } = branch
@@ -77,26 +91,30 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     Object.assign(style, {
       // "Inter Variable" is the font that comes with the app.
       fontFamily: `"${font} Variable", "${font}", system-ui, sans-serif`,
-      color: resolve(tokens, node.color), fontSize: resolve(tokens, size),
+      color: resolve(tokens, typeof node.color === 'object' ? node.color.stops[0]!.color : node.color),
+      fontSize: resolve(tokens, size),
       fontWeight: weight, lineHeight, textAlign: node.textAlign,
       whiteSpace: node.w === 'hug' ? 'pre' : 'pre-wrap',
     })
     const edit = use(Editing)
     if (edit?.id === node.id) return <TextField node={node} style={style} edit={edit} />
+    // The letters are cut out of a gradient, which has to be larger than the box for those that reach outside it.
+    if (typeof node.color === 'object') return <div data-id={node.id} style={style}><span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{node.text}</span></div>
     return <div data-id={node.id} style={style}>{node.text}</div>
   }
   if (node.type === 'vector') {
     const [, , vw, vh] = node.viewBox
+    const paint = (prop: 'fill' | 'stroke') => (typeof node[prop] === 'object' ? `url(#paint-${prop}-${node.id})` : String(resolve(tokens, node[prop]) ?? 'none'))
     return (
       <svg data-id={node.id} viewBox={node.viewBox.join(' ')} overflow="visible"
         style={{ ...style, ...(node.w === 'hug' && { width: vw }), ...(node.h === 'hug' && { height: vh }) }}>
-        <path d={node.path} fillRule={node.fillRule} fill={String(resolve(tokens, node.fill) ?? 'none')}
-          stroke={String(resolve(tokens, node.stroke) ?? 'none')} strokeWidth={resolve(tokens, node.strokeWidth)} />
+        {(['fill', 'stroke'] as const).map((prop) => <VectorGradient key={prop} id={`paint-${prop}-${node.id}`} fill={node[prop]} box={node.viewBox} tokens={tokens} />)}
+        <path d={node.path} fillRule={node.fillRule} fill={paint('fill')} stroke={paint('stroke')} strokeWidth={resolve(tokens, node.strokeWidth)} />
       </svg>
     )
   }
   Object.assign(style, {
-    background: resolve(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: resolve(tokens, node.padding),
+    background: css(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: resolve(tokens, node.padding),
     // Not `hidden`, which the browser scrolls to follow someone typing.
     overflow: node.clip ? 'clip' : 'visible', boxShadow: boxShadow(node, tokens),
     ...(node.layout !== 'none' && {
@@ -104,5 +122,10 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       alignItems: FLEX[node.align], justifyContent: FLEX[node.justify],
     }),
   })
-  return <div data-id={node.id} style={style}>{children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}</div>
+  return (
+    <div data-id={node.id} style={style}>
+      {typeof node.stroke === 'object' && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>}
+      {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}
+    </div>
+  )
 })

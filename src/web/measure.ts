@@ -5,7 +5,7 @@ import { lines, type Word } from './lines.ts'
 export function measure(): Record<string, Drawn> {
   const drawing: Record<string, Drawn> = {}
   for (const el of document.querySelectorAll('[data-id]')) {
-    const { x, y, width: w, height: h } = el.getBoundingClientRect(), node = el.firstChild
+    const { x, y, width: w, height: h } = el.getBoundingClientRect(), node = (el.querySelector(':scope > .letters') ?? el).firstChild
     drawing[el.getAttribute('data-id')!] = { x, y, w, h, text: node instanceof Text ? written(el, node, y) : null }
   }
   return drawing

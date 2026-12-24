@@ -76,7 +76,7 @@ Agents cannot create, open or close designs: the user decides what is on screen.
 ## 22. A preview in the window, one operation at the end (2026-12-23)
 While you drag or type, the window draws the change over the saved design. The operation is sent when you let go or leave the field, so each edit is one save and one undo step. Only the properties that were touched are sent. The preview stays until the saved design with that change is on screen, so nothing jumps back. Sending every movement would fill the 200 undo steps with one drag and write the file 60 times a second.
 
-- **The color window** reports every step in it and never says that it has closed. Each step is a preview, and the color is saved when the user is back in our window. Cancel saves nothing.
+- **Choosing a color** is a preview while the user drags in the picker, and saved when they let go. (The system's color window, used until stage 9B, never said that it had closed.)
 - **Closing the window** first lets it save what is being typed. It closes after one second without an answer, or at once if asked twice before one, so a frozen page cannot stop it. If something could not be saved, the window or the design stays open once and says so. Closing again leaves without it, because a full disk must not keep Magenta open.
 - **An edit that changes nothing** is no undo step, and Rust decides that. The window sends what looks unchanged too, because an earlier change may still be on its way.
 
@@ -85,6 +85,36 @@ Text styles are in the document as `textStyles`, and the format is version 2. A 
 
 ## 24. Striking designs before components (2026-12-24)
 Components were next. Looking at about 25 popular product pages showed that what Magenta lacks most is light, artwork, pictures and type with character, so these come first, and components move to stage 11. The agent should draw abstract artwork itself, from shapes and light, and not download or generate pictures. See the [plan](plans/09-striking-designs.md). The memory limit stays 350 MB for a simple design, and becomes 450 MB for four full pages with photos, glass and glow.
+
+## 25. How light and glass are drawn (2026-12-24)
+Measured before building stage 9B, with throwaway pages in WebKitGTK 2.54.5 outside the app. The scene is a page of 1440 x 1000 px with 24 gradient shapes and 12 glass cards; "rich" also blends all shapes and blurs 8 of them.
+
+| Picture for an agent, in a new process | Time |
+|---|---|
+| No glass | 0.03 s |
+| Each card with its own copy of what is behind it | 0.15 to 0.26 s, rich 0.29 to 0.30 s |
+| One shared picture without the glass, four times smaller, for all cards | 0.12 to 0.14 s, rich 0.19 s |
+
+| Canvas with four rich pages, in a window of 1400 x 900 px | Median for each frame |
+|---|---|
+| Zooming, blended but not blurred | 17 ms |
+| Zooming, blurred but not blended | 28 ms |
+| Zooming, blended and blurred | 31 ms |
+| The same, with each page drawn once and then moved | 17 ms in three runs, worst 26 ms |
+
+- **Glass in the picture is one shared picture.** Copies are fast enough here, but each one draws the whole design again, so they get slower with every layer. Glass on glass needs one more picture for each level.
+- **Each top layer is drawn once and then moved**, because blur is what makes the canvas slow. Its sharpness when zoomed in, and its memory in the app, are still to be checked.
+- WebKit's picture has gradients, blending, blur, rotation and clipping right, compared with Chrome by eye. It leaves out `backdrop-filter`, and blur on a `path` inside an `svg`; on the `svg` itself it works.
+- **Our own color picker** replaces the system's color window, which has no transparency, covers the design and cannot be tested. Gradients and glass need all three.
+
+## 26. Gradients (2026-12-24)
+A fill, a stroke and the color of a text take a color or a gradient. The format is version 3; older files open, and are written as version 3 at the next change.
+
+- **Parts of the box, not pixels:** an angle for a straight gradient, and a middle and radius from 0 to 1 for a round one. Only the window knows the size of a layer that hugs or fills. So a round gradient is as round as its box is square.
+- **A stroke with a gradient** is a box with its middle cut out, because CSS shadows, which draw the other strokes, have one color.
+- **A text with a gradient** is cut out of a painted area that is larger than its box, because letters such as y and g reach outside it. A **vector** gets extra stops where the opacity changes, because SVG mixes colors and opacity apart and CSS together.
+- **Contrast:** a text is reported when it is hard to read on every color of the gradient, and fine when it is easy to read on all of them and lighter, or darker, than all. Otherwise it is listed as not checked, until `look` measures the real colors (stage 9C).
+- **Measured** in the finished app with 500 plain layers and one selected: 287 to 289 MB in three runs, and 285 to 287 MB for `main`, in turn. Dragging in the color picker draws 60 frames a second. A design full of gradients is measured with the rest of stage 9B.
 
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.

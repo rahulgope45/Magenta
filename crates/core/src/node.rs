@@ -1,6 +1,7 @@
 //! The three kinds of node. Shared properties are written out in each kind on purpose:
 //! serde's `flatten` would drop the list of valid names from its errors.
 
+use crate::fill::Fill;
 use crate::json::{Object, located, word};
 use crate::value::{Color, HexColor, Id, Measure, Number, Size, StyleName, shown};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
@@ -39,10 +40,10 @@ pub struct FrameNode {
     pub(crate) opacity: Number,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub(crate) fill: Option<Color>,
+    pub(crate) fill: Option<Fill>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub(crate) stroke: Option<Color>,
+    pub(crate) stroke: Option<Fill>,
     #[serde(default = "one_px")]
     pub(crate) stroke_width: Measure,
     #[serde(default)]
@@ -103,7 +104,7 @@ pub struct TextNode {
     pub(crate) opacity: Number,
     pub(crate) text: String,
     #[serde(default = "ink")]
-    pub(crate) color: Color,
+    pub(crate) color: Fill,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub(crate) style: Option<StyleName>,
@@ -204,10 +205,10 @@ pub struct VectorNode {
     pub(crate) opacity: Number,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub(crate) fill: Option<Color>,
+    pub(crate) fill: Option<Fill>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub(crate) stroke: Option<Color>,
+    pub(crate) stroke: Option<Fill>,
     #[serde(default = "one_px")]
     pub(crate) stroke_width: Measure,
     /// Left, top, width and height.
@@ -379,8 +380,8 @@ fn one() -> Number {
 pub(crate) fn one_px() -> Measure {
     Measure::Px(one())
 }
-pub(crate) fn ink() -> Color {
-    Color::Hex(HexColor::ink())
+pub(crate) fn ink() -> Fill {
+    Fill::Color(Color::Hex(HexColor::ink()))
 }
 fn inter() -> String {
     "Inter".to_owned()
@@ -421,7 +422,7 @@ fn font<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> 
     }
 }
 
-fn number_where<'de, D: Deserializer<'de>>(
+pub(crate) fn number_where<'de, D: Deserializer<'de>>(
     deserializer: D,
     allowed: &str,
     accept: impl FnOnce(f64) -> bool,

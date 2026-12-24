@@ -2,8 +2,12 @@ import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, use
 import { flushSync } from 'react-dom'
 import { dropIndex, dropLine, far, moved, resized, type Box, type Handle, type Point } from './drag.ts'
 import type { Change } from './Editor.tsx'
+import type { Gradient } from './generated/Gradient.ts'
 import type { Layout } from './generated/Layout.ts'
+import type { Node } from './generated/Node.ts'
+import { aim, css, ends } from './gradient.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
+import { leaveField } from './typing.ts'
 import { layoutAround, overlay, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
@@ -14,6 +18,11 @@ export type View = {
   point: (id: string | null) => void
 }
 
+/** The property with a gradient whose ends can be dragged. */
+export type Painted = 'fill' | 'stroke' | 'color'
+/** An end of a gradient, and how the gradient was before. */
+type End = { which: 0 | 1; painted: Painted; fill: Gradient }
+
 /** A press of the pointer, which becomes a drag once it goes far enough. */
 type Press = {
   pointer: number
@@ -23,12 +32,23 @@ type Press = {
   view: typeof START
   /** The layer under the pointer, which a click selects. */
   under: string | null
-  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null } | null
+  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null; end: End | null } | null
   dragging: boolean
 }
 
 const idOf = (el: Element | null | undefined) => el?.closest('[data-id]')?.getAttribute('data-id') ?? null
 const HANDLES = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const
+
+/** Where a gradient is drawn: the whole box, or what a vector fills of it. */
+function area(node: Node, { x, y, width, height }: DOMRect): Box {
+  if (node.type !== 'vector') return { x, y, w: width, h: height }
+  const [, , w, h] = node.viewBox, scale = Math.min(width / w, height / h)
+  return { x: x + (width - w * scale) / 2, y: y + (height - h * scale) / 2, w: w * scale, h: h * scale }
+}
+const gradientOf = (node: Node | undefined, painted: Painted | null): Gradient | null => {
+  const fill = node && painted && (node as { [key in Painted]?: unknown })[painted]
+  return fill && typeof fill === 'object' ? fill as Gradient : null
+}
 
 const World = memo(function World({ tree }: { tree: Tree }) {
   return tree.roots.map((branch) => <NodeView key={branch.node.id} branch={branch} tokens={tree.tokens} styles={tree.styles} />)
@@ -45,6 +65,8 @@ type Props = {
   /** Shows a message about something that could not go on. */
   fail: (message: string) => void
   selected: string | null
+  /** What of the selected layer has its gradient open in the panel. */
+  painted: Painted | null
   select: (id: string | null) => void
   /** Selects what a press was on, once it ends. */
   pick: (id: string | null) => void
@@ -54,10 +76,10 @@ type Props = {
 }
 
 export function Canvas(props: Props) {
-  const { tree, preview, selected, pick, percent, ref } = props
+  const { tree, preview, selected, painted, pick, percent, ref } = props
   const shown = useMemo(() => overlay(tree, preview), [tree, preview])
   const canvas = useRef<HTMLElement>(null), world = useRef<HTMLDivElement>(null), outline = useRef<HTMLDivElement>(null)
-  const line = useRef<HTMLDivElement>(null), hint = useRef<HTMLDivElement>(null)
+  const line = useRef<HTMLDivElement>(null), hint = useRef<HTMLDivElement>(null), aimed = useRef<HTMLDivElement>(null)
   // Not React state: moving the canvas must not render anything again.
   const view = useRef(START), frame = useRef(0), press = useRef<Press | null>(null)
   // What the handlers of the pointer see, which outlive the render they were made in.
@@ -78,6 +100,15 @@ export function Canvas(props: Props) {
       box.toggleAttribute('data-narrow', a.width < 20)
       box.toggleAttribute('data-low', a.height < 20)
     }
+    if (!aimed.current) return
+    const { shown, selected, painted } = now.current, node = shown.branches.get(selected ?? '')?.node, fill = gradientOf(node, painted)
+    const target = selected && canvas.current!.querySelector(`[data-id="${selected}"]`)
+    aimed.current.hidden = !fill || !target
+    if (!node || !fill || !target) return
+    const box = area(node, target.getBoundingClientRect()), b = canvas.current!.getBoundingClientRect(), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
+    const [from, to] = ends(fill, box.w, box.h).map(([x, y]) => [box.x - b.x + x, box.y - b.y + y]) as [[number, number], [number, number]]
+    Object.assign(line!.style, { left: `${from[0]}px`, top: `${from[1]}px`, width: `${Math.hypot(to[0] - from[0], to[1] - from[1])}px`, rotate: `${Math.atan2(to[1] - from[1], to[0] - from[0])}rad` })
+    points.forEach((point, i) => Object.assign(point.style, { left: `${[from, to][i]![0]}px`, top: `${[from, to][i]![1]}px` }))
   }, [percent])
 
   const element = (id: string) => canvas.current!.querySelector<HTMLElement>(`[data-id="${id}"]`)
@@ -90,10 +121,15 @@ export function Canvas(props: Props) {
     }
   }
   /** What a drag has changed so far: a place in a row or column, or properties. */
-  const result = (p: Press, { id, parent, layout, box, handle }: NonNullable<Press['drag']>) => {
+  const result = (p: Press, { id, parent, layout, box, handle, end }: NonNullable<Press['drag']>) => {
+    if (end) {
+      const at = area(now.current.shown.branches.get(id)!.node, element(id)!.getBoundingClientRect())
+      return { props: { [end.painted]: aim(end.fill, end.which, [p.at.x - at.x, p.at.y - at.y], at.w, at.h) } }
+    }
     if (handle) return { props: resized(box, distance(p), handle) }
     if (layout === 'none' || !parent) return { props: moved(box, distance(p)) }
-    const all = [...element(parent)!.children], own = all.findIndex((el) => el.getAttribute('data-id') === id)
+    // Without what draws the stroke, which is no layer.
+    const all = [...element(parent)!.children].filter((el) => el.hasAttribute('data-id')), own = all.findIndex((el) => el.getAttribute('data-id') === id)
     const siblings = all.filter((_, i) => i !== own).map((el) => {
       const r = el.getBoundingClientRect()
       return { x: r.x, y: r.y, w: r.width, h: r.height }
@@ -138,8 +174,12 @@ export function Canvas(props: Props) {
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || press.current) return
     const target = e.target as Element, under = idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
+    const which = target.getAttribute('data-end'), held = grip ?? which
+    // A color that is still being typed belongs to the gradient that is dragged.
+    if (which) leaveField()
+    const { shown } = now.current
     // Inside the selected layer, that one is meant. It may be hidden under what is in it.
-    const inside = selected && element(selected)?.contains(target), id = grip || inside ? selected : under
+    const inside = selected && element(selected)?.contains(target), id = held || inside ? selected : under
     const node = id ? shown.branches.get(id)?.node : undefined, el = id && node ? element(id) : null
     const at = { x: e.clientX, y: e.clientY }
     let dragged: Press['drag'] = null
@@ -151,9 +191,10 @@ export function Canvas(props: Props) {
         w: typeof node.w === 'number' ? node.w : Math.round(r.width / zoom * 100) / 100,
         h: typeof node.h === 'number' ? node.h : Math.round(r.height / zoom * 100) / 100,
       }
-      dragged = { id, parent: tree.parents.get(id) ?? null, layout: layoutAround(tree, id), box, handle: grip ? { x, y } as Handle : null }
+      dragged = { id, parent: tree.parents.get(id) ?? null, layout: layoutAround(tree, id), box, handle: grip ? { x, y } as Handle : null,
+        end: which && painted ? { which: Number(which) as 0 | 1, painted, fill: gradientOf(node, painted)! } : null }
     }
-    press.current = { pointer: e.pointerId, from: at, at, view: view.current, under: grip ? selected : under, drag: dragged, dragging: false }
+    press.current = { pointer: e.pointerId, from: at, at, view: view.current, under: held ? selected : under, drag: dragged, dragging: false }
     canvas.current!.setPointerCapture(e.pointerId)
   }
   const go = (e: PointerEvent) => {
@@ -222,7 +263,7 @@ export function Canvas(props: Props) {
     // The press has just tried to save this one. It could not be, so it is open again.
     if (typeof editing?.typed === 'string') return
     // Not the target of the event, which is the canvas itself while it has the pointer.
-    const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest('[data-handle]') ? selected : idOf(at)
+    const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest('[data-handle], [data-end]') ? selected : idOf(at)
     if (id && tree.branches.get(id)?.node.type === 'text') write(id)
   }
   useEffect(() => {
@@ -235,7 +276,7 @@ export function Canvas(props: Props) {
     reset: () => move(START),
     point: (id) => { hint.current!.dataset.for = id ?? ''; place() },
   }), [move, place])
-  useLayoutEffect(place, [place, selected, shown, editing])
+  useLayoutEffect(place, [place, selected, painted, shown, editing])
   useEffect(() => {
     const el = canvas.current!
     // Added by hand because React's wheel listener cannot stop the page from zooming.
@@ -261,14 +302,16 @@ export function Canvas(props: Props) {
   }, [move, place])
 
   // In a row or column the frame decides where a layer starts.
+  const aiming = !editing && gradientOf(shown.branches.get(selected ?? '')?.node, painted)
   const free = !!selected && layoutAround(tree, selected) === 'none'
   return (
     <main ref={canvas} onPointerDown={down} onPointerMove={go} onPointerUp={up} onPointerCancel={cancel} onDoubleClick={open} onInput={place}>
       {!tree.roots.length && <p className="empty">This design is empty.</p>}
       <div ref={world} className="world"><Editing value={editing}><World tree={shown} /></Editing></div>
       <div ref={outline} className="outline" data-for={selected ?? ''} hidden>
-        {!editing && HANDLES.filter(([x, y]) => free || (x >= 0 && y >= 0)).map(([x, y]) => <i key={`${x} ${y}`} data-handle={`${x} ${y}`} />)}
+        {!editing && !aiming && HANDLES.filter(([x, y]) => free || (x >= 0 && y >= 0)).map(([x, y]) => <i key={`${x} ${y}`} data-handle={`${x} ${y}`} />)}
       </div>
+      {aiming && <div ref={aimed} className="aim"><b /><i data-end="0" style={{ background: css(shown.tokens, aiming.stops[0]!.color) }} /><i data-end="1" style={{ background: css(shown.tokens, aiming.stops.at(-1)!.color) }} /></div>}
       <div ref={hint} className="hint" hidden />
       <div ref={line} className="drop" hidden />
     </main>

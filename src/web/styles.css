@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); font: 13px/1.5 system-ui, sans-serif; }
 #root { display: flex; flex-direction: column; height: 100dvh; }
-.app { display: grid; flex: 1; min-height: 0; grid-template: 44px minmax(0, 1fr) / 220px minmax(0, 1fr) 260px; }
+.app { display: grid; flex: 1; min-height: 0; grid-template: 44px minmax(0, 1fr) / 220px minmax(0, 1fr) 268px; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 header strong { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header button { white-space: nowrap; }
@@ -11,7 +11,8 @@ button:hover { background: #ecece8; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 nav, aside { overflow: auto; background: var(--panel); }
 nav { padding: 8px 0; border-right: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
-aside { padding: 12px; border-left: 1px solid var(--line); color: var(--quiet); }
+/* WebKit's scrollbar lies over the last 21 px and takes every press there. */
+aside { padding: 12px 21px 12px 12px; border-left: 1px solid var(--line); color: var(--quiet); }
 /* The lines show what is in what. Each starts under the arrow of its frame. */
 .layer {
   display: flex; align-items: center; height: 26px; padding-left: calc(6px + var(--depth) * 14px);
@@ -34,6 +35,9 @@ main { position: relative; overflow: clip; background: #ecece8; user-select: non
 #picture { position: relative; overflow: hidden; background: #ecece8; }
 .hint { position: absolute; border: 1px solid var(--accent); pointer-events: none; }
 .outline { position: absolute; top: 0; left: 0; border: 2px solid var(--accent); pointer-events: none; }
+.aim { position: absolute; top: 0; left: 0; pointer-events: none; }
+.aim b { position: absolute; height: 2px; margin-top: -1px; transform-origin: 0 50%; background: #fff; box-shadow: 0 0 0 1px #0006; }
+.aim i { position: absolute; width: 16px; height: 16px; margin: -8px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0006, 0 1px 4px #0004; pointer-events: auto; cursor: grab; }
 main[data-dragging] { cursor: grabbing; }
 [data-dragged] { opacity: .5 !important; }
 .drop { position: absolute; background: var(--accent); pointer-events: none; }
@@ -64,9 +68,39 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .field :focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .field [aria-invalid='true'] { border-color: #b00020; background: #fde8ee; }
 .field [type='checkbox'] { margin: 0; accent-color: var(--accent); }
-.field [type='color'] { flex: none; width: 24px; height: 24px; padding: 2px; }
-.field [type='color'][data-empty] { opacity: .35; }
-.field select {
+/* As large as the text, or its box if that is larger, and `1em` more on each side. The letters stay where they are. */
+.letters { display: block; min-width: min-content; min-height: calc(100% + 2em); margin: -1em; padding: 1em; color: transparent; background-clip: text; -webkit-background-clip: text; background-repeat: no-repeat; pointer-events: none; }
+/* A gradient cannot be a border or a shadow, so it is a box with its middle cut out. */
+/* The outer one cuts off a stroke that is thicker than its frame. */
+.stroke, .stroke > div { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.stroke { overflow: clip; }
+.stroke > div { mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.field > .swatch, .bar { background: var(--paint), conic-gradient(#ccc 25%, #fff 0 50%, #ccc 0 75%, #fff 0) 0 0 / 8px 8px; }
+.field > .swatch { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); }
+.field > .swatch[data-empty] { background: linear-gradient(to top right, transparent 47%, #b00020 47% 53%, transparent 53%), #fff; }
+.field > .swatch[aria-expanded='true'] { border-color: var(--accent); }
+.picker { display: grid; gap: 10px; margin: 4px 0 10px; padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.track { position: relative; height: 12px; border-radius: 6px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.track:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.track.area { height: 130px; border-radius: 4px; cursor: crosshair; background: linear-gradient(transparent, #000), linear-gradient(90deg, #fff, transparent), var(--color); }
+.track.hue { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.track.clear { background: linear-gradient(90deg, transparent, var(--color)), conic-gradient(#ccc 25%, #fff 0 50%, #ccc 0 75%, #fff 0) 0 0 / 8px 8px; }
+.track i { position: absolute; width: 14px; height: 14px; margin: -7px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0006, inset 0 0 0 1px #0003; pointer-events: none; }
+.fill { margin: 4px 0 10px; }
+.fill > select { width: 100%; height: 26px; padding: 2px 6px; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+.fill .field > span { flex-basis: 48px; }
+.fill > select:focus-visible, .stop:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fill > .picker { margin-bottom: 4px; }
+.bar { position: relative; height: 14px; margin: 14px 8px 12px; border-radius: 7px; cursor: copy; touch-action: none; }
+.stop { position: absolute; top: 50%; width: 14px; height: 22px; margin: -11px -7px; border: 2px solid #fff; border-radius: 4px; box-shadow: 0 0 0 1px #0006; cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.stop[data-chosen] { z-index: 1; box-shadow: 0 0 0 2px var(--accent); }
+.field > button:disabled { opacity: .3; cursor: default; }
+.numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.numbers label { display: grid; text-align: center; font-size: 11px; }
+.numbers input { width: 100%; height: 24px; padding: 0 2px; font: inherit; font-size: 12px; text-align: center; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+.numbers input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.numbers input[aria-invalid='true'] { border-color: #b00020; background: #fde8ee; }
+.field select, .fill > select {
   appearance: none; cursor: pointer;
   background: linear-gradient(45deg, transparent 50%, var(--quiet) 50%) right 11px center / 4px 4px no-repeat, linear-gradient(-45deg, transparent 50%, var(--quiet) 50%) right 7px center / 4px 4px no-repeat, #fff;
 }
@@ -74,7 +108,7 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 aside h3 { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 0; padding-top: 4px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 400; }
 .add { margin: 4px 0 0 -8px; color: var(--ink); }
 /* Over the canvas and not above it. If it moved the window, a button would be somewhere else when the mouse is let go. */
-.error { position: fixed; z-index: 1; left: 232px; right: 272px; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 4px 12px; color: #7a0c2e; background: #fde8ee; border: 1px solid #f3b9ca; border-radius: 4px; }
+.error { position: fixed; z-index: 1; left: 232px; right: 280px; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 4px 12px; color: #7a0c2e; background: #fde8ee; border: 1px solid #f3b9ca; border-radius: 4px; }
 .error p { flex: 1; margin: 0; overflow-wrap: anywhere; }
 .start { flex: 1; overflow: auto; padding: 48px max(24px, calc(50% - 280px)); }
 .start h1 { margin: 0 0 24px; font-size: 22px; line-height: 1.2; }

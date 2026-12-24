@@ -34,9 +34,11 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 **Delete:** Delete or Backspace removes the selected layer with everything in it. Ctrl+Z brings it back. Someone who goes through the layer list with Tab deletes the layer they are at. These keys do not delete a layer in the side panel, during a drag, or when an agent has just taken away the field that was typed in.
 
 **Side panel**
-- A field for each property: numbers, choices, switches, and colors with a swatch. A vector's path and view box are only shown.
+- A field for each property: numbers, choices, switches, and colors. A vector's path and view box are only shown.
 - Properties that do nothing are hidden: x and y in a row or column; gap, padding, align and justify without a layout.
 - Where tokens work, pick one from a list or type a value. An empty field goes back to the default, or removes a fill or stroke.
+- The swatch of a color opens the picker under it: saturation and brightness, hue, opacity, and red, green and blue. The canvas shows the color while you drag; letting go saves it as one step. Escape goes back during a drag, and closes the picker otherwise. The arrow keys work too, with Shift for larger steps. Choosing a color where a token was replaces the token there, not the token itself.
+- A fill, a stroke and the color of a text can also be a straight or round gradient, chosen in the same place. Press the bar to add a color, drag a color along it, and remove one with Delete. Two to eight colors, each of which can be a token. While it is open, its ends are on the canvas in place of the handles for resizing: drag the first or last color of a straight one, or the middle and the edge of a round one. Near a straight or diagonal line it snaps to it. A text shows its first color while it is edited in place.
 - Enter or leaving the field saves, Escape restores it. A refused value stays in the field, and the message says what is allowed. It goes when the property is put right in another way, such as with a token.
 - Ctrl+Z undoes the typing first, here and in a text on the canvas. Once there is none left, it undoes the last change.
 - Closing the window or the design saves what is being typed, in a field or on the canvas. If that is refused, it stays open once and says why.
@@ -59,7 +61,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. Two things keep it fast: pan and zoom move one element without React (`Canvas.tsx`), and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. Two things keep it fast: pan and zoom move one element without React (`Canvas.tsx`), and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
 
 Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 

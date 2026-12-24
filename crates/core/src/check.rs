@@ -5,6 +5,7 @@ use crate::{
     doc::{Doc, Style, StyleValue, styles},
     drawing::{Drawing, Rect},
     error::EditError,
+    fill::Fill,
     node::{FrameNode, Node, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
@@ -250,8 +251,7 @@ impl Doc {
     }
 
     fn is_visible(&self, frame: &FrameNode) -> bool {
-        let shown = |color: &Option<Color>| color.as_ref().is_some_and(|color| shows(self.color(color)));
-        shown(&frame.fill) || shown(&frame.stroke) || !frame.shadows.is_empty() || !frame.children.is_empty()
+        self.shows(&frame.fill) || self.shows(&frame.stroke) || !frame.shadows.is_empty() || !frame.children.is_empty()
     }
 
     fn has_fill(&self, node: &Node) -> bool {
@@ -260,7 +260,11 @@ impl Doc {
             Node::Vector(node) => &node.fill,
             Node::Text(_) => &None,
         };
-        fill.as_ref().is_some_and(|fill| shows(self.color(fill)))
+        self.shows(fill)
+    }
+
+    fn shows(&self, fill: &Option<Fill>) -> bool {
+        fill.as_ref().is_some_and(|fill| self.colors(fill).any(shows))
     }
 
     /// A text that looks as a text style says, but does not follow it.
@@ -339,7 +343,7 @@ impl<'doc> Tokens<'doc> {
         for Style { property, value } in styles(node) {
             // Nobody chose a default, and it is left out when an agent reads the design.
             let is_default = match value {
-                StyleValue::Color(color) => property == "color" && *color == ink(),
+                StyleValue::Color(color) => property == "color" && ink() == Fill::Color(color.clone()),
                 StyleValue::Measure(size) if property == "size" => *size == body_size(),
                 StyleValue::Measure(width) if property == "strokeWidth" => *width == one_px(),
                 StyleValue::Measure(_) => false,

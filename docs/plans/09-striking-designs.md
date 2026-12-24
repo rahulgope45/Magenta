@@ -15,7 +15,7 @@ Artwork has many layers, so it needs a list that folds. Icons, folding, the fron
 - Gradients on fills, lines and text, straight or round, with 2 to 8 colors that can be tokens.
 - Glass, which frosts what is behind it. Glow, blending, rotation of any layer, and clipping to any shape.
 - By hand: drag the ends of a gradient on the canvas, turn a layer at its corner, one slider for blur.
-- Measure blending first. WebKit leaves glass out of the picture that `look` takes; a blurred copy of what is behind it works, but 12 cards took 4 seconds, and the limit is 1.
+- Measure blending first. WebKit leaves glass out of the picture that `look` takes; a blurred copy of what is behind it works, but 12 cards took 4 seconds, and the limit is 1. Measured since: see decision 25 and the [plan for this part](09b-light-and-shape.md).
 
 ### C. Pictures
 - Drop or paste JPEG, PNG or WebP, and crop by dragging and zooming inside the frame. Agents name a file on this computer.

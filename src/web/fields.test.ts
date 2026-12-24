@@ -56,7 +56,7 @@ test('what makes no sense is passed on, so that Rust can say why', () => {
 })
 test('only tokens that fit a field are offered', () => {
   const tokens = { ink: '#111111', space: 8 }, fit = (kind: Exclude<Field['kind'], 'choice'>) => fitting({ kind, label: '' }, tokens)
-  assert.deepEqual(fit('color'), [['$ink', '#111111']])
+  for (const kind of ['color', 'fill'] as const) assert.deepEqual(fit(kind), [['$ink', '#111111']])
   assert.deepEqual(fit('measure'), [['$space', 8]])
   assert.deepEqual([...fit('number'), ...fit('size'), ...fit('text')], [])
 })

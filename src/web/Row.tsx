@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { fitting, SHADOW, typed, type Field } from './fields.ts'
+import type { Fill } from './generated/Fill.ts'
 import type { Shadow } from './generated/Shadow.ts'
+import { css } from './gradient.ts'
+import { FillEditor, nameOf } from './Gradients.tsx'
+import { Picker } from './Picker.tsx'
 import { resolve, type Styles, type Tokens } from './token.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
 
@@ -14,12 +18,14 @@ type Control = {
   save: Save
   /** Draws a value without saving it, or the saved one again for null. */
   show: (value: unknown) => void
+  /** Hears when a color or gradient is opened, and closed. */
+  opened?: (open: boolean) => void
 }
 
 const NEW_SHADOW: Shadow = { x: 0, y: 4, blur: 16, spread: 0, color: '#00000033' }
 
 /** A field to type in. What is typed stays here until Enter or leaving the field, and longer if it is refused. */
-function Typed({ field, label, value, save }: Control) {
+export function Typed({ field, label, value, save }: Pick<Control, 'field' | 'label' | 'value' | 'save'>) {
   const saved = value === undefined ? '' : String(value)
   const [draft, setDraft] = useState<string | null>(null)
   /** The saved value at the time the draft was refused. */
@@ -64,55 +70,6 @@ function Typed({ field, label, value, save }: Control) {
   return field.kind === 'lines' ? <textarea {...props} rows={3} /> : <input {...props} />
 }
 
-/** What the color window starts with when there is no color. Not black, because choosing the same color again changes nothing. */
-const NO_COLOR = '#010101'
-
-/** The color itself. Opens the system's color window, which knows nothing of transparency. */
-function Swatch({ label, value, tokens, save, show }: Control) {
-  const input = useRef<HTMLInputElement>(null), color = String(resolve(tokens, value as string | undefined) ?? '')
-  const start = color.slice(0, 7).toLowerCase() || NO_COLOR
-  const now = useRef({ color, start, save, show })
-  /** What the color window started with, while it is open and something was chosen. */
-  const from = useRef<string | null>(null)
-  useEffect(() => {
-    now.current = { color, start, save, show }
-    // Not while it is open, because that would also move the choice in the color window.
-    if (from.current === null) input.current!.value = start
-  })
-  useEffect(() => {
-    const el = input.current!, chosen = () => el.value.toUpperCase() + now.current.color.slice(7)
-    const stop = () => {
-      from.current = null
-      removeEventListener('focus', done)
-      removeEventListener('pointermove', done)
-    }
-    // Nothing says that the color window has closed, but until then this window cannot be used.
-    const done = () => {
-      const same = el.value === from.current
-      stop()
-      if (same) now.current.show(null)
-      else void now.current.save(chosen())
-    }
-    // Comes for every step in the color window, so it only shows the color. Cancel chooses the first one again.
-    const change = () => {
-      if (from.current === null) {
-        from.current = now.current.start
-        addEventListener('focus', done)
-        addEventListener('pointermove', done)
-      }
-      now.current.show(chosen())
-    }
-    el.addEventListener('change', change)
-    return () => {
-      el.removeEventListener('change', change)
-      if (from.current === null) return
-      stop()
-      now.current.show(null)
-    }
-  }, [])
-  return <input ref={input} type="color" aria-label={`${label}: choose a color`} data-empty={!color || undefined} />
-}
-
 /** A short list next to a field: its tokens, or hug and fill. */
 function Choices({ field, label, value, tokens, save }: Control) {
   const fit = fitting(field, tokens), size = field.kind === 'size'
@@ -149,10 +106,14 @@ function Shadows({ value, tokens, styles, save, show }: Control) {
 }
 
 /** One property: its name, what it is edited with, and `children` after that. */
-export function Row({ children, ...control }: Control & { children?: ReactNode }) {
-  const { field, label, value, save } = control
+export function Row({ children, open: first = false, ...control }: Control & { children?: ReactNode; open?: boolean }) {
+  const { field, label, value, save, show, tokens } = control
+  const [open, setOpen] = useState(first), picker = useId(), swatch = useRef<HTMLButtonElement>(null)
   if (field.kind === 'shadows') return <Shadows {...control} />
-  return (
+  // The color itself, also when the value is a token. Choosing another one replaces the token.
+  const paint = field.kind === 'color' || field.kind === 'fill' ? String(css(tokens, value as Fill | undefined) ?? '') : null
+  const gradient = paint !== null && typeof value === 'object'
+  const row = (
     <div className="field">
       <span aria-hidden="true" title={field.label}>{field.label}</span>
       {field.kind === 'switch' ? <input type="checkbox" aria-label={label} checked={value === true} onChange={(e) => void save(e.currentTarget.checked)} />
@@ -169,8 +130,23 @@ export function Row({ children, ...control }: Control & { children?: ReactNode }
           </select>
         )
         : field.kind === 'shown' ? <input aria-label={label} readOnly value={Array.isArray(value) ? value.join(' ') : String(value)} />
-        : <>{field.kind === 'color' && <Swatch {...control} />}<Typed {...control} /><Choices {...control} /></>}
+        : <>
+          {paint !== null && (
+            <button ref={swatch} className="swatch" aria-label={`${label}: choose a color`} title="Choose a color" aria-expanded={open} aria-controls={open ? picker : undefined}
+              data-empty={!paint || undefined} style={{ '--paint': gradient ? paint : `linear-gradient(${paint}, ${paint})` } as CSSProperties} onClick={() => setOpen(!open)} />
+          )}
+          {gradient ? <input aria-label={label} readOnly value={nameOf(value as Fill)} /> : <><Typed {...control} /><Choices {...control} /></>}
+        </>}
       {children}
     </div>
+  )
+  if (paint === null || !open) return row
+  const close = () => { setOpen(false); swatch.current!.focus() }
+  return (
+    <>
+      {row}
+      {field.kind === 'fill' ? <FillEditor id={picker} label={label} value={value as Fill | undefined} tokens={tokens} save={save} show={show} opened={control.opened} close={close} />
+        : <Picker id={picker} label={label} color={paint} save={save} show={show} close={close} />}
+    </>
   )
 }
