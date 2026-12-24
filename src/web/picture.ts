@@ -1,4 +1,5 @@
 import type { Op } from './generated/Op.ts'
+import type { Picture } from './generated/Picture.ts'
 import type { Tree } from './tree.ts'
 
 /** Where the window gets a picture from, at most 2,000 px large. src-tauri/src/pictures.rs answers it. */
@@ -40,4 +41,30 @@ export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; 
     return { op: 'create', parent, ...(flows && { index: index + i }), node } as unknown as Op
   })
   return { ops, id }
+}
+
+const MOST_ZOOM = 10
+/** How much of a photo does not fit in its frame, in pixels. */
+function beyond(zoom: number, photo: Size, frame: Size): Size {
+  const scale = Math.max(frame.w / photo.w, frame.h / photo.h) * zoom
+  return { w: photo.w * scale - frame.w, h: photo.h * scale - frame.h }
+}
+/** A part from 0 to 1. Where nothing is left over, any part looks the same, so it stays as it was. */
+const part = (start: number, over: number, old: number) => (over < 0.01 ? old : Math.round(Math.min(1, Math.max(0, start / over)) * 1000) / 1000)
+
+/** The part of a photo that shows after it is dragged by so many pixels of its frame. */
+export function panned(picture: Picture, photo: Size, frame: Size, by: { x: number; y: number }): Picture {
+  const over = beyond(picture.zoom, photo, frame)
+  return { ...picture, x: part(picture.x * over.w - by.x, over.w, picture.x), y: part(picture.y * over.h - by.y, over.h, picture.y) }
+}
+
+/** Another zoom, with what is at one point of the frame staying there. */
+export function zoomed(picture: Picture, photo: Size, frame: Size, at: { x: number; y: number }, next: number): Picture {
+  const zoom = Math.round(Math.min(MOST_ZOOM, Math.max(1, next)) * 1000) / 1000, grows = zoom / picture.zoom
+  const old = beyond(picture.zoom, photo, frame), over = beyond(zoom, photo, frame)
+  return {
+    ...picture, zoom,
+    x: part((at.x + picture.x * old.w) * grows - at.x, over.w, picture.x),
+    y: part((at.y + picture.y * old.h) * grows - at.y, over.h, picture.y),
+  }
 }

@@ -41,7 +41,10 @@ main { position: relative; overflow: clip; background: #ecece8; user-select: non
 .aim b { position: absolute; height: 2px; margin-top: -1px; transform-origin: 0 50%; background: #fff; box-shadow: 0 0 0 1px #0006; }
 .aim i { position: absolute; width: 16px; height: 16px; margin: -8px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0006, 0 1px 4px #0004; pointer-events: auto; cursor: grab; }
 [data-busy] main { cursor: progress; }
+main[data-cropping] { cursor: move; }
 main[data-dragging] { cursor: grabbing; }
+.crop { position: absolute; left: 50%; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; transform: translateX(-50%); cursor: default; }
+.crop input { width: 140px; margin: 0; accent-color: var(--accent); }
 [data-dragged] { opacity: .5 !important; }
 .drop { position: absolute; background: var(--accent); pointer-events: none; }
 [data-handle] { position: absolute; width: 8px; height: 8px; border: 1px solid var(--accent); background: #fff; pointer-events: auto; }

@@ -139,7 +139,7 @@ export function Row({ children, open: first = false, ...control }: Control & { c
         )
         : field.kind === 'picture' ? (
           <>
-            <input aria-label={label} readOnly value={(value as Picture).file} />
+            <input aria-label={label} readOnly title="Double-click it on the canvas to crop it" value={(value as Picture).file} />
             <button aria-label="Remove the picture" title="Remove" onClick={() => void save(null)}>×</button>
           </>
         )

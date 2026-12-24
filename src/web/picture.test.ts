@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
-import { address, fit, photoOps } from './picture.ts'
+import { address, fit, panned, photoOps, zoomed } from './picture.ts'
 import { grow } from './tree.ts'
 
 test('the address of a picture holds any name it can have', () => {
@@ -44,4 +44,28 @@ test('photos that are dropped together do not hide each other', () => {
   const { ops, id } = photoOps(page, { parent: null, x: 0, y: 0, room: null }, [beach, beach])
   assert.deepEqual(ops.map((op) => op.op === 'create' && [op.node.x, op.node.y]), [[-400, -200], [-376, -176]])
   assert.equal(id, 'photo-4')
+})
+
+const wide = { w: 2000, h: 1000 }, square = { w: 400, h: 400 }, whole = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1 }
+test('a photo follows the pointer, up to its own edges', () => {
+  // At 800 x 400, there are 400 px that do not fit.
+  assert.deepEqual(panned(whole, wide, square, { x: 100, y: 50 }), { ...whole, x: 0.25 })
+  assert.equal(panned(whole, wide, square, { x: 900, y: 0 }).x, 0)
+  assert.equal(panned(whole, wide, square, { x: -900, y: 0 }).x, 1)
+  // At twice that size, 1200 px across and 400 px down.
+  assert.deepEqual(panned({ ...whole, zoom: 2 }, wide, square, { x: 120, y: -40 }), { ...whole, zoom: 2, x: 0.4, y: 0.6 })
+})
+test('zooming keeps what is under the pointer where it is', () => {
+  const seen = (p: typeof whole, at: number) => (at + p.x * (800 * p.zoom - 400)) / (800 * p.zoom)
+  const near = zoomed(whole, wide, square, { x: 100, y: 300 }, 2)
+  assert.equal(near.zoom, 2)
+  assert.ok(Math.abs(seen(near, 100) - seen(whole, 100)) < 0.001)
+  assert.equal(zoomed(near, wide, square, { x: 100, y: 300 }, 1).zoom, 1)
+})
+test('zooming stays between all of the photo and ten times that', () => {
+  const at = { x: 0, y: 0 }
+  assert.equal(zoomed(whole, wide, square, at, 0.2).zoom, 1)
+  assert.equal(zoomed(whole, wide, square, at, 50).zoom, 10)
+  const back = zoomed({ ...whole, y: 0.9, zoom: 2 }, wide, square, at, 1)
+  assert.ok(back.x >= 0 && back.x <= 1 && back.y >= 0 && back.y <= 1)
 })
