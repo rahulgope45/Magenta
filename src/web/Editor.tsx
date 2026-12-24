@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Canvas, type Painted, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import type { Op } from './generated/Op.ts'
+import { usePhotos } from './photos.ts'
+import { photoOps } from './picture.ts'
 import { Layers } from './Layers.tsx'
 import { Panel } from './Panel.tsx'
 import { overlay, type Preview } from './tree.ts'
@@ -74,6 +76,11 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const pick = useCallback((id: string | null) => { setSelected(id); setPicked((times) => times + 1) }, [])
   const point = useCallback((id: string | null) => view.current?.point(id), [])
   const fail: Fail = useCallback((message) => void run(Promise.reject(message)), [run])
+
+  usePhotos(view, async (spot, photos) => {
+    const { ops, id } = photoOps(tree, spot, photos)
+    if (await save(ops)) pick(id)
+  }, fail)
 
   // The user is not waiting for this, and whatever breaks it also breaks their next action, which says so.
   useEffect(() => { select(selected).catch(() => {}) }, [selected])

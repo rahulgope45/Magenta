@@ -8,6 +8,7 @@ import type { Node } from './generated/Node.ts'
 import { aim, css, ends } from './gradient.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { leaveField } from './typing.ts'
+import type { Spot } from './picture.ts'
 import { isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
@@ -18,6 +19,8 @@ export type View = {
   reset: () => void
   /** Shows where a layer is, while the user points at it in the layer list. */
   point: (id: string | null) => void
+  /** Where photos go that are dropped at a point of the window, or pasted when there is none. Null outside the canvas. */
+  spot: (at: Point | null, many: boolean) => Spot | null
 }
 
 /** The property with a gradient whose ends can be dragged. */
@@ -135,6 +138,35 @@ export function Canvas(props: Props) {
       y: (at.y - y - v.y) / v.zoom - (from.y - y - old.y) / old.zoom,
     }
   }
+  /** The place in a row or column at a point of the window, not counting the layer that is dragged, and the line to show there. */
+  const slot = (parent: string, layout: 'row' | 'column', at: Point, without: string | null = null) => {
+    const { shown } = now.current, outside = turn(shown, parent)
+    // As if the frame was upright, because then a row goes to the right and a column down.
+    const siblings = shown.branches.get(parent)!.children.filter(({ node }) => node.id !== without).map(({ node }) => {
+      const { w, h, ...from } = upright(element(node.id)!, node.id), { x, y } = around(middle({ ...from, w, h }), ZERO, -outside)
+      return { x: x - w / 2, y: y - h / 2, w, h }
+    })
+    const index = dropIndex(siblings, around(at, ZERO, -outside), layout), line = dropLine(siblings, index, layout), back = around(middle(line), ZERO, outside)
+    return { index, line: { ...line, x: back.x - line.w / 2, y: back.y - line.h / 2 }, outside }
+  }
+  const spot: View['spot'] = (at, many) => {
+    const { shown, selected } = now.current, box = canvas.current!.getBoundingClientRect(), v = view.current
+    const point = at ?? middle({ x: box.x, y: box.y, w: box.width, h: box.height }), under = document.elementFromPoint(point.x, point.y)
+    if (!canvas.current!.contains(under)) return null
+    const frame = (id: string | null): string | null => (!id || shown.branches.get(id)?.node.type === 'frame' ? id : frame(shown.parents.get(id) ?? null))
+    let id = frame(!at || under!.closest('[data-handle], [data-end], [data-turn]') ? selected ?? idOf(under) : idOf(under))
+    const { node, children } = shown.branches.get(id ?? '') ?? {}, outer = id ? shown.parents.get(id) ?? null : null
+    if (id && node?.type === 'frame') {
+      // Pasting twice gives two photos, but one that is dropped on another takes its place.
+      const takes = node.picture ? at !== null : !children!.length && (outer !== null || (!at && id === selected))
+      if (takes && !many) return { into: id }
+      if (takes || node.picture) id = outer
+    }
+    if (!id) return { parent: null, x: (point.x - box.x - v.x) / v.zoom, y: (point.y - box.y - v.y) / v.zoom, room: null }
+    const el = upright(element(id)!, id), { x, y } = around(point, middle(el), -el.angle), { layout } = shown.branches.get(id)!.node as { layout: Layout }
+    const place = { parent: id, x: (x - el.x) / v.zoom, y: (y - el.y) / v.zoom, room: { w: el.w / v.zoom, h: el.h / v.zoom } }
+    return layout === 'none' ? place : { ...place, index: slot(id, layout, point).index }
+  }
   /** What a drag has changed so far: a place in a row or column, or properties. */
   const result = (p: Press, { id, parent, layout, box, handle, end, turned: start }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
     const { shown } = now.current, { node } = shown.branches.get(id)!
@@ -152,14 +184,8 @@ export function Canvas(props: Props) {
     if (handle) return { props: resized(box, around(distance(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn) }
     const outside = parent ? turn(shown, parent) : 0
     if (layout === 'none' || !parent) return { props: moved(box, around(distance(p), ZERO, -outside)) }
-    // As if the frame was upright, because then a row goes to the right and a column down.
-    const all = shown.branches.get(parent)!.children.map((child) => child.node.id), own = all.indexOf(id)
-    const siblings = all.filter((_, i) => i !== own).map((sibling) => {
-      const { w, h, ...at } = upright(element(sibling)!, sibling), { x, y } = around(middle({ ...at, w, h }), ZERO, -outside)
-      return { x: x - w / 2, y: y - h / 2, w, h }
-    })
-    const index = dropIndex(siblings, around(p.at, ZERO, -outside), layout), line = dropLine(siblings, index, layout), back = around(middle(line), ZERO, outside)
-    return { index: index === own ? null : index, line: { ...line, x: back.x - line.w / 2, y: back.y - line.h / 2 }, outside }
+    const found = slot(parent, layout, p.at, id), own = shown.branches.get(parent)!.children.findIndex((child) => child.node.id === id)
+    return { ...found, index: found.index === own ? null : found.index }
   }
   /** What a drag has changed so far. Properties are drawn at once, so that the layer and the pointer are in the same picture. */
   const follow = (p: Press, dragged: NonNullable<Press['drag']>) => {
@@ -322,6 +348,8 @@ export function Canvas(props: Props) {
   useImperativeHandle(ref, () => ({
     reset: () => move(START),
     point: (id) => { hint.current!.dataset.for = id ?? ''; place() },
+    // Only reads what is current, so an old one does as well.
+    spot,
   }), [move, place])
   useLayoutEffect(place, [place, selected, painted, shown, editing])
   useEffect(() => {

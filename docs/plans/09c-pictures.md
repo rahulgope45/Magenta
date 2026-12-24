@@ -39,7 +39,7 @@ A frame gets `picture`, or nothing: `{ "file": "beach.jpg", "x": 0.5, "y": 0.5, 
 2. **Format:** `picture` in Rust, with the types, version 5 and what agents read about it.
 3. **Files:** storing, shrinking, and an address of its own (`picture:`) from which the window may load pictures and nothing else. Both the canvas and `look` draw them. Measure `look`.
 4. **Agents** name a file on this computer in `picture.file`, with its whole path. The app stores it and writes the short name. No new tool.
-5. **By hand:** drop or paste on the canvas makes a frame as large as the photo, at most 800 px. Dropped on a frame, it goes into that one.
+5. **By hand:** drop or paste on the canvas makes a frame as large as the photo, at most 800 px. Dropped on a photo or on an empty box in a page, it goes into that one. Anywhere else it is a new layer in the frame there, because a photo dropped on a page is seldom meant as its background.
 6. **Crop by hand:** double-click a photo, then drag it and zoom with the wheel or a slider. Enter keeps it, Escape puts it back, and it is one undo step.
 7. **Contrast from real pixels:** `look` also takes a small picture without the words, and compares each text that is now "not checked" with the colors really behind it: photos, gradients and glass.
 8. **Measure again**, write down the results, and make one page with a photo to look at.

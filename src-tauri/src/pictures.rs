@@ -90,7 +90,7 @@ pub fn keep_named(pictures: &Pictures, ops: &mut Value) -> Result<(), String> {
 }
 
 /// Keeps a file from anywhere on this computer, and gives back its short name.
-fn keep_file(pictures: &Pictures, path: &Path) -> Result<String, String> {
+pub fn keep_file(pictures: &Pictures, path: &Path) -> Result<String, String> {
     let bytes = read_picture(path).map_err(|e| e.to_string())?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     pictures.keep(&name, &bytes, shrink).map_err(|e| e.to_string())

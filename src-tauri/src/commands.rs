@@ -1,16 +1,20 @@
 //! What the window can ask for. All of it runs off the main thread, so saving never freezes the window.
 
 use crate::{
-    Closing, MAIN,
+    Closing, MAIN, pictures,
     state::{Current, State},
 };
-use magenta_store::DesignInfo;
+use magenta_store::{DesignInfo, Pictures};
 use serde_json::Value;
 use std::{
     panic::{self, AssertUnwindSafe},
-    sync::Mutex,
+    path::PathBuf,
+    sync::{Arc, Mutex},
 };
-use tauri::{AppHandle, Emitter, Manager, State as Managed};
+use tauri::{
+    AppHandle, Emitter, Manager, State as Managed,
+    ipc::{InvokeBody, Request},
+};
 
 /// Tells the window to ask for the design again. Carries no data: Tauri's events are for small messages.
 const CHANGED: &str = "design-changed";
@@ -93,6 +97,23 @@ pub fn redo(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
     change(&app, &state, State::redo)
 }
 
+/// Keeps a photo that was dropped on the window. A large one takes half a second, and edits go on meanwhile.
+#[tauri::command(async)]
+pub fn keep_picture(pictures: Managed<'_, Arc<Pictures>>, path: PathBuf) -> Result<String, String> {
+    pictures::keep_file(&pictures, &path)
+}
+
+/// Keeps a photo from the clipboard, which comes as it is and not as JSON.
+#[tauri::command(async)]
+pub fn keep_pasted(pictures: Managed<'_, Arc<Pictures>>, request: Request<'_>) -> Result<String, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Send the picture itself.".to_owned());
+    };
+    pictures
+        .keep("image", bytes, pictures::shrink)
+        .map_err(|e| e.to_string())
+}
+
 /// The window has saved what was being typed, so now it can go.
 #[tauri::command(async)]
 pub fn leave(app: AppHandle) -> Result<(), String> {
@@ -117,7 +138,6 @@ pub fn select(state: Shared<'_>, id: Option<String>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     /// The window sends the next action only after an answer to the last one.
     #[test]

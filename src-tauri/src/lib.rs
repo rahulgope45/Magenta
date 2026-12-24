@@ -67,6 +67,8 @@ pub fn run() {
             commands::edit,
             commands::undo,
             commands::redo,
+            commands::keep_picture,
+            commands::keep_pasted,
             commands::leave,
             commands::stay,
             commands::select,
