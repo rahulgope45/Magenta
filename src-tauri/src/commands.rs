@@ -14,7 +14,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tauri::{
-    AppHandle, Emitter, Manager, State as Managed,
+    AppHandle, Emitter, Manager, State as Managed, async_runtime,
     ipc::{InvokeBody, Request},
 };
 use webkit2gtk::gio::{self, Cancellable, prelude::FileExt};
@@ -93,16 +93,23 @@ fn to_the_trash(file: &Path) -> Result<(), String> {
     moved.map_err(|error| error.message().to_owned())
 }
 
-/// Draws the small picture of a design in the list again. False if the design is empty.
-#[tauri::command(async)]
-pub fn draw_preview(app: AppHandle, state: Shared<'_>, look: Managed<'_, Look>, name: String) -> Result<bool, String> {
-    let Some(design) = with(&state, |state| state.draw(&name))? else {
-        return Ok(false);
+/// Draws the small picture of a design in the list again. False if there is nothing to draw.
+///
+/// On a thread of its own, because it waits for the commands of the hidden window. The threads for commands are as many
+/// as the computer has processors, so with one of them it would wait for itself.
+#[tauri::command]
+pub async fn draw_preview(app: AppHandle, name: String) -> Result<bool, String> {
+    let draw = move || {
+        let state = app.state::<Mutex<State>>();
+        let Some(design) = with(&state, |state| state.draw(&name))? else {
+            return Ok(false);
+        };
+        // The user can go on meanwhile.
+        let png = app.state::<Look>().card(&app, design.doc.clone())?;
+        with(&state, |state| state.drawn(&design, &png))?;
+        Ok(true)
     };
-    // The user can go on meanwhile.
-    let png = look.card(&app, design.doc.clone())?;
-    with(&state, |state| state.drawn(&design, &png))?;
-    Ok(true)
+    async_runtime::spawn_blocking(draw).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command(async)]

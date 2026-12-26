@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Card } from './Card.tsx'
 import { createDesign, deleteDesign, designs, drawPreview, duplicateDesign, openDesign, renameDesign, type DesignInfo } from './design.ts'
 import { drawer } from './previews.ts'
@@ -10,19 +10,36 @@ export function StartScreen({ run }: { run: (action: Promise<void>) => Promise<b
   const [creating, setCreating] = useState(false)
   /** The design that the user is asked about before it is deleted. */
   const [leaving, setLeaving] = useState<string | null>(null)
-  const load = useCallback(() => designs().then((found) => { setList(found); setProblem(null) }, (e) => setProblem(String(e))), [])
+  const [pictures] = useState(() => drawer(drawPreview, (drawn, preview) => {
+    setList((now) => now && now.map((design) => (design.name === drawn.name && design.modified === drawn.modified ? { ...design, preview } : design)))
+  }))
+  /** Whether this page is still shown. A list can come after the user has opened a design. */
+  const here = useRef(false)
+  const load = useCallback(() => designs().then((found) => {
+    if (!here.current) return
+    setList(found)
+    setProblem(null)
+    pictures.draw(found)
+  }, (e) => setProblem(String(e))), [pictures])
   useEffect(() => {
+    here.current = true
     void load()
     // Files can come and go while the window is in the background.
     addEventListener('focus', load)
-    return () => removeEventListener('focus', load)
-  }, [load])
-  const [pictures] = useState(() => drawer(drawPreview, (drawn) => {
-    setList((now) => now && now.map((design) => (design.name === drawn.name && design.modified === drawn.modified ? { ...design, preview: 'new' } : design)))
-  }))
-  useEffect(() => { if (list) pictures.draw(list) }, [list, pictures])
-  // Not while the user works in a design: it would only slow that down.
-  useEffect(() => () => pictures.draw([]), [pictures])
+    return () => {
+      here.current = false
+      removeEventListener('focus', load)
+      // Not while the user works in a design: it would only slow that down.
+      pictures.draw([])
+    }
+  }, [load, pictures])
+  /** A number for each card, which stays when the design gets another name. Otherwise a press would end on a new card. */
+  const cards = useRef({ last: 0, of: new Map<string, number>() })
+  const card = (name: string) => {
+    const { of } = cards.current
+    if (!of.has(name)) of.set(name, ++cards.current.last)
+    return of.get(name)!
+  }
 
   // A second Enter or click must not ask for the same design again, also not just before the new one appears.
   const blocked = creating || !name.trim()
@@ -38,6 +55,12 @@ export function StartScreen({ run }: { run: (action: Promise<void>) => Promise<b
     await load()
     return worked
   }
+  const rename = async (name: string, to: string) => {
+    const worked = await manage(renameDesign(name, to).then(() => { cards.current.of.set(to, card(name)) }))
+    // Only now, because until the new list is there the card is still shown under its old name.
+    if (worked) cards.current.of.delete(name)
+    return worked
+  }
 
   return (
     <div className="start">
@@ -51,8 +74,8 @@ export function StartScreen({ run }: { run: (action: Promise<void>) => Promise<b
       {list?.length === 0 && <p>No designs yet. Name your first one and press Enter. Every change is saved as you work.</p>}
       {!!list?.length && <ul>
         {list.map((design) => (
-          <Card key={design.name} design={design} open={() => void run(openDesign(design.name))}
-            rename={(to) => manage(renameDesign(design.name, to))}
+          <Card key={card(design.name)} design={design} open={(name) => void run(openDesign(name))}
+            rename={(to) => rename(design.name, to)}
             duplicate={() => void manage(duplicateDesign(design.name))}
             remove={() => setLeaving(design.name)} />
         ))}

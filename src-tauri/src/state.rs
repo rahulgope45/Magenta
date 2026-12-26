@@ -134,16 +134,20 @@ impl State {
         DesignName::try_from(name.to_owned()).map_err(message)
     }
 
-    /// Reads a design for its small picture, without opening it. None if it is empty.
+    /// Reads a design for its small picture, without opening it. None if it is empty or damaged: opening it says more.
     pub fn draw(&mut self, name: &str) -> Result<Option<Undrawn>, String> {
         let name = DesignName::try_from(name.to_owned()).map_err(message)?;
         let folder = self.folder()?;
         let modified = folder.modified(&name).map_err(message)?;
-        let doc = folder.open_design(name.clone()).map_err(message)?.doc().clone();
-        if doc.node_count() == 0 {
+        let doc = match folder.open_design(name.clone()) {
+            Ok(session) => Some(session.doc().clone()),
+            Err(StoreError::Damaged { .. }) => None,
+            Err(error) => return Err(message(error)),
+        };
+        let Some(doc) = doc.filter(|doc| doc.node_count() > 0) else {
             folder.forget_preview(&name);
             return Ok(None);
-        }
+        };
         Ok(Some(Undrawn { name, doc, modified }))
     }
 
@@ -423,6 +427,12 @@ mod tests {
         state.edit(json!([{ "op": "delete", "id": "a" }])).expect("edits");
         assert!(state.draw("Brand").expect("reads").is_none(), "empty");
         assert!(state.preview("Brand").is_err(), "and its old picture is gone");
+
+        state.drawn(&undrawn, b"png").expect("saves");
+        fs::write(scratch.0.join("Brand.json"), "{ nope").expect("damages it");
+        let state = &mut scratch.1;
+        assert!(state.draw("Brand").expect("reads").is_none(), "damaged");
+        assert!(state.preview("Brand").is_err());
     }
 
     #[test]

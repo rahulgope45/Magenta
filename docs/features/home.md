@@ -19,4 +19,5 @@ Someone finds, copies and deletes designs without the file manager.
 ## Notes
 - Code: `StartScreen.tsx`, `Card.tsx` and `previews.ts` in `src/web`, `crates/store/src/manage.rs`, and `Doc::card` for what a picture shows.
 - The pictures are in `.previews` in the designs folder, and can all be made again. Each has the date of the design it was made of, so another date means that it is out of date.
-- They are drawn by the hidden window that also draws for agents, one at a time, and only while the home page is open. See decision 32.
+- They are drawn by the hidden window that also draws for agents, one at a time, and only while the home page is open. One that failed is tried again when the list is loaded again. See decision 32.
+- Keep the styles of a card under `.card` or `.start`: the lists in the side panel also use the class `more`.

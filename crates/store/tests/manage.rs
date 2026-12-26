@@ -150,6 +150,23 @@ fn renaming_a_link_leaves_the_file_it_leads_to() {
     assert_eq!(names(&folder), ["New"]);
 }
 
+/// The file manager deletes a design, but knows nothing of its picture.
+#[test]
+fn a_design_never_gets_the_picture_of_one_that_is_gone() {
+    let (scratch, folder) = set_up("leftover");
+    for gone in ["Renamed", "Created", "Brand copy"] {
+        folder.create_design(name(gone)).expect("creates");
+        draw(&folder, gone);
+        fs::remove_file(scratch.0.join(format!("{gone}.json"))).expect("as the file manager does");
+    }
+    folder.create_design(name("Created")).expect("creates");
+    folder.duplicate_design(&name("Brand")).expect("copies");
+    folder.rename_design(&name("Brand"), &name("Renamed")).expect("renames");
+    for design in ["Renamed", "Created", "Brand copy"] {
+        assert_eq!(state(&folder, design), Preview::None, "{design}");
+    }
+}
+
 #[test]
 fn a_picture_is_old_once_the_design_has_changed() {
     let (_scratch, folder) = set_up("preview");

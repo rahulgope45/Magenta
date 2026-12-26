@@ -34,8 +34,10 @@ impl Folder {
             io::ErrorKind::AlreadyExists => StoreError::Exists(to.clone()),
             _ => problem("rename", name)(source),
         })?;
-        // It is drawn again if it is missing.
-        let _ = fs::rename(self.preview_of(name), self.preview_of(to));
+        // It is drawn again if it is missing. One of another design, now gone, can still have the new name.
+        if fs::rename(self.preview_of(name), self.preview_of(to)).is_err() {
+            self.forget_preview(to);
+        }
         Ok(())
     }
 
@@ -50,7 +52,11 @@ impl Folder {
             let copy = copy_name(name, number)?;
             match save_new(&self.path_of(&copy), &text) {
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
-                saved => return saved.map(|()| copy).map_err(problem("copy", name)),
+                saved => {
+                    saved.map_err(problem("copy", name))?;
+                    self.forget_preview(&copy);
+                    return Ok(copy);
+                }
             }
         }
     }
@@ -99,7 +105,7 @@ impl Folder {
         file.set_modified(modified).map_err(failed())
     }
 
-    /// For a design that has nothing in it any more.
+    /// For a design that has nothing in it any more, or a new one with the name of one that is gone.
     pub fn forget_preview(&self, name: &DesignName) {
         // Most often there is none.
         let _ = fs::remove_file(self.preview_of(name));
