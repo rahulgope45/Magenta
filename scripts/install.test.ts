@@ -109,6 +109,7 @@ test('finishes what was cut off halfway', () => {
   const { built, to } = setUp()
   cutOff(built, to)
   assert.ok(existsSync(to.icon) && !existsSync(to.app))
+  assert.ok(!existsSync(to.entry), 'last, because a desktop hides an entry whose program is not there yet')
   chmodSync(dirname(to.app), 0o755)
   install(built, to)
   assert.deepEqual(all(to).filter(existsSync), all(to))
@@ -205,6 +206,42 @@ test('knows its files when the data folder is reached through a link', () => {
   assert.equal(uninstall(linked).removed.length, 4)
 })
 
+test('still knows its files after a folder was moved behind a link', () => {
+  for (const moved of ['.local/share', '.local/share/icons', '.local/bin', '.']) {
+    const { built, home, to } = setUp()
+    install(built, to)
+    const folder = join(home, moved), elsewhere = join(home, '../elsewhere')
+    renameSync(folder, elsewhere)
+    symlinkSync(elsewhere, folder)
+    for (const app of ['app 1', 'app 2']) {
+      writeFileSync(built.app, app)
+      install(built, places(home))
+      assert.deepEqual(all(to).filter(existsSync), all(to), moved)
+    }
+    assert.equal(uninstall(places(home)).removed.length, 4, moved)
+  }
+})
+
+test('still knows its programs when a link leads to another folder than before', () => {
+  for (const undo of [false, true]) {
+    const { built, home, to } = setUp()
+    const bin = dirname(to.app), dotfiles = join(home, 'dotfiles'), moved = join(home, '.dotfiles')
+    mkdirSync(dotfiles, { recursive: true })
+    mkdirSync(dirname(bin))
+    symlinkSync(dotfiles, bin)
+    install(built, places(home))
+    assert.match(readFileSync(to.entry, 'utf8'), new RegExp(`^TryExec=${to.app}$`, 'm'), 'the menu entry goes through the link too')
+    rmSync(bin)
+    renameSync(dotfiles, undo ? bin : moved)
+    if (!undo) symlinkSync(moved, bin)
+    writeFileSync(built.app, 'app 2')
+    install(built, places(home))
+    assert.equal(readFileSync(to.app, 'utf8'), 'app 2')
+    assert.deepEqual(uninstall(places(home)), { removed: all(to), changed: [], away: [] })
+    assert.deepEqual(all(to).filter(existsSync), [])
+  }
+})
+
 test('remembers what it cannot reach at the moment', () => {
   const { built, home } = setUp()
   const disk = join(home, 'disk'), to = places(home, disk)
@@ -239,6 +276,19 @@ test('tells the desktop that there is a new icon', () => {
   old()
   uninstall(to)
   assert.ok(isNew())
+})
+
+test('tells the desktop so too when the icons are behind a link', () => {
+  for (const linked of ['scalable', 'scalable/apps']) {
+    const { built, home, to } = setUp()
+    const theme = dirname(dirname(dirname(to.icon))), elsewhere = join(home, 'elsewhere')
+    mkdirSync(elsewhere, { recursive: true })
+    mkdirSync(dirname(join(theme, linked)), { recursive: true })
+    symlinkSync(elsewhere, join(theme, linked))
+    utimesSync(theme, 1, 1)
+    install(built, places(home))
+    assert.ok(statSync(theme).mtimeMs > 1_000, linked)
+  }
 })
 
 test('starts the app by its whole path, whatever the folder is called', () => {

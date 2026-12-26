@@ -102,6 +102,13 @@ pub(crate) struct Rect {
 const TOLERANCE: f64 = 1.0;
 
 impl Rect {
+    pub(crate) const EVERYTHING: Self = Self {
+        left: f64::NEG_INFINITY,
+        top: f64::NEG_INFINITY,
+        right: f64::INFINITY,
+        bottom: f64::INFINITY,
+    };
+
     fn new(x: f64, y: f64, w: f64, h: f64) -> Self {
         Self {
             left: x,
@@ -156,6 +163,54 @@ impl Rect {
             inner.bottom - self.bottom,
         ]
         .map(|px| (px > TOLERANCE).then_some(px))
+    }
+
+    /// The lines on its sides where `inner` goes on outside of it. Each is a box without a width or without a height.
+    pub(crate) fn cuts(self, inner: Self) -> impl Iterator<Item = Self> {
+        let both = self.intersection(inner).filter(|_| self.shows_some_of(inner));
+        let [left, right, top, bottom] = self.beyond(inner).map(|px| both.filter(|_| px.is_some()));
+        let lines = [
+            left.map(|both| Self {
+                right: both.left,
+                ..both
+            }),
+            right.map(|both| Self {
+                left: both.right,
+                ..both
+            }),
+            top.map(|both| Self {
+                bottom: both.top,
+                ..both
+            }),
+            bottom.map(|both| Self {
+                top: both.bottom,
+                ..both
+            }),
+        ];
+        lines.into_iter().flatten()
+    }
+
+    /// The line goes through it, and not only along one of its sides.
+    pub(crate) fn is_cut_by(self, line: Self) -> bool {
+        let through = |from: f64, to: f64, start: f64, end: f64| {
+            if start == end {
+                from + TOLERANCE < start && start < to - TOLERANCE
+            } else {
+                to.min(end) - from.max(start) > TOLERANCE
+            }
+        };
+        through(self.left, self.right, line.left, line.right) && through(self.top, self.bottom, line.top, line.bottom)
+    }
+
+    /// A box that is given as parts of this one: left, top, right and bottom.
+    pub(crate) fn part(self, [left, top, right, bottom]: [f64; 4]) -> Self {
+        let (w, h) = (self.right - self.left, self.bottom - self.top);
+        Self {
+            left: self.left + left * w,
+            top: self.top + top * h,
+            right: self.left + right * w,
+            bottom: self.top + bottom * h,
+        }
     }
 
     /// A blur of 10 px can be seen about 20 px further.

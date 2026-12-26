@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { isatty } from 'node:tty'
 
 type Built = { app: string, agent: string, icon: string }
@@ -11,12 +11,15 @@ export type Places = Built & { entry: string, record: string }
 /** Each installed file with what it can hold, as hashes, so that nothing is replaced or removed that came from elsewhere. */
 type Installed = Record<string, string[]>
 
-/** Without links, so that one place always has the same name. */
-const real = (folder: string) => (existsSync(folder) ? realpathSync(folder) : folder)
+/** The same place without links in its folders, some of which may not exist yet. Only to compare: a link can lead elsewhere later. */
+function real(path: string): string {
+  const folder = dirname(path)
+  if (folder === path) return path
+  return join(existsSync(folder) ? realpathSync(folder) : real(folder), basename(path))
+}
 
-export function places(user: string, data = ''): Places {
-  const home = real(user)
-  const share = real(isAbsolute(data) ? data : join(home, '.local/share'))
+export function places(home: string, data = ''): Places {
+  const share = isAbsolute(data) ? data : join(home, '.local/share')
   return {
     app: join(home, '.local/bin/magenta'),
     agent: join(home, '.local/bin/magenta-mcp'),
@@ -62,11 +65,14 @@ export function programs(output: string): { app: string, agent: string } {
 
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
 
+/** What Magenta put at this place, also if it was reached in another way then. */
+const known = (installed: Installed, path: string) => Object.keys(installed).filter((other) => real(other) === real(path)).flatMap((other) => installed[other]!)
+
 /** Whether there is nothing at this place, a file as Magenta left it, or something else, such as a link that leads nowhere. */
 function at(path: string, installed: Installed): 'nothing' | 'ours' | 'other' {
   const found = lstatSync(path, { throwIfNoEntry: false })
   if (!found) return 'nothing'
-  return found.isFile() && installed[path]?.includes(hash(readFileSync(path))) ? 'ours' : 'other'
+  return found.isFile() && known(installed, path).includes(hash(readFileSync(path))) ? 'ours' : 'other'
 }
 
 function readRecord({ record }: Places): Installed {
@@ -80,8 +86,8 @@ function readRecord({ record }: Places): Installed {
 
 /** A desktop remembers its icons until this folder has a new date. */
 function changed(path: string) {
-  const [theme, inside] = path.split('/icons/hicolor/')
-  if (inside) utimesSync(join(theme!, 'icons/hicolor'), new Date(), new Date())
+  const inTheme = '/scalable/apps/magenta.svg'
+  if (path.endsWith(inTheme)) utimesSync(path.slice(0, -inTheme.length), new Date(), new Date())
 }
 
 /** Next to the old file and then in its place, because a program that runs cannot be written to. */
@@ -124,13 +130,15 @@ export function install(built: Built, to: Places): void {
   if (taken) throw new Error(`${taken} is already there, and it is not what Magenta installed. Move it away and try again.`)
   const now: Installed = Object.fromEntries(names.map((name) => [to[name], [hash(bytes[name])]]))
   // Before the files, so that they are known if this is cut off. Until the end, each can be the old or the new one.
-  save(to, { ...before, ...Object.fromEntries(Object.entries(now).map(([path, hashes]) => [path, [...(before[path] ?? []), ...hashes]])) })
-  put(to.entry, bytes.entry)
+  save(to, { ...before, ...Object.fromEntries(Object.entries(now).map(([path, hashes]) => [path, [...known(before, path), ...hashes]])) })
   put(to.icon, bytes.icon)
   put(to.app, bytes.app, 0o755)
   put(to.agent, bytes.agent, 0o755)
+  // Last, because a desktop hides an entry whose program is not there yet.
+  put(to.entry, bytes.entry)
   // What an earlier version put in a data folder that has moved since.
-  const old = only(before, Object.keys(before).filter((path) => !(path in now)))
+  const current = names.map((name) => real(to[name]))
+  const old = only(before, Object.keys(before).filter((path) => !current.includes(real(path))))
   save(to, { ...only(old, remove(old).away), ...now })
 }
 
