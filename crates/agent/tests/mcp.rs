@@ -132,7 +132,9 @@ fn speaks_the_newest_protocol() {
             && instructions.contains("plain names")
             && instructions.contains("call look")
             && instructions.contains("Fraunces")
-            && instructions.len() < 1_200,
+            && instructions.contains("one idea")
+            && instructions.contains("each part")
+            && instructions.len() < 1_600,
         "{instructions}"
     );
 
