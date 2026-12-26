@@ -336,29 +336,87 @@ fn words_may_lie_on_the_edge_of_a_drawing_but_not_of_a_box() {
     assert_eq!(glow(1.0, 0.5, 0.5), NOTHING, "it is clear before its box ends");
     assert_eq!(glow(1.0, 0.5, 1.0), over);
     assert_eq!(glow(0.5, 0.9, 1.0), over);
+    assert_eq!(glow(0.5, 0.1, 1.0), NOTHING, "the line is on the other side");
 }
 
 /// A frame that cuts off a picture gives it a sharp edge.
 #[test]
 fn words_on_the_edge_of_a_picture_that_is_cut_off_are_found() {
-    let of = |art: Value, hills: Value| {
-        found_in(
+    let on_edge = |found: Vec<String>| found.iter().filter(|found| found.starts_with("overlap b")).count();
+    let with = |art: Value, group: Value, hills: Value, x: i32| {
+        on_edge(found_in(
             vec![
                 frame("page", None, json!({})),
                 frame("a", Some("page"), art),
-                frame("group", Some("a"), json!({})),
+                frame("group", Some("a"), group),
                 node("vector", "hills", Some("group"), json!({ "fill": "#FF0000" })),
                 text("b", Some("page"), json!({})),
             ],
-            json!({ "page": [0, 0, 500, 500], "a": [0, 0, 100, 100], "group": [0, 0, 100, 100], "hills": hills, "b": [50, 50, 100, 22] }),
-            json!({ "b": [50, 100, 1, false] }),
-        )
+            json!({ "page": [0, 0, 500, 500], "a": [0, 0, 100, 100], "group": [10, 10, 80, 80], "hills": hills, "b": [x, 50, 100, 22] }),
+            json!({ "b": [x, 100, 1, false] }),
+        ))
     };
+    let of = |art: Value, hills: Value| with(art, json!({}), hills, 50);
     let (clip, wide) = (|| json!({ "clip": true }), || json!([-20, 40, 200, 60]));
-    let on_edge = |found: Vec<String>| found.iter().filter(|found| found.starts_with("overlap b")).count();
-    assert_eq!(on_edge(of(clip(), wide())), 1);
-    assert_eq!(on_edge(of(clip(), json!([10, 40, 80, 60]))), 0, "all of it is shown");
-    assert_eq!(on_edge(of(json!({}), wide())), 0, "nothing is cut off");
+    assert_eq!(of(clip(), wide()), 1);
+    assert_eq!(of(clip(), json!([10, 40, 80, 60])), 0, "all of it is shown");
+    assert_eq!(of(json!({}), wide()), 0, "nothing is cut off");
+    assert_eq!(
+        with(json!({}), clip(), wide(), 50),
+        1,
+        "a frame deeper in it cuts it off"
+    );
+
+    // Only where it is cut off.
+    let left = || json!([-20, 40, 60, 60]);
+    assert_eq!(of(clip(), left()), 0, "nothing can be seen on the right");
+    assert_eq!(with(clip(), json!({}), left(), -50), 1);
+    assert_eq!(of(clip(), json!([20, 80, 200, 60])), 0, "it is cut off below the words");
+
+    let circle = json!({ "clip": { "viewBox": [0, 0, 2, 2], "path": "M0 1a1 1 0 0 0 2 0a1 1 0 0 0 -2 0z" } });
+    assert_eq!(
+        with(clip(), circle, wide(), 50),
+        0,
+        "the circle ends before the frame does"
+    );
+
+    let elsewhere = found_in(
+        vec![
+            frame("page", None, json!({})),
+            frame("a", Some("page"), clip()),
+            frame("group", Some("a"), json!({})),
+            node("vector", "hills", Some("group"), json!({ "fill": "#FF0000" })),
+            text("b", Some("page"), json!({})),
+        ],
+        json!({ "page": [0, 0, 500, 500], "a": [0, 0, 100, 100], "group": [200, 200, 10, 10], "hills": wide(), "b": [50, 50, 100, 22] }),
+        json!({ "b": [50, 100, 1, false] }),
+    );
+    assert_eq!(on_edge(elsewhere), 1, "what is in a group can be outside of it");
+}
+
+/// What counts is where a glow can be seen, not its box.
+#[test]
+fn words_on_the_edge_of_a_glow_that_is_cut_off_are_found() {
+    let of = |clear_at: f64| {
+        let stops = json!([{ "at": 0, "color": "#FF0000" }, { "at": clear_at, "color": "#FF000000" }, { "at": 1, "color": "#00000000" }]);
+        let found = found_in(
+            vec![
+                frame("page", None, json!({})),
+                frame("a", Some("page"), json!({ "clip": true })),
+                frame(
+                    "glow",
+                    Some("a"),
+                    json!({ "fill": { "type": "radial", "stops": stops } }),
+                ),
+                text("b", Some("page"), json!({})),
+            ],
+            json!({ "page": [0, 0, 500, 500], "a": [0, 0, 100, 100], "glow": [20, 20, 100, 100], "b": [50, 50, 100, 22] }),
+            json!({ "b": [50, 100, 1, false] }),
+        );
+        found.iter().filter(|found| found.starts_with("overlap b")).count()
+    };
+    assert_eq!(of(0.9), 1);
+    assert_eq!(of(0.5), 0, "only its clear part is cut off");
 }
 
 /// A glass card in front of a sun. Its words are on the card, and not on the edge of what is behind it.
@@ -421,6 +479,17 @@ fn a_card_in_a_row_may_lie_over_a_box_too() {
     };
     assert_eq!(of(json!({ "fill": "#FFFFFF" })), NOTHING);
     assert_eq!(of(json!({ "glass": 20 })), NOTHING);
+    let shape = json!({ "viewBox": [0, 0, 1, 1], "path": "M0 0h1v1h-1z" });
+    for sticker in [json!({ "rotation": 5 }), json!({ "clip": shape })] {
+        let mut card = sticker.clone();
+        card["fill"] = json!("#FFFFFF");
+        assert_eq!(of(card), NOTHING, "{sticker} still hides the sun");
+    }
+    assert_eq!(
+        of(json!({ "fill": "#FFFFFF", "blend": "multiply" })).len(),
+        1,
+        "the sun shows through"
+    );
     assert_eq!(
         of(json!({})),
         [r#"overlap row: "row" covers 50 x 50 px of "sun" (sun)."#]

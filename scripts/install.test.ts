@@ -222,6 +222,26 @@ test('still knows its files after a folder was moved behind a link', () => {
   }
 })
 
+test('still knows its programs when a link leads to another folder than before', () => {
+  for (const undo of [false, true]) {
+    const { built, home, to } = setUp()
+    const bin = dirname(to.app), dotfiles = join(home, 'dotfiles'), moved = join(home, '.dotfiles')
+    mkdirSync(dotfiles, { recursive: true })
+    mkdirSync(dirname(bin))
+    symlinkSync(dotfiles, bin)
+    install(built, places(home))
+    assert.match(readFileSync(to.entry, 'utf8'), new RegExp(`^TryExec=${to.app}$`, 'm'), 'the menu entry goes through the link too')
+    rmSync(bin)
+    renameSync(dotfiles, undo ? bin : moved)
+    if (!undo) symlinkSync(moved, bin)
+    writeFileSync(built.app, 'app 2')
+    install(built, places(home))
+    assert.equal(readFileSync(to.app, 'utf8'), 'app 2')
+    assert.deepEqual(uninstall(places(home)), { removed: all(to), changed: [], away: [] })
+    assert.deepEqual(all(to).filter(existsSync), [])
+  }
+})
+
 test('remembers what it cannot reach at the moment', () => {
   const { built, home } = setUp()
   const disk = join(home, 'disk'), to = places(home, disk)
@@ -256,6 +276,19 @@ test('tells the desktop that there is a new icon', () => {
   old()
   uninstall(to)
   assert.ok(isNew())
+})
+
+test('tells the desktop so too when the icons are behind a link', () => {
+  for (const linked of ['scalable', 'scalable/apps']) {
+    const { built, home, to } = setUp()
+    const theme = dirname(dirname(dirname(to.icon))), elsewhere = join(home, 'elsewhere')
+    mkdirSync(elsewhere, { recursive: true })
+    mkdirSync(dirname(join(theme, linked)), { recursive: true })
+    symlinkSync(elsewhere, join(theme, linked))
+    utimesSync(theme, 1, 1)
+    install(built, places(home))
+    assert.ok(statSync(theme).mtimeMs > 1_000, linked)
+  }
 })
 
 test('starts the app by its whole path, whatever the folder is called', () => {

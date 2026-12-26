@@ -87,13 +87,19 @@ struct Neighbor<'doc> {
     asked_for: bool,
     /// It may lie over anything but words, and words may lie on its edge.
     is_drawing: bool,
-    /// Only worked out when it touches another one.
+    /// Only worked out when it touches another one, as are the lines.
     painted: OnceCell<Painted>,
+    /// Where a drawing is cut off, though it has no box that can be seen.
+    cut_lines: OnceCell<Vec<Rect>>,
 }
 
 impl Neighbor<'_> {
     fn paints(&self, doc: &Doc, drawing: &Drawing) -> &Painted {
         self.painted.get_or_init(|| doc.painted_in(self.node, drawing))
+    }
+
+    fn cut_lines(&self, doc: &Doc, drawing: &Drawing) -> &[Rect] {
+        self.cut_lines.get_or_init(|| doc.cut_lines(self.node, drawing))
     }
 }
 
@@ -114,12 +120,20 @@ impl Painted {
         over.any(|over| below.words.iter().any(|words| over.overlap(*words).is_some()))
     }
 
-    /// A label that is too long for its button, unless it is on a card of its own.
-    fn has_loose_words_on_edge(&self, below: Rect) -> bool {
+    /// Those that are not on a card of their own.
+    fn loose_words(&self) -> impl Iterator<Item = Rect> {
         let on_a_card = |words: Rect| self.cards.iter().any(|card| card.contains(words));
-        self.words
-            .iter()
-            .any(|words| words.crosses(below) && !on_a_card(*words))
+        self.words.iter().copied().filter(move |words| !on_a_card(*words))
+    }
+
+    /// Such as a label that is too long for its button.
+    fn has_loose_words_on_edge(&self, below: Rect) -> bool {
+        self.loose_words().any(|words| words.crosses(below))
+    }
+
+    fn has_loose_words_on_line(&self, lines: &[Rect]) -> bool {
+        self.loose_words()
+            .any(|words| lines.iter().any(|line| words.is_cut_by(*line)))
     }
 
     fn has_border_through_words_of(&self, below: &Self) -> bool {
@@ -286,6 +300,7 @@ impl Doc {
                         asked_for,
                         is_drawing: node.is_artwork() || !pages && self.has_no_edge(node, drawing),
                         painted: OnceCell::new(),
+                        cut_lines: OnceCell::new(),
                     };
                     Some((area, neighbor))
                 })
@@ -306,12 +321,14 @@ impl Doc {
                     // other. Whole pages never lie over each other on purpose.
                     let inside = top.contains(bottom) || bottom.contains(top);
                     let partly = !inside && !over.is_drawing && !under.is_drawing;
+                    let on_a_cut = || paints.has_loose_words_on_line(under.cut_lines(self, drawing));
                     let is_mistake = if pages || !(paints.words.is_empty() || under_it.words.is_empty()) {
                         partly
                     } else {
                         partly
                             && (paints.has_loose_words_on_edge(bottom) || paints.has_border_through_words_of(under_it))
                     };
+                    let is_mistake = is_mistake || !inside && !over.is_drawing && under.is_drawing && on_a_cut();
                     if !(is_mistake || paints.hides_words_of(under_it)) {
                         continue;
                     }
@@ -360,21 +377,23 @@ impl Doc {
         painted
     }
 
-    /// `opacity` is its own with that of the frames around it.
+    /// Not what is soft or mixed with what is behind it. `opacity` is its own with that of the frames around it.
     fn is_card(&self, node: &Node, opacity: f64) -> bool {
+        if node.mixes_colors() {
+            return false;
+        }
         let fill = match node {
-            Node::Frame(frame) if frame.glass.get() > 0.0 || frame.picture.is_some() => {
-                return !node.is_artwork() && opacity >= CARD_ALPHA;
-            }
+            Node::Frame(frame) if frame.glass.get() > 0.0 || frame.picture.is_some() => return opacity >= CARD_ALPHA,
             Node::Frame(frame) => &frame.fill,
             Node::Vector(vector) => &vector.fill,
             Node::Text(_) => return false,
         };
         let hides = |fill: &Fill| self.colors(fill).all(|color| alpha(color) * opacity >= CARD_ALPHA);
-        !node.is_artwork() && fill.as_ref().is_some_and(hides)
+        fill.as_ref().is_some_and(hides)
     }
 
-    /// Nobody sees where its box ends: a path, artwork, a glow that fades out, or a frame with nothing but those.
+    /// Nobody sees where its box ends: a path, artwork, a glow that fades out, or a frame with nothing but those. It can
+    /// still be cut off somewhere, see [`Self::cut_lines`].
     fn has_no_edge(&self, node: &Node, drawing: &Drawing) -> bool {
         if node.opacity() == 0.0 {
             return true;
@@ -387,51 +406,63 @@ impl Doc {
         if node.is_artwork() {
             return self.painted_in(node, drawing).words.is_empty();
         }
-        let has_box = frame.glass.get() > 0.0
-            || frame.picture.is_some()
-            || self.shows(&frame.stroke)
-            || !frame.shadows.is_empty()
-            || self.shows(&frame.fill) && !frame.fill.as_ref().is_some_and(|fill| self.fades_out(fill))
-            || frame.clip.cuts() && self.is_cut_off(frame, drawing);
-        !has_box
+        (!self.has_paint(frame) || self.glow(frame).is_some())
             && frame
                 .children
                 .iter()
                 .all(|id| self.has_no_edge(&self.nodes[id], drawing))
     }
 
-    /// Clear before its box ends, on every side. A linear one always has sides.
-    fn fades_out(&self, fill: &Fill) -> bool {
-        let Fill::Gradient(Gradient::Radial(Radial { x, y, radius, stops })) = fill else {
-            return false;
+    /// How far a glow can be seen from the top left of its box, as parts of the width and the height: left, top, right and
+    /// bottom. That can be more than the box. `None` when it does not get clear, or the frame paints something else too.
+    fn glow(&self, frame: &FrameNode) -> Option<[f64; 4]> {
+        let only_fill = frame.glass.get() == 0.0
+            && frame.picture.is_none()
+            && !self.shows(&frame.stroke)
+            && frame.shadows.is_empty();
+        let Some(Fill::Gradient(Gradient::Radial(Radial { x, y, radius, stops }))) = &frame.fill else {
+            return None;
         };
         let clear = stops.iter().rev().take_while(|stop| !shows(self.color(&stop.color)));
-        let Some(first_clear) = clear.last() else { return false };
-        let reach = radius.get() * first_clear.at.get();
-        // Such as 0.7 + 0.3, which is not exactly 1.
-        let inside = |middle: f64| middle - reach > -0.001 && middle + reach < 1.001;
-        inside(x.get()) && inside(y.get())
+        let reach = radius.get() * clear.last()?.at.get();
+        let (x, y) = (x.get(), y.get());
+        only_fill.then_some([x - reach, y - reach, x + reach, y + reach])
     }
 
-    /// Something in the frame that can be seen goes on outside of it.
-    fn is_cut_off(&self, frame: &FrameNode, drawing: &Drawing) -> bool {
-        let Some(room) = self.area(&frame.id, drawing) else {
-            return false;
-        };
-        let mut left: Vec<&Id> = frame.children.iter().collect();
-        while let Some(id) = left.pop() {
-            let node = &*self.nodes[id];
-            if node.opacity() == 0.0 {
+    /// The straight lines where something in a drawing stops, because a frame or its own box is too small for it. Each is
+    /// a box without a width or without a height.
+    fn cut_lines(&self, node: &Node, drawing: &Drawing) -> Vec<Rect> {
+        let mut lines = Vec::new();
+        // The first box ends in lines. The second does not, because it is that of artwork, such as a circle.
+        let mut left = vec![(node, (Rect::EVERYTHING, Rect::EVERYTHING), false)];
+        while let Some((node, around, in_artwork)) = left.pop() {
+            let Some(area) = self.area(node.id(), drawing).filter(|_| node.opacity() > 0.0) else {
                 continue;
+            };
+            let (room, limit) = around;
+            let in_artwork = in_artwork || node.is_artwork();
+            let own = if in_artwork {
+                limit.intersection(area).map(|limit| (room, limit))
+            } else {
+                room.intersection(area).map(|room| (room, limit))
+            };
+            // What is painted, and where that can be seen. A glow can be larger than its own box.
+            let painted = match node {
+                Node::Frame(frame) if !self.has_paint(frame) => None,
+                Node::Frame(frame) => match self.glow(frame) {
+                    Some(parts) => own.map(|own| (area.part(parts), own)),
+                    None => Some((area, around)),
+                },
+                Node::Text(_) | Node::Vector(_) => Some((area, around)),
+            };
+            let cuts = painted.and_then(|(all, (room, limit))| Some(room.cuts(limit.intersection(all)?)));
+            lines.extend(cuts.into_iter().flatten());
+            if let Some(around) = if node.cuts() { own } else { Some(around) } {
+                let children = node.children().iter();
+                left.extend(children.map(|id| (&*self.nodes[id], around, in_artwork)));
             }
-            let paints = !matches!(node, Node::Frame(frame) if !self.has_paint(frame));
-            let is_cut = |area: Rect| room.shows_some_of(area) && !room.contains(area);
-            if paints && self.painted(node, drawing).is_some_and(is_cut) {
-                return true;
-            }
-            left.extend(node.children());
         }
-        false
+        lines
     }
 
     fn is_visible(&self, frame: &FrameNode) -> bool {
