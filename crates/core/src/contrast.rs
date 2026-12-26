@@ -166,7 +166,12 @@ impl fmt::Display for Paint {
 
 /// True when the color can be seen at all.
 pub(crate) fn shows(hex: &HexColor) -> bool {
-    Paint::new(hex).alpha > 0.0
+    alpha(hex) > 0.0
+}
+
+/// From 0 for clear to 1 for opaque.
+pub(crate) fn alpha(hex: &HexColor) -> f64 {
+    Paint::new(hex).alpha
 }
 
 /// Letters of a text that have the same color.

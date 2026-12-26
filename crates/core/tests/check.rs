@@ -325,6 +325,40 @@ fn words_may_lie_on_the_edge_of_a_drawing_but_not_of_a_box() {
     ] {
         assert_eq!(in_a_page(frame("a", page, seen.clone()), label()), over, "{seen}");
     }
+
+    // A glow may be larger than its box. Then it ends in a hard line.
+    let glow = |radius: f64, x: f64, clear_at: f64| {
+        let stops = json!([{ "at": 0, "color": "#FF0000" }, { "at": clear_at, "color": "#FF000000" }, { "at": 1, "color": "#00000000" }]);
+        let fill = json!({ "type": "radial", "radius": radius, "x": x, "stops": stops });
+        in_a_page(frame("a", page, json!({ "fill": fill })), label())
+    };
+    assert_eq!(glow(0.5, 0.5, 1.0), NOTHING);
+    assert_eq!(glow(1.0, 0.5, 0.5), NOTHING, "it is clear before its box ends");
+    assert_eq!(glow(1.0, 0.5, 1.0), over);
+    assert_eq!(glow(0.5, 0.9, 1.0), over);
+}
+
+/// A frame that cuts off a picture gives it a sharp edge.
+#[test]
+fn words_on_the_edge_of_a_picture_that_is_cut_off_are_found() {
+    let of = |art: Value, hills: Value| {
+        found_in(
+            vec![
+                frame("page", None, json!({})),
+                frame("a", Some("page"), art),
+                frame("group", Some("a"), json!({})),
+                node("vector", "hills", Some("group"), json!({ "fill": "#FF0000" })),
+                text("b", Some("page"), json!({})),
+            ],
+            json!({ "page": [0, 0, 500, 500], "a": [0, 0, 100, 100], "group": [0, 0, 100, 100], "hills": hills, "b": [50, 50, 100, 22] }),
+            json!({ "b": [50, 100, 1, false] }),
+        )
+    };
+    let (clip, wide) = (|| json!({ "clip": true }), || json!([-20, 40, 200, 60]));
+    let on_edge = |found: Vec<String>| found.iter().filter(|found| found.starts_with("overlap b")).count();
+    assert_eq!(on_edge(of(clip(), wide())), 1);
+    assert_eq!(on_edge(of(clip(), json!([10, 40, 80, 60]))), 0, "all of it is shown");
+    assert_eq!(on_edge(of(json!({}), wide())), 0, "nothing is cut off");
 }
 
 /// A glass card in front of a sun. Its words are on the card, and not on the edge of what is behind it.
@@ -345,6 +379,15 @@ fn a_card_with_words_may_lie_over_a_box_without_any() {
     let (crossing, beside) = (|| json!([60, 60, 100, 22]), || json!([120, 60, 100, 22]));
     assert_eq!(of(json!({ "glass": 20, "fill": "#FFFFFFCC" }), crossing()), NOTHING);
     assert_eq!(of(json!({ "fill": "#FFFFFF" }), crossing()), NOTHING);
+    let fade =
+        json!({ "type": "linear", "stops": [{ "at": 0, "color": "#FFFFFF" }, { "at": 1, "color": "#FFFFFF00" }] });
+    for faint in [
+        json!({ "fill": "#FFFFFF08" }),
+        json!({ "fill": "#FFFFFF", "opacity": 0.1 }),
+        json!({ "fill": fade }),
+    ] {
+        assert_eq!(of(faint.clone(), crossing()).len(), 1, "the sun shows through {faint}");
+    }
     assert_eq!(
         of(json!({}), beside()),
         NOTHING,
