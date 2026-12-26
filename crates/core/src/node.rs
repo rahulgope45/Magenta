@@ -1,6 +1,7 @@
 //! The three kinds of node. Shared properties are written out in each kind on purpose:
 //! serde's `flatten` would drop the list of valid names from its errors.
 
+use crate::accent::{self, Accent, accents};
 use crate::clip::Clip;
 use crate::fill::Fill;
 use crate::json::{Object, located, word};
@@ -168,6 +169,9 @@ pub struct TextNode {
     pub(crate) italic: Option<bool>,
     #[serde(default, deserialize_with = "word")]
     pub(crate) text_align: TextAlign,
+    /// Words that look different from the rest, also in a text that has a style.
+    #[serde(default, deserialize_with = "accents")]
+    pub(crate) accents: Vec<Accent>,
 }
 
 /// The properties of a text that a text style holds instead.
@@ -195,8 +199,10 @@ impl Default for TextStyle {
 }
 
 impl TextNode {
-    /// Fills in the defaults of a text without a style, and refuses letters of its own beside one.
+    /// Fills in the defaults of a text without a style, and refuses letters of its own beside one. Also refuses accents
+    /// that do not fit the text.
     fn settle(mut self) -> Result<Self, String> {
+        accent::check(&self.accents, &self.text)?;
         let Some(style) = &self.style else {
             let usual = TextStyle::default();
             self.font.get_or_insert(usual.font);
@@ -466,7 +472,7 @@ impl Node {
             ],
             Self::Text(_) => &[
                 "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "text", "color", "style", "font", "size",
-                "weight", "lineHeight", "letterSpacing", "italic", "textAlign",
+                "weight", "lineHeight", "letterSpacing", "italic", "textAlign", "accents",
             ],
             Self::Vector(_) => &[
                 "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "viewBox", "path",
@@ -592,20 +598,20 @@ fn weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u16, D::Error> {
     number_where(deserializer, "from 100 to 900, without decimals", whole).map(|n| n.get() as u16)
 }
 
-fn own_font<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+pub(crate) fn own_font<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     font(deserializer).map(Some)
 }
 fn own_line_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Number>, D::Error> {
     line_height(deserializer).map(Some)
 }
-fn own_weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
+pub(crate) fn own_weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
     weight(deserializer).map(Some)
 }
 
 fn own_letter_spacing<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Number>, D::Error> {
     letter_spacing(deserializer).map(Some)
 }
-fn own_italic<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
+pub(crate) fn own_italic<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
     yes_or_no(deserializer).map(Some)
 }
 
@@ -674,8 +680,9 @@ mod tests {
             "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }], "children": ["a", "b"],
         });
         let text = json!({
-            "x": 1, "y": 2, "w": "fill", "h": "hug", "opacity": 1, "blur": 0.5, "blend": "plus-lighter", "rotation": 90, "text": "", "color": "$ink", "font": "Noto Sans",
+            "x": 1, "y": 2, "w": "fill", "h": "hug", "opacity": 1, "blur": 0.5, "blend": "plus-lighter", "rotation": 90, "text": "Hello", "color": "$ink", "font": "Noto Sans",
             "size": "$body", "weight": 700, "lineHeight": 1.25, "letterSpacing": -0.02, "italic": true, "textAlign": "right",
+            "accents": [{ "words": "llo", "nth": 1, "font": "Lora", "weight": 300, "italic": false, "color": "$brand" }],
         });
         let mut full_frame = with("frame", shape.clone());
         for (key, value) in frame.as_object().expect("object") {
@@ -694,7 +701,7 @@ mod tests {
             json!({
                 "id": "n", "name": "N", "type": "text", "x": 0, "y": 0, "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "text": "Hello",
-                "color": "#1A1A1A", "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "letterSpacing": 0, "italic": false, "textAlign": "left",
+                "color": "#1A1A1A", "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "letterSpacing": 0, "italic": false, "textAlign": "left", "accents": [],
             })
         );
     }

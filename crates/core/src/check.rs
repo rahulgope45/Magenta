@@ -6,7 +6,7 @@ use crate::{
     drawing::{Area, Drawing, Rect},
     error::EditError,
     fill::Fill,
-    node::{FrameNode, Node, TextStyle, body_size, ink, one_px},
+    node::{FrameNode, Node, TextNode, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::{Serialize, Serializer};
@@ -140,12 +140,12 @@ impl Doc {
             match contrast_on_picture(self, text, &layers, &pixels(words.into())) {
                 OnPicture::Fine => false,
                 OnPicture::Unclear => true,
-                OnPicture::Hard { share, needs, text: color, such_as } => {
-                    let (name, percent) = (shown(&text.name), (share * 100.0).round());
+                OnPicture::Hard { of, share, needs, text: color, such_as } => {
+                    let (name, percent) = (named(of, text), (share * 100.0).round());
                     found.push(Finding {
                         check: Check::Contrast,
                         id: id.clone(),
-                        message: format!("\"{name}\" is hard to read: {percent}% of what is behind it has a contrast below {needs} with {color}, such as {such_as}."),
+                        message: format!("{name} is hard to read: {percent}% of what is behind it has a contrast below {needs} with {color}, such as {such_as}."),
                     });
                     false
                 }
@@ -358,6 +358,7 @@ impl Doc {
                 findings.contrast_not_checked.push(text.id.clone());
             }
             Contrast::Low {
+                of,
                 ratio,
                 needs,
                 text: color,
@@ -365,10 +366,19 @@ impl Doc {
             } => findings.add(Check::Contrast, &text.id, || {
                 // Cut, not rounded: 4.499 is not 4.5.
                 let ratio = (ratio * 100.0).floor() / 100.0;
-                let name = shown(&text.name);
-                format!("\"{name}\" has a contrast of {ratio}, but needs {needs}: {color} on {background}.")
+                let name = named(of, text);
+                format!("{name} has a contrast of {ratio}, but needs {needs}: {color} on {background}.")
             }),
         }
+    }
+}
+
+/// A text in a message, or some of its words.
+fn named(words: Option<&str>, text: &TextNode) -> String {
+    let name = shown(&text.name);
+    match words {
+        Some(words) => format!("\"{}\" in \"{name}\"", shown(words)),
+        None => format!("\"{name}\""),
     }
 }
 

@@ -1,6 +1,7 @@
 //! Every change to a design, from a person or an agent, is a list of these operations.
 
 use crate::{
+    accent,
     doc::Doc,
     error::EditError,
     json::located,
@@ -252,6 +253,11 @@ fn update(doc: &mut Doc, op: &Update) -> Result<(), String> {
     let mut json = serde_json::to_value(node).map_err(|e| e.to_string())?;
     if let Value::Object(map) = &mut json {
         change_style(doc, node, op, map)?;
+        if let (Node::Text(text), Some(Value::String(new))) = (node, op.props.get("text")) {
+            // Accents that are given as well replace these, and are refused when they do not fit.
+            let kept = serde_json::to_value(accent::kept(&text.accents, new)).map_err(|e| e.to_string())?;
+            map.insert("accents".to_owned(), kept);
+        }
         merge(map, &op.props);
     }
     let node: Node = serde_json::from_value(json).map_err(|e| e.to_string())?;

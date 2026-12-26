@@ -2,6 +2,7 @@
 //!
 //! Pure on purpose. Nothing here opens files, talks to a network or draws.
 
+mod accent;
 mod check;
 mod clip;
 mod contrast;

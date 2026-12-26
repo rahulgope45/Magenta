@@ -179,6 +179,20 @@
     "font": { "type": "string" },
     "weight": { "type": "integer", "minimum": 100, "maximum": 900 },
     "letterSpacing": { "type": "number", "minimum": -0.5, "maximum": 2, "description": "A part of size: -0.02 suits large headlines, 0.08 small capitals." },
+    "accent": {
+      "type": "object",
+      "description": "Needs a font, weight, italic or color. The rest is as in the text.",
+      "properties": {
+        "words": { "type": "string", "minLength": 1, "description": "Exactly as in the text; one letter will do." },
+        "nth": { "type": "integer", "minimum": 1, "default": 1, "description": "Which one, if there are several." },
+        "font": { "$ref": "#/$defs/font" },
+        "weight": { "$ref": "#/$defs/weight" },
+        "italic": { "type": "boolean" },
+        "color": { "$ref": "#/$defs/color" }
+      },
+      "required": ["words"],
+      "additionalProperties": false
+    },
     "textStyle": {
       "type": "object",
       "properties": {
@@ -272,7 +286,14 @@
         },
         "letterSpacing": { "$ref": "#/$defs/letterSpacing", "default": 0 },
         "italic": { "type": "boolean", "default": false },
-        "textAlign": { "enum": ["left", "center", "right"], "default": "left" }
+        "textAlign": { "enum": ["left", "center", "right"], "default": "left" },
+        "accents": {
+          "type": "array",
+          "maxItems": 50,
+          "default": [],
+          "description": "Words that look different from the rest, such as one word of a headline.",
+          "items": { "$ref": "#/$defs/accent" }
+        }
       },
       "required": ["id", "type", "name", "text"],
       "additionalProperties": false

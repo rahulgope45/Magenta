@@ -327,7 +327,13 @@ pub(crate) fn styles<'a>(node: &'a Node) -> Vec<Style<'a>> {
         }
         Node::Text(n) => {
             let size = n.size.iter().map(|size| measure("size", size));
-            filled("color", Some(&n.color)).chain(size).collect()
+            let accents = n.accents.iter().enumerate().filter_map(|(i, accent)| {
+                Some(Style {
+                    property: format!("accents[{i}].color").into(),
+                    value: StyleValue::Color(accent.color.as_ref()?),
+                })
+            });
+            filled("color", Some(&n.color)).chain(size).chain(accents).collect()
         }
         Node::Vector(n) => filled("fill", n.fill.as_ref())
             .chain(filled("stroke", n.stroke.as_ref()))
