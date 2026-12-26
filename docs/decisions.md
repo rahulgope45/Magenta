@@ -153,6 +153,23 @@ A frame has a `picture`: the name of a file, the part that shows, and a zoom. Th
 | A picture for an agent with four photos within 1 s | 0.83 to 0.9 s, and 0.66 s without the photos. The setting for glibc costs 0.05 to 0.1 s of it |
 | A dropped photo of 24 megapixels on the canvas within 1 s | 0.54 s, and no frame longer than 22 ms meanwhile |
 
+## 29. Type (2026-12-26)
+Texts and text styles have `letterSpacing` and `italic`, and a text has `accents`: words that look different. The format is version 6; older files open, and are written as version 6 at the next change. See the [plan](plans/09d-type.md).
+
+- **An accent names its words,** not where they start and end. An agent counts letters badly, and the words stay right when the text around them changes. When an agent changes only the text, accents whose words are gone go away. The window sends accents along with a text, moved to where their words are now.
+- **An accent is an exception to a style,** which decision 23 refused for whole texts. It is allowed for a part of a text, because nobody can see it as a mistake in the style, and all it does not say still follows the style.
+- **No size or letter spacing for an accent.** `look` knows the height of a text from its lines and its size.
+- **An accent in another font has a line height of 0,** so it does not push the lines apart. Measured: the headline is 134.375 px high with and without it.
+- **A text is drawn anew when a color in its accents changes.** Otherwise WebKit leaves the ends of slanted letters in the old color, because they stick out of their word.
+- **Five more fonts** from Fontsource, approved by the user: Fraunces, Instrument Serif, Bricolage Grotesque, Space Grotesk and JetBrains Mono, and the italic of Inter. They add about 1 MB to the app. WebKit loads one only when a design uses it.
+
+| Limit, in the finished app with 500 nodes and a layer selected | Result |
+|---|---|
+| At most 350 MB | 289 and 291 MB, and 286 and 288 MB in the version before, in turn |
+| The same with all six fonts and 330 accents | 299 MB, twice |
+
+One run with the real Claude Code (2.1.358), asked for the top of a calm wellness page with one word that stands out: 28 operations in one call, then a look, 9 small changes and another look. It chose Fraunces for the headline, gave "quiet" italics and a color token of its own with an accent, and no call was refused.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

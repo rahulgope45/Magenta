@@ -2,7 +2,7 @@
 
 **Goal:** headlines with character. A text follows one style, and any word or letter in it can look different.
 
-**State:** approved on 2026-12-26: the five fonts, and changing one word or letter of a text that follows a style.
+**State:** approved on 2026-12-26: the five fonts, and changing one word or letter of a text that follows a style. Built: see [decision 29](../decisions.md).
 
 ## What it looks like in the format (version 6)
 | Property | On | Value |
