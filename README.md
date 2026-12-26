@@ -40,7 +40,7 @@ Magenta is now in your app menu. Building it takes a few minutes the first time,
 
 Everything goes into your own `~/.local` folder, so it needs no administrator password. To run Magenta without installing it, use `npm start`.
 
-Only one Magenta can be open at a time, so that two copies never overwrite each other's work.
+Only one Magenta can use a designs folder at a time, so that two copies never overwrite each other's work.
 
 ## Let Claude Code draw
 
@@ -113,6 +113,8 @@ To use another folder:
 MAGENTA_DIR=~/work/designs ~/.local/bin/magenta
 ```
 
+From the app menu, Magenta always opens `~/Magenta`.
+
 Claude Code needs the same folder: add `--env MAGENTA_DIR="$HOME/work/designs"` before `--transport`.
 
 These fonts come with Magenta, all under the free OFL license: Inter, Fraunces, Instrument Serif, Bricolage Grotesque, Space Grotesk and JetBrains Mono. Other fonts work if they are installed on your computer.
@@ -128,6 +130,8 @@ Rust holds the document and its rules, and the window is React inside [Tauri 2](
 | `crates/agent` | `magenta-mcp`, which Claude Code starts |
 | `src-tauri` | The window and its commands |
 | `src/web` | The interface |
+| `scripts` | Live reload, and installing into the app menu |
+| `assets/icon` | The icon, and the Magenta design it was made from |
 | `docs` | [Status](docs/status.md), [decisions](docs/decisions.md), and a page for each feature |
 
 ```sh
