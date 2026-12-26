@@ -126,6 +126,15 @@ impl Rect {
         (w > TOLERANCE && h > TOLERANCE).then_some((w, h))
     }
 
+    /// Something of `inner` is in this one. A thin line counts, though it covers too little for [`Self::overlap`].
+    pub(crate) fn shows_some_of(self, inner: Self) -> bool {
+        let enough = |shared: f64, whole: f64| shared > TOLERANCE || whole <= TOLERANCE;
+        self.intersection(inner).is_some_and(|both| {
+            enough(both.right - both.left, inner.right - inner.left)
+                && enough(both.bottom - both.top, inner.bottom - inner.top)
+        })
+    }
+
     /// How far `inner` sticks out on the left, right, top and bottom, where it is more than a pixel.
     pub(crate) fn beyond(self, inner: Self) -> [Option<f64>; 4] {
         [
@@ -150,6 +159,11 @@ impl Rect {
 
     pub(crate) fn contains(self, inner: Self) -> bool {
         self.beyond(inner) == [None; 4]
+    }
+
+    /// It is partly in the other one, and partly not.
+    pub(crate) fn crosses(self, other: Self) -> bool {
+        self.overlap(other).is_some() && !other.contains(self)
     }
 }
 

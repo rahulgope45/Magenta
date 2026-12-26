@@ -25,7 +25,7 @@ Artwork has many layers, so it needs a list that folds. Icons, folding, the fron
 ### D. Type ([plan](09d-type.md))
 Letter spacing, italics, two styles in one headline, and a few free fonts that come with the app. Show the user the list of fonts before adding any.
 
-### E. The agent as a designer
+### E. The agent as a designer ([plan](09e-designer.md))
 Instructions to pick a direction and the one main thing on the page, to finish and look at the artwork before placing text, and to judge the picture for focus and space. Following reference pictures. Two or three versions side by side.
 
 ## Limits

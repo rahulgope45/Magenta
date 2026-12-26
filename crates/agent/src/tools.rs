@@ -8,6 +8,8 @@ use serde_json::{Map, Value, json, value::RawValue};
 pub(crate) const INSTRUCTIONS: &str = "\
 Magenta is a design app on this computer. The user watches while you draw in the design they have open.
 - Call read_design before the first edit, and again after the user has changed something.
+- Before you draw a new page, choose one idea that comes from its subject, name or picture and would fit no other page, \
+such as a train line that runs through a timetable. Draw it large and with care, and keep the rest quiet.
 - Draw with few calls: one edit_design can create a whole screen, with frames before what goes in them.
 - Set colors, spacing and radius as tokens first, and use them as $name.
 - Set text styles such as heading and body next, and give texts a style instead of their own font size and weight.
@@ -17,8 +19,8 @@ Magenta is a design app on this computer. The user watches while you draw in the
 - Included fonts: Inter, Fraunces (soft serif), Instrument Serif (elegant, only weight 400), Bricolage Grotesque (bold, \
 with character), Space Grotesk (technical) and JetBrains Mono. Others may look different.
 - When the user gives you a design to follow, ask whether to copy it closely or to redesign it.
-- After drawing, call look. Fix what is wrong and look again; some findings are deliberate, so judge them by the \
-picture.";
+- After drawing, call look, and then once more with id for each part of a long page, which is too small to judge as a \
+whole. Fix what is wrong and look again; some findings are deliberate, so judge them by the picture.";
 
 /// Why a call never reached the app.
 #[derive(Debug)]

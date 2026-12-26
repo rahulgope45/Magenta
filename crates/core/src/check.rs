@@ -5,12 +5,16 @@ use crate::{
     doc::{Doc, Style, StyleValue, styles},
     drawing::{Area, Drawing, Rect},
     error::EditError,
-    fill::Fill,
-    node::{FrameNode, Node, TextNode, TextStyle, body_size, ink, one_px},
+    fill::{Fill, Gradient},
+    node::{FrameNode, Layout, Node, TextNode, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::{Serialize, Serializer};
-use std::{cell::OnceCell, collections::HashMap, fmt::Write};
+use std::{
+    cell::OnceCell,
+    collections::{HashMap, HashSet},
+    fmt::Write,
+};
 
 const MAX_FINDINGS: usize = 50;
 const MAX_NOT_CHECKED: usize = 20;
@@ -74,10 +78,28 @@ struct Seen<'doc> {
     tilted: bool,
 }
 
-/// Where a node with everything in it paints something that hides words, and where its own words are.
+/// A node that is compared with the others in the same frame.
+struct Neighbor<'doc> {
+    node: &'doc Node,
+    area: Rect,
+    asked_for: bool,
+    /// It may lie over anything but words, and words may lie on its edge.
+    is_drawing: bool,
+    /// Only worked out when it touches another one.
+    painted: OnceCell<Painted>,
+}
+
+impl Neighbor<'_> {
+    fn paints(&self, doc: &Doc, drawing: &Drawing) -> &Painted {
+        self.painted.get_or_init(|| doc.painted_in(self.node, drawing))
+    }
+}
+
+/// Where a node with everything in it paints something that hides words or has a border, and where its own words are.
 #[derive(Default)]
 struct Painted {
     fills: Vec<Rect>,
+    borders: Vec<Rect>,
     words: Vec<Rect>,
 }
 
@@ -86,6 +108,19 @@ impl Painted {
     fn hides_words_of(&self, below: &Self) -> bool {
         let mut over = self.fills.iter().chain(&self.words);
         over.any(|over| below.words.iter().any(|words| over.overlap(*words).is_some()))
+    }
+
+    /// A label that is too long for its button, unless it is on a card of its own.
+    fn has_loose_words_on_edge(&self, below: Rect) -> bool {
+        let on_a_card = |words: Rect| self.fills.iter().any(|fill| fill.contains(words));
+        self.words
+            .iter()
+            .any(|words| words.crosses(below) && !on_a_card(*words))
+    }
+
+    fn has_border_through_words_of(&self, below: &Self) -> bool {
+        let mut borders = self.borders.iter();
+        borders.any(|border| below.words.iter().any(|words| words.crosses(*border)))
     }
 }
 
@@ -196,8 +231,9 @@ impl Doc {
         let name = shown(node.name());
         if let Some((frame, room)) = parent.and_then(|frame| Some((frame, self.area(&frame.id, drawing)?))) {
             let beyond = room.beyond(area);
-            // Artwork may be cut off, but not the words in it.
-            let on_purpose = || node.is_artwork() && self.painted_in(node, drawing).words.is_empty();
+            // A drawing may be cut off, but not words. In a row or column it is more likely that there is no room.
+            let placed = frame.layout == Layout::None && frame.clip.cuts() && room.shows_some_of(area);
+            let on_purpose = || (node.is_artwork() || placed) && self.painted_in(node, drawing).words.is_empty();
             if beyond != [None; 4] && !on_purpose() {
                 findings.add(Check::Overflow, node.id(), || {
                     let (holder, id, sides) = (shown(&frame.name), &frame.id, sides(beyond));
@@ -230,9 +266,9 @@ impl Doc {
         let asked_for: HashMap<&Id, bool> = seen.iter().map(|seen| (seen.node.id(), seen.asked_for)).collect();
         // In a tilted frame, the boxes of layers next to each other overlap.
         let upright = seen.iter().filter(|seen| !seen.tilted);
-        let lists = upright.map(|seen| seen.node.children());
-        for list in [&self.roots[..]].into_iter().chain(lists) {
-            let nodes: Vec<(&Node, Rect, bool, OnceCell<Painted>)> = list
+        let lists = upright.map(|seen| (seen.node.children(), false));
+        for (list, pages) in [(&self.roots[..], true)].into_iter().chain(lists) {
+            let nodes: Vec<Neighbor<'_>> = list
                 .iter()
                 .filter_map(|id| {
                     let (node, asked_for) = (&*self.nodes[id], *asked_for.get(id)?);
@@ -240,27 +276,38 @@ impl Doc {
                         return None;
                     }
                     let area = self.painted(node, drawing)?;
-                    Some((node, area, asked_for, OnceCell::new()))
+                    Some(Neighbor {
+                        node,
+                        area,
+                        asked_for,
+                        is_drawing: node.is_artwork() || !pages && self.has_no_edge(node, drawing),
+                        painted: OnceCell::new(),
+                    })
                 })
                 .collect();
-            for (place, &(above, top, top_asked, ref over)) in nodes.iter().enumerate() {
-                for &(below, bottom, bottom_asked, ref under) in &nodes[..place] {
-                    if !(top_asked || bottom_asked) {
+            for (place, over) in nodes.iter().enumerate() {
+                for under in &nodes[..place] {
+                    if !(over.asked_for || under.asked_for) {
                         continue;
                     }
+                    let (above, below, top, bottom) = (over.node, under.node, over.area, under.area);
                     if matches!((above, below), (Node::Vector(_), Node::Vector(_))) {
                         continue;
                     }
                     let Some((w, h)) = top.overlap(bottom) else { continue };
-                    // One inside the other is how a badge lies on a card, and artwork is made of layers over each other.
-                    // Unless there are words under it.
+                    let (paints, under_it) = (over.paints(self, drawing), under.paints(self, drawing));
+                    // One inside the other is how a badge lies on a card, and a picture is made of drawings over each
+                    // other. Whole pages never lie over each other on purpose.
                     let inside = top.contains(bottom) || bottom.contains(top);
-                    if inside || above.is_artwork() || below.is_artwork() {
-                        let over = over.get_or_init(|| self.painted_in(above, drawing));
-                        let under = under.get_or_init(|| self.painted_in(below, drawing));
-                        if !over.hides_words_of(under) {
-                            continue;
-                        }
+                    let partly = !inside && !over.is_drawing && !under.is_drawing;
+                    let is_mistake = if pages || !(paints.words.is_empty() || under_it.words.is_empty()) {
+                        partly
+                    } else {
+                        partly
+                            && (paints.has_loose_words_on_edge(bottom) || paints.has_border_through_words_of(under_it))
+                    };
+                    if !(is_mistake || paints.hides_words_of(under_it)) {
+                        continue;
                     }
                     findings.add(Check::Overlap, above.id(), || {
                         let (name, other, id) = (shown(above.name()), shown(below.name()), below.id());
@@ -290,6 +337,9 @@ impl Doc {
             } else if self.has_fill(node) || node.glass() > 0.0 {
                 painted.fills.extend(area);
             }
+            if matches!(node, Node::Frame(frame) if self.shows(&frame.stroke)) && !node.is_artwork() {
+                painted.borders.extend(area);
+            }
             let clip = match (node, area) {
                 (Node::Frame(_), None) if node.cuts() => continue,
                 (Node::Frame(_), Some(area)) if node.cuts() => Some(area),
@@ -298,6 +348,37 @@ impl Doc {
             left.extend(node.children().iter().map(|id| (&*self.nodes[id], clip)));
         }
         painted
+    }
+
+    /// Nobody sees where its box ends: a path, artwork, a glow that fades out, or a frame with nothing but those.
+    fn has_no_edge(&self, node: &Node, drawing: &Drawing) -> bool {
+        if node.opacity() == 0.0 {
+            return true;
+        }
+        let frame = match node {
+            Node::Vector(_) => return true,
+            Node::Text(_) => return false,
+            Node::Frame(frame) => frame,
+        };
+        if node.is_artwork() {
+            return self.painted_in(node, drawing).words.is_empty();
+        }
+        let has_box = frame.glass.get() > 0.0
+            || frame.picture.is_some()
+            || self.shows(&frame.stroke)
+            || !frame.shadows.is_empty()
+            || self.shows(&frame.fill) && !frame.fill.as_ref().is_some_and(|fill| self.fades_out(fill));
+        !has_box
+            && frame
+                .children
+                .iter()
+                .all(|id| self.has_no_edge(&self.nodes[id], drawing))
+    }
+
+    /// Clear from some way out of its middle. A linear one still has sides.
+    fn fades_out(&self, fill: &Fill) -> bool {
+        matches!(fill, Fill::Gradient(Gradient::Radial(_)))
+            && self.colors(fill).last().is_some_and(|color| !shows(color))
     }
 
     fn is_visible(&self, frame: &FrameNode) -> bool {
@@ -382,8 +463,18 @@ fn named(words: Option<&str>, text: &TextNode) -> String {
     }
 }
 
+/// What a measure is for. A radius says nothing about a gap of the same size.
+fn purpose(property: &str) -> &str {
+    match property {
+        "gap" | "padding" => "space",
+        other => other,
+    }
+}
+
 /// The names of the tokens that hold each value.
 struct Tokens<'doc> {
+    /// What the tokens with numbers are used for.
+    purposes: HashMap<&'doc TokenName, HashSet<String>>,
     colors: HashMap<String, Vec<&'doc TokenName>>,
     numbers: HashMap<u64, Vec<&'doc TokenName>>,
 }
@@ -391,9 +482,24 @@ struct Tokens<'doc> {
 impl<'doc> Tokens<'doc> {
     fn new(doc: &'doc Doc) -> Self {
         let mut tokens = Self {
+            purposes: HashMap::new(),
             colors: HashMap::new(),
             numbers: HashMap::new(),
         };
+        let mut used = |property: &str, measure: &'doc Measure| {
+            if let Measure::Token(name) = measure {
+                let purposes = tokens.purposes.entry(name).or_default();
+                purposes.insert(purpose(property).to_owned());
+            }
+        };
+        for style in doc.text_styles.values() {
+            used("size", &style.size);
+        }
+        for Style { property, value } in doc.nodes.values().flat_map(|node| styles(node)) {
+            if let StyleValue::Measure(measure) = value {
+                used(&property, measure);
+            }
+        }
         for (name, value) in &doc.tokens {
             match value {
                 TokenValue::Color(hex) => tokens.colors.entry(same(hex.as_str())).or_default().push(name),
@@ -415,19 +521,29 @@ impl<'doc> Tokens<'doc> {
             if is_default {
                 continue;
             }
-            let (names, value) = match value {
-                StyleValue::Color(Color::Hex(hex)) => (self.colors.get(&same(hex.as_str())), hex.as_str().to_owned()),
+            let (names, value): (Vec<&TokenName>, String) = match value {
+                StyleValue::Color(Color::Hex(hex)) => {
+                    let names = self.colors.get(&same(hex.as_str()));
+                    (names.cloned().unwrap_or_default(), hex.as_str().to_owned())
+                }
                 StyleValue::Measure(Measure::Px(number)) => {
                     let n = number.get();
                     // Zero says "none", which is not a value to share.
                     if n == 0.0 {
                         continue;
                     }
-                    (self.numbers.get(&n.to_bits()), n.to_string())
+                    let names = self.numbers.get(&n.to_bits()).into_iter().flatten().copied();
+                    let fits = |name: &&TokenName| {
+                        let purposes = self.purposes.get(*name);
+                        purposes.is_none_or(|purposes| purposes.contains(purpose(&property)))
+                    };
+                    (names.filter(fits).collect(), n.to_string())
                 }
                 StyleValue::Color(Color::Token(_)) | StyleValue::Measure(Measure::Token(_)) => continue,
             };
-            let Some(names) = names else { continue };
+            if names.is_empty() {
+                continue;
+            }
             findings.add(Check::FixedValue, node.id(), || {
                 let it = if names.len() == 1 { "it" } else { "one" };
                 let names = and(&names.iter().map(|name| format!("${name}")).collect::<Vec<_>>());

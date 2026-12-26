@@ -82,7 +82,7 @@ const NOTHING: [&str; 0] = [];
 fn a_node_that_sticks_out_of_its_frame_is_found() {
     let ops = |clip: bool| {
         vec![
-            frame("card", None, json!({ "clip": clip })),
+            frame("card", None, json!({ "clip": clip, "layout": "row" })),
             frame("in", Some("card"), json!({ "fill": "#FF0000" })),
         ]
     };
@@ -143,17 +143,27 @@ fn nodes_that_partly_cover_each_other_are_found() {
                 json!({ "fill": "#FF0000" })
             }
         };
-        vec![
+        let mut ops = vec![
             frame("p", None, json!({})),
             node(a, "a", Some("p"), fill(a)),
             node(b, "b", Some("p"), fill(b)),
-        ]
+        ];
+        let frames = [(a, "a", "in_a"), (b, "b", "in_b")]
+            .into_iter()
+            .filter(|(kind, ..)| *kind == "frame");
+        ops.extend(frames.map(|(_, id, words)| text(words, Some(id), json!({ "color": "#000000" }))));
+        ops
     };
-    let lines = json!({ "a": [0, 50, 1, false], "b": [40, 50, 1, false] });
     let of = |a, b, boxes: Value| {
         let mut boxes = boxes;
         boxes["p"] = json!([0, 0, 500, 500]);
-        found_in(ops(a, b), boxes, lines.clone())
+        boxes["in_a"] = json!([0, 0, 5, 22]);
+        // At the top right of "b".
+        let side = |i: usize| boxes["b"][i].as_f64().expect("is a number");
+        let (x, y) = (side(0) + side(2) - 5.0, side(1));
+        boxes["in_b"] = json!([x, y, 5, 22]);
+        let lines = json!({ "a": [0, 50, 1, false], "b": [40, 50, 1, false], "in_a": [0, 5, 1, false], "in_b": [x, 5, 1, false] });
+        found_in(ops(a, b), boxes, lines)
     };
     let corner = json!({ "a": [0, 0, 50, 50], "b": [40, 40, 50, 50] });
     assert_eq!(
@@ -161,7 +171,7 @@ fn nodes_that_partly_cover_each_other_are_found() {
         [r#"overlap b: "b" covers 10 x 10 px of "a" (a)."#]
     );
     assert_eq!(of("vector", "vector", corner), NOTHING, "several paths can be one icon");
-    let inside = json!({ "a": [0, 0, 50, 50], "b": [10, 10, 20, 20] });
+    let inside = json!({ "a": [0, 0, 100, 100], "b": [60, 50, 40, 40] });
     assert_eq!(of("frame", "frame", inside), NOTHING, "a badge in a card");
     let touching = json!({ "a": [0, 0, 50, 50], "b": [49, 0, 50, 50] });
     assert_eq!(of("frame", "frame", touching), NOTHING);
@@ -264,6 +274,263 @@ fn two_texts_on_top_of_each_other_are_found() {
         [r#"overlap caption: "caption" covers 80 x 22.4 px of "title" (title)."#]
     );
     assert_eq!(of(json!([0, 30, 80, 22])), NOTHING);
+}
+
+/// A page with artwork: `a` and then `b` over it, half on each other.
+fn in_a_page(a: Value, b: Value) -> Vec<String> {
+    found_in(
+        vec![frame("page", None, json!({})), a, b],
+        json!({ "page": [0, 0, 500, 500], "a": [0, 0, 100, 100], "b": [50, 50, 100, 22] }),
+        json!({ "a": [0, 100, 1, false], "b": [50, 100, 1, false] }),
+    )
+}
+
+#[test]
+fn drawings_without_words_may_lie_over_each_other() {
+    let page = Some("page");
+    let red = || json!({ "fill": "#FF0000" });
+    let sun = || frame("a", page, red());
+    assert_eq!(in_a_page(sun(), frame("b", page, red())), NOTHING);
+    assert_eq!(in_a_page(sun(), node("vector", "b", page, red())), NOTHING);
+    let pages = found_in(
+        vec![frame("a", None, red()), frame("b", None, red())],
+        json!({ "a": [0, 0, 100, 100], "b": [50, 50, 100, 100] }),
+        json!({}),
+    );
+    assert_eq!(pages.len(), 1, "but not whole pages: {pages:?}");
+}
+
+/// The box of a chart or a glow cannot be seen, so words may be on its edge. Those of a button may not.
+#[test]
+fn words_may_lie_on_the_edge_of_a_drawing_but_not_of_a_box() {
+    let page = Some("page");
+    let label = || text("b", page, json!({}));
+    let fading = |kind: &str, first: &str, last: &str| json!({ "type": kind, "stops": [{ "at": 0, "color": first }, { "at": 1, "color": last }] });
+    let glow = |last: &str| fading("radial", "#FF0000", last);
+    let chart = node("vector", "a", page, json!({ "stroke": "#FF0000" }));
+    assert_eq!(in_a_page(chart, label()), NOTHING);
+    assert_eq!(
+        in_a_page(frame("a", page, json!({ "fill": glow("#FF000000") })), label()),
+        NOTHING
+    );
+
+    let over = [r#"overlap b: "b" covers 50 x 22.4 px of "a" (a)."#];
+    for seen in [
+        json!({ "fill": "#FF0000" }),
+        json!({ "fill": glow("#00FF00") }),
+        json!({ "fill": glow("#FF000000"), "stroke": "#FF0000" }),
+        // Clear in the middle or at one side only, so its box can be seen.
+        json!({ "fill": fading("radial", "#FF000000", "#FF0000") }),
+        json!({ "fill": fading("linear", "#FF0000", "#FF000000") }),
+    ] {
+        assert_eq!(in_a_page(frame("a", page, seen.clone()), label()), over, "{seen}");
+    }
+}
+
+/// A glass card in front of a sun. Its words are on the card, and not on the edge of what is behind it.
+#[test]
+fn a_card_with_words_may_lie_over_a_box_without_any() {
+    let of = |card: Value, words: Value| {
+        found_in(
+            vec![
+                frame("page", None, json!({})),
+                frame("sun", Some("page"), json!({ "fill": "#FFFFFF" })),
+                frame("card", Some("page"), card),
+                text("t", Some("card"), json!({})),
+            ],
+            json!({ "page": [0, 0, 500, 500], "sun": [0, 0, 100, 100], "card": [50, 50, 200, 100], "t": words }),
+            json!({ "t": [words[0], words[2], 1, false] }),
+        )
+    };
+    let (crossing, beside) = (|| json!([60, 60, 100, 22]), || json!([120, 60, 100, 22]));
+    assert_eq!(of(json!({ "glass": 20, "fill": "#FFFFFFCC" }), crossing()), NOTHING);
+    assert_eq!(of(json!({ "fill": "#FFFFFF" }), crossing()), NOTHING);
+    assert_eq!(
+        of(json!({}), beside()),
+        NOTHING,
+        "only an empty part of it is over the sun"
+    );
+    assert_eq!(
+        of(json!({}), crossing()),
+        [r#"overlap card: "card" covers 50 x 50 px of "sun" (sun)."#],
+        "as a label that sticks out of its button"
+    );
+}
+
+/// What counts is the card that the words are on, however deep it is.
+#[test]
+fn a_card_in_a_row_may_lie_over_a_box_too() {
+    let of = |card: Value| {
+        found_in(
+            vec![
+                frame("page", None, json!({})),
+                frame("sun", Some("page"), json!({ "fill": "#FFFFFF" })),
+                frame("row", Some("page"), json!({})),
+                frame("card", Some("row"), card),
+                text("t", Some("card"), json!({})),
+            ],
+            json!({
+                "page": [0, 0, 500, 500], "sun": [0, 0, 100, 100],
+                "row": [50, 50, 200, 100], "card": [50, 50, 200, 100], "t": [60, 60, 100, 22],
+            }),
+            json!({ "t": [60, 100, 1, false] }),
+        )
+    };
+    assert_eq!(of(json!({ "fill": "#FFFFFF" })), NOTHING);
+    assert_eq!(of(json!({ "glass": 20 })), NOTHING);
+    assert_eq!(
+        of(json!({})),
+        [r#"overlap row: "row" covers 50 x 50 px of "sun" (sun)."#]
+    );
+}
+
+/// The border goes through the words, whichever of the two was drawn first.
+#[test]
+fn a_border_through_words_is_found_in_either_order() {
+    let of = |outline: Value, words: Value, last: &str| {
+        let mut two = vec![frame("box", Some("page"), outline), text("t", Some("page"), json!({}))];
+        if last == "box" {
+            two.reverse();
+        }
+        two.insert(0, frame("page", None, json!({})));
+        found_in(
+            two,
+            json!({ "page": [0, 0, 500, 500], "box": [50, 10, 100, 100], "t": words }),
+            json!({ "t": [words[0], words[2], 1, false] }),
+        )
+    };
+    let (stroke, crossing) = (|| json!({ "stroke": "#FF0000" }), || json!([0, 0, 100, 22]));
+    assert_eq!(
+        of(stroke(), crossing(), "t"),
+        [r#"overlap t: "t" covers 50 x 12.4 px of "box" (box)."#]
+    );
+    assert_eq!(
+        of(stroke(), crossing(), "box"),
+        [r#"overlap box: "box" covers 50 x 12.4 px of "t" (t)."#]
+    );
+    assert_eq!(
+        of(stroke(), json!([55, 40, 80, 22]), "box"),
+        NOTHING,
+        "around the words"
+    );
+}
+
+#[test]
+fn a_drawing_over_words_is_found() {
+    let page = Some("page");
+    let hill = node("vector", "b", page, json!({ "fill": "#FF0000" }));
+    assert_eq!(
+        in_a_page(text("a", page, json!({})), hill).len(),
+        0,
+        "its words are higher up"
+    );
+    let found = found_in(
+        vec![
+            frame("page", None, json!({})),
+            text("a", page, json!({})),
+            node("vector", "b", page, json!({ "fill": "#FF0000" })),
+        ],
+        json!({ "page": [0, 0, 500, 500], "a": [0, 0, 100, 22], "b": [50, 10, 100, 100] }),
+        json!({ "a": [0, 100, 1, false] }),
+    );
+    assert_eq!(found, [r#"overlap b: "b" covers 50 x 12.4 px of "a" (a)."#]);
+}
+
+/// Several lines that were drawn into one frame are still a drawing.
+#[test]
+fn a_frame_that_only_holds_drawings_is_one() {
+    let of = |chart: Value| {
+        found_in(
+            vec![
+                frame("page", None, json!({})),
+                frame("chart", Some("page"), chart),
+                node("vector", "line", Some("chart"), json!({ "stroke": "#FF0000" })),
+                text("b", Some("page"), json!({})),
+            ],
+            json!({ "page": [0, 0, 500, 500], "chart": [0, 0, 100, 100], "line": [0, 0, 100, 100], "b": [50, 50, 100, 22] }),
+            json!({ "b": [50, 100, 1, false] }),
+        )
+    };
+    assert_eq!(of(json!({})), NOTHING);
+    assert_eq!(of(json!({ "fill": "#FFFFFF" })).len(), 1);
+
+    let with = |part: Value, words: bool| {
+        let mut ops = vec![
+            frame("page", None, json!({})),
+            frame("a", Some("page"), json!({})),
+            frame("part", Some("a"), part),
+            text("b", Some("page"), json!({})),
+        ];
+        if words {
+            ops.push(text("t", Some("part"), json!({})));
+        }
+        found_in(
+            ops,
+            json!({ "page": [0, 0, 500, 500], "a": [0, 0, 100, 100], "part": [0, 0, 100, 100], "b": [50, 50, 100, 22], "t": [0, 0, 40, 22] }),
+            json!({ "b": [50, 100, 1, false], "t": [0, 40, 1, false] }),
+        )
+    };
+    let red = |more: &str, value: f64| json!({ "fill": "#FF0000", more: value });
+    assert_eq!(with(red("blur", 40.0), false), NOTHING, "a glow of soft shapes");
+    assert_eq!(with(red("opacity", 0.0), false), NOTHING, "nobody sees it");
+    assert_eq!(with(red("opacity", 0.5), false).len(), 1);
+    assert_eq!(with(red("blur", 1.0), true).len(), 1, "words are no drawing");
+}
+
+#[test]
+fn a_drawing_that_was_placed_freely_may_be_cut_off() {
+    let of = |page: Value, kind: &str, x: f64| {
+        found_in(
+            vec![frame("page", None, page), node(kind, "in", Some("page"), json!({}))],
+            json!({ "page": [0, 0, 100, 100], "in": [x, 10, 50, 22] }),
+            if kind == "text" {
+                json!({ "in": [x, 50, 1, false] })
+            } else {
+                json!({})
+            },
+        )
+    };
+    let (free, row) = (|| json!({ "clip": true }), || json!({ "clip": true, "layout": "row" }));
+    assert_eq!(of(free(), "vector", 80.0), NOTHING);
+    assert_eq!(of(free(), "text", 80.0).len(), 1, "words cannot be read then");
+    assert_eq!(of(row(), "vector", 80.0).len(), 1, "a row that is too long");
+    assert_eq!(of(json!({}), "vector", 80.0).len(), 1, "nothing cuts it off");
+    assert_eq!(of(free(), "vector", 120.0).len(), 1, "nothing of it is left");
+
+    let line = |y: f64, h: f64| {
+        found_in(
+            vec![
+                frame("page", None, free()),
+                node("vector", "in", Some("page"), json!({})),
+            ],
+            json!({ "page": [0, 0, 100, 100], "in": [-10, y, 150, h] }),
+            json!({}),
+        )
+    };
+    for h in [0.0, 0.5, 1.0, 2.0] {
+        assert_eq!(line(50.0, h), NOTHING, "a line of a chart, {h} px high");
+        assert_eq!(line(120.0, h).len(), 1, "below the page, {h} px high");
+    }
+    assert_eq!(line(100.0, 20.0).len(), 1, "it only touches the page");
+}
+
+/// A radius of 8 says nothing about a gap of 8.
+#[test]
+fn a_token_is_only_named_for_what_it_is_used_for() {
+    let of = |used: Value| {
+        let ops = vec![frame("other", None, used), frame("a", None, json!({ "gap": 8 }))];
+        let doc = build(&json!({ "small": 8 }), ops);
+        let boxes = json!({ "other": [0, 0, 10, 10], "a": [20, 0, 10, 10] });
+        found(&check(&doc, None, &drawn(boxes, json!({}))))
+    };
+    assert_eq!(of(json!({ "radius": "$small" })), NOTHING);
+    for used in [
+        json!({}),
+        json!({ "padding": "$small" }),
+        json!({ "padding": "$small", "radius": "$small" }),
+    ] {
+        assert_eq!(of(used.clone()).len(), 1, "{used}");
+    }
 }
 
 #[test]
@@ -575,6 +842,8 @@ fn only_what_was_asked_for_is_reported() {
         frame("b", Some("a"), red()),
         frame("c", Some("b"), red()),
         frame("d", Some("a"), red()),
+        text("words_b", Some("b"), json!({})),
+        text("words_d", Some("d"), json!({})),
     ];
     let doc = build(&json!({ "red": "#FF0000" }), ops);
     // "d" is not measured, as when only a part is drawn. "b" is under "d2", which is outside of "b".
@@ -595,8 +864,9 @@ fn only_what_was_asked_for_is_reported() {
     );
     assert_eq!(ids(Some("c")), ["fixedValue c"]);
     let drawing = drawn(
-        json!({ "a": [0, 0, 100, 100], "b": [0, 0, 50, 50], "c": [0, 0, 50, 50], "d": [40, 40, 50, 50] }),
-        json!({}),
+        json!({ "a": [0, 0, 100, 100], "b": [0, 0, 50, 50], "c": [0, 0, 50, 50], "d": [40, 40, 50, 50],
+            "words_b": [0, 0, 20, 22], "words_d": [60, 60, 20, 22] }),
+        json!({ "words_b": [0, 20, 1, false], "words_d": [60, 20, 1, false] }),
     );
     let about = |node| {
         found(&check(&doc, node, &drawing))

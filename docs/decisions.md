@@ -172,6 +172,27 @@ Texts and text styles have `letterSpacing` and `italic`, and a text has `accents
 
 One run with the real Claude Code (2.1.358), asked for the top of a calm wellness page with one word that stands out: 28 operations in one call, then a look, 9 small changes and another look. It chose Fraunces for the headline, gave "quiet" italics and a color token of its own with an accent, and no call was refused.
 
+## 30. Fewer instructions, quieter checks (2026-12-26)
+Stage 9E was to teach the agent to design. Before writing anything, Claude Code 2.1.358 with Opus 5.6 drew the three pages of the plan with the instructions of stage 9D, one short request each, in two to three minutes. The user found them superb. So instructions are only added for what a test shows to go wrong.
+
+- **The checks were the weak part.** The finished calm page had 20 findings and the dashboard 19, all about hills, glows, chart lines and radius tokens. A real mistake is lost among them. They now have none, and four planted mistakes are all found.
+- **Words decide.** Layers without words may lie over each other, and over the edge of anything. Words may lie on the edge of a drawing, but not of a box, because a label that is too long for its button looks like that. A card that brings its own surface may lie over a box without words.
+- **A token is named only for what it is used for.** A gap of 8 is not a radius of 8.
+- **What is missed now:** two photos or empty boxes that partly cover each other by mistake. The picture shows them.
+
+Then the things that had not been tried. Opus needed no help to follow the style of a picture, to copy a design closely or to draw three versions side by side. The smaller Sonnet 5.6 made the same three pages tidy but ordinary, without an idea of their own, and judged long pages mostly in one small picture. So there are two new instructions: **choose one idea that comes from the subject**, and **look at each part of a long page up close**. All three pages were drawn again with both models, one run each, and compared by eye:
+
+| Page | Opus 5.6 | Sonnet 5.6 |
+|---|---|---|
+| Product | Better: the cable of the photo also writes a word | Much better: the cable runs down the page |
+| Calm | Different: bolder and simpler | Better: one idea, a reflection that settles |
+| Dashboard | As good | A little better: one large curve, but still ordinary cards |
+| Looks at one part, before and after, in the order above | 4 and 5, 5 and 8, 1 and 2 | 2 and 2, 1 and 4, 0 and 0 |
+
+- **The instructions are 1,470 characters**, over the 1,200 of the plan, because the smaller model gained from them and the user chose to keep them. The test allows at most 1,600.
+- **Still reported without need:** a glow that sticks out of an inner frame which does not clip, though the page around it cuts it off neatly. The new calm page of Opus has three.
+- **What this does not prove:** one run for each page leaves room for luck, and the example in the instruction, a train line through a timetable, may have led Sonnet to the cable.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 
