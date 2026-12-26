@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import type { Range } from './accents.ts'
+import type { Writing } from './accents.ts'
 import { fitting, FONTS, SHADOW, typed, type Field } from './fields.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
@@ -24,14 +24,14 @@ type Control = {
   opened?: (open: boolean) => void
   /** What it is when it has no value of its own. */
   usual?: string | number | boolean | undefined
-  /** Hears which part of the text in the field is selected. */
-  mark?: ((range: Range) => void) | undefined
+  /** For the words of a text. */
+  writing?: Writing | undefined
 }
 
 const NEW_SHADOW: Shadow = { x: 0, y: 4, blur: 16, spread: 0, color: '#00000033' }
 
 /** A field to type in. What is typed stays here until Enter or leaving the field, and longer if it is refused. */
-export function Typed({ field, label, value, usual, mark, save }: Pick<Control, 'field' | 'label' | 'value' | 'usual' | 'mark' | 'save'>) {
+export function Typed({ field, label, value, usual, writing, save }: Pick<Control, 'field' | 'label' | 'value' | 'usual' | 'writing' | 'save'>) {
   const saved = value === undefined ? '' : String(value)
   const [draft, setDraft] = useState<string | null>(null)
   /** The saved value at the time the draft was refused. */
@@ -56,7 +56,9 @@ export function Typed({ field, label, value, usual, mark, save }: Pick<Control, 
   const props = {
     placeholder: usual === undefined ? undefined : String(usual),
     'aria-label': label, 'aria-invalid': refused !== null, spellCheck: false, value: undone ? saved : draft ?? saved,
+    onFocus: () => writing?.typing(null, 0),
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      writing?.typing(e.currentTarget.value, e.currentTarget.selectionEnd ?? 0)
       if (draft === null || undone) start.current = saved
       setDraft(e.currentTarget.value)
       setUndone(isHistory(e) && e.currentTarget.value === start.current)
@@ -74,7 +76,7 @@ export function Typed({ field, label, value, usual, mark, save }: Pick<Control, 
       else if (isUndo(e) && draft !== null && (e.shiftKey || !(undone || draft === saved))) undoTyping(e)
     },
   }
-  return field.kind === 'lines' ? <textarea {...props} rows={3} onSelect={(e) => mark?.({ start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd })} /> : <input {...props} />
+  return field.kind === 'lines' ? <textarea {...props} rows={3} onSelect={({ currentTarget: { value: text, selectionStart: start, selectionEnd: end } }) => writing?.mark(text, { start, end })} /> : <input {...props} />
 }
 
 /** A short list next to a field: its tokens, the fonts that come with the app, or hug and fill. */

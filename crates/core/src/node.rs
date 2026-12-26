@@ -1,7 +1,7 @@
 //! The three kinds of node. Shared properties are written out in each kind on purpose:
 //! serde's `flatten` would drop the list of valid names from its errors.
 
-use crate::accent::{self, Accent, accents};
+use crate::accent::{self, Accent, accents, lines};
 use crate::clip::Clip;
 use crate::fill::Fill;
 use crate::json::{Object, located, word};
@@ -133,6 +133,7 @@ pub struct TextNode {
     /// Clockwise around the middle, in degrees. Does not change the layout.
     #[serde(default)]
     pub(crate) rotation: Number,
+    #[serde(deserialize_with = "lines")]
     pub(crate) text: String,
     #[serde(default = "ink")]
     pub(crate) color: Fill,

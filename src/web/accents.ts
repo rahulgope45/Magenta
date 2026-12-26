@@ -4,7 +4,15 @@ import type { Accent } from './generated/Accent.ts'
 export type Look = Omit<Accent, 'words' | 'nth'>
 /** Some letters of a text, by their places in the string. */
 export type Range = { start: number; end: number }
-type Placed = Range & { look: Look }
+export type Placed = Range & { look: Look }
+
+/** Who hears what happens in a field while a text is written in it. */
+export type Writing = {
+  /** Which part of the text is selected. */
+  mark: (text: string, range: Range) => void
+  /** The text after each change, and where the cursor is. Null when the field gets the focus, and nothing was typed yet. */
+  typing: (text: string | null, caret: number) => void
+}
 
 /** Where words start. One place can be inside another, as in Rust. */
 function* starts(text: string, words: string): Generator<number> {
@@ -64,30 +72,51 @@ export function paint(text: string, accents: readonly Accent[], range: Range, ch
 }
 
 const isLetter = (letter: string | undefined) => !!letter && /[\p{L}\p{N}\p{M}]/u.test(letter)
+/** The letters that a text begins with. */
+const word = (text: string) => /^[\p{L}\p{N}\p{M}]*/u.exec(text)![0].length
 
-/** The accents of a text after someone typed in it. They stay on their words, also when those are changed. */
-export function moved(old: string, next: string, accents: readonly Accent[]): Accent[] {
+/**
+ * Where accents are after someone typed in a text. They stay on their words, also when those are changed. `caret` is
+ * where the cursor is then, which says what was typed when the same letters are next to it. One whose words are gone
+ * keeps its place without any, for what is typed there next.
+ */
+export function shifted(old: string, next: string, placed: readonly Placed[], caret = next.length): Placed[] {
   const shorter = Math.min(old.length, next.length)
   let from = 0, rest = 0
-  while (from < shorter && old[from] === next[from]) from++
-  while (rest < shorter - from && old[old.length - 1 - rest] === next[next.length - 1 - rest]) rest++
+  const back = (most: number) => { while (rest < most && old[old.length - 1 - rest] === next[next.length - 1 - rest]) rest++ }
+  // What is after the cursor was not typed.
+  back(Math.min(shorter, next.length - caret))
+  while (from < shorter - rest && old[from] === next[from]) from++
+  back(shorter - from)
   // Many symbols are two halves, and two of them can have the same first or last one.
   if (/[\uD800-\uDBFF]/.test(old[from - 1] ?? '')) from--
   if (/[\uDC00-\uDFFF]/.test(old[old.length - rest] ?? '')) rest--
   // What was between these two is what was typed over.
   const until = old.length - rest, now = next.length - rest, by = now - until
-  const before = old.slice(from, until), after = next.slice(from, now)
-  return named(next, places(old, accents).map(({ start, end, look }) => {
-    let first = start >= until ? start + by : start <= from ? start : now
-    let last = end >= until && end > from ? end + by : Math.min(end, from)
-    if (start >= from && end <= until) {
-      // More than one thing changed at once, on both sides of it. It is still there if its words are.
-      const words = old.slice(start, end), nth = [...starts(before, words)].indexOf(start - from), there = [...starts(after, words)]
-      const at = there[nth] ?? there.at(-1)
-      if (at !== undefined) { first = from + at; last = first + words.length }
+  return placed.map(({ start, end, look }) => {
+    if (start === end && start >= from && start <= until) return { start: from, end: from + word(next.slice(from, now)), look }
+    let first = start >= until ? start + by : Math.min(start, from), last = start >= until || end >= until && end > from ? end + by : Math.min(end, from)
+    if (start < until && end > from) {
+      if (start > from) first = now
+      // It is still there if its words are, whatever was typed on both sides of it.
+      const low = Math.min(start, from), words = old.slice(start, end), there = [...starts(next.slice(low, Math.max(end, until) + by), words)]
+      const at = there[[...starts(old.slice(low), words)].indexOf(start - low)] ?? there.at(-1)
+      if (at !== undefined) { first = low + at; last = first + words.length }
     }
     // Letters typed at the end of a word belong to it.
-    if (last >= from && last < now && isLetter(old[end - 1]) && !isLetter(old[end])) last += /^[\p{L}\p{N}\p{M}]*/u.exec(next.slice(last))![0].length
-    return { start: first, end: last, look }
-  }))
+    if (last >= from && last < now && isLetter(old[end - 1]) && !isLetter(old[end])) last += word(next.slice(last, now))
+    return { start: first, end: Math.max(first, last), look }
+  })
 }
+
+/** The accents for places that were moved, without those that have no words any more or came to lie over another. */
+export function trimmed(text: string, placed: readonly Placed[]): Accent[] {
+  const kept: Placed[] = []
+  for (const next of [...placed].sort((a, b) => a.start - b.start)) {
+    if (next.start < next.end && next.start >= (kept.at(-1)?.end ?? 0)) kept.push(next)
+  }
+  return named(text, kept)
+}
+
+/** The accents of a text after it was changed, when nobody saw how. */
+export const moved = (old: string, next: string, accents: readonly Accent[]): Accent[] => trimmed(next, shifted(old, next, places(old, accents)))

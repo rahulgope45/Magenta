@@ -189,12 +189,14 @@ fn inks<'doc>(doc: &'doc Doc, text: &'doc TextNode) -> Vec<Ink<'doc>> {
         colors: doc.colors(&text.color).collect(),
         needs: needs(size, letters.weight),
     });
-    let accents = text.accents.iter().filter_map(|accent| {
-        Some(Ink {
-            of: Some(&accent.words),
-            colors: vec![doc.color(accent.color.as_ref()?)],
-            needs: needs(size, accent.weight.unwrap_or(letters.weight)),
-        })
+    let others = text.accents.iter().filter(|accent| accent.can_be_harder_to_read());
+    let accents = others.map(|accent| Ink {
+        of: Some(&accent.words),
+        colors: match &accent.color {
+            Some(color) => vec![doc.color(color)],
+            None => doc.colors(&text.color).collect(),
+        },
+        needs: needs(size, accent.weight.unwrap_or(letters.weight)),
     });
     rest.into_iter().chain(accents).collect()
 }

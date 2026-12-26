@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import type { Range } from './accents.ts'
+import type { Writing } from './accents.ts'
 import { CropBar } from './CropBar.tsx'
 import { around, dropIndex, dropLine, far, moved, resized, turned, type Box, type Handle, type Point } from './drag.ts'
 import type { Change } from './Editor.tsx'
@@ -70,8 +70,8 @@ type Props = {
   preview: Preview | null
   setPreview: (preview: Preview | null) => void
   change: Change
-  /** Remembers which letters of a text are selected while it is edited. */
-  mark: (id: string, text: string, range: Range) => void
+  /** Follows what the user does in a text while it is edited. */
+  writing: (id: string) => Writing
   /** Puts a layer in another place in the frame it is in. */
   reorder: (id: string, parent: string, index: number) => void
   /** Shows a message about something that could not go on. */
@@ -353,7 +353,7 @@ export function Canvas(props: Props) {
   /** What was typed but could not be saved. */
   const [refused, setRefused] = useState<{ id: string; text: string }[]>([])
   const write = (id: string, typed: string | null = null) => setEditing({
-    id, typed, mark: (text, range) => now.current.mark(id, text, range),
+    id, typed, writing: now.current.writing(id),
     done: (text) => {
       setEditing(null)
       if (text === null) return

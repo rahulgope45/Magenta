@@ -156,11 +156,13 @@ A frame has a `picture`: the name of a file, the part that shows, and a zoom. Th
 ## 29. Type (2026-12-26)
 Texts and text styles have `letterSpacing` and `italic`, and a text has `accents`: words that look different. The format is version 6; older files open, and are written as version 6 at the next change. See the [plan](plans/09d-type.md).
 
-- **An accent names its words,** not where they start and end. An agent counts letters badly, and the words stay right when the text around them changes. When an agent changes only the text, accents whose words are gone go away. The window sends accents along with a text, moved to where their words are now.
+- **An accent names its words,** not where they start and end. An agent counts letters badly, and the words stay right when the text around them changes. When an agent changes only the text, Rust compares it with the old one: accents stay on the words they were on, and those whose words are gone go away. The window follows each key and the cursor instead, because "calm calm" with one word deleted does not say which, and sends the accents along with the text.
 - **An accent is an exception to a style,** which decision 23 refused for whole texts. It is allowed for a part of a text, because nobody can see it as a mistake in the style, and all it does not say still follows the style.
 - **No size or letter spacing for an accent.** `look` knows the height of a text from its lines and its size.
 - **An accent in another font has a line height of 0,** so it does not push the lines apart. Measured: the headline is 134.375 px high with and without it.
 - **A text is drawn anew when a color in its accents changes.** Otherwise WebKit leaves the ends of slanted letters in the old color, because they stick out of their word.
+- **In a text with a gradient,** words with a color of their own are drawn in a second copy over it. Otherwise the gradient shows through them.
+- **Line ends** are all `\n` once a text is read, because a field in the window counts letters that way.
 - **Five more fonts** from Fontsource, approved by the user: Fraunces, Instrument Serif, Bricolage Grotesque, Space Grotesk and JetBrains Mono, and the italic of Inter. They add about 1 MB to the app. WebKit loads one only when a design uses it.
 
 | Limit, in the finished app with 500 nodes and a layer selected | Result |

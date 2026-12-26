@@ -134,6 +134,55 @@ fn accents_whose_words_are_gone_go_away_with_the_text() {
     );
 }
 
+/// The text of an agent comes without a word about accents. They stay where they were.
+#[test]
+fn accents_stay_on_their_own_word_when_an_agent_changes_the_text() {
+    let after = |old: &str, all: Value, new: &str| {
+        let doc = title(old, all).expect("valid");
+        accents(&update(&doc, json!({ "text": new })).expect("applies"))
+    };
+    let italic = |words: &str, nth: u32| json!([{ "words": words, "nth": nth, "italic": true }]);
+    assert_eq!(
+        after("be calm, stay calm", italic("calm", 2), "stay calm"),
+        italic("calm", 1)
+    );
+    assert_eq!(after("Find calm", italic("c", 1), "Discover calm"), italic("c", 2));
+    assert_eq!(after("my calm", italic("calm", 1), "my cup is calm"), italic("calm", 1));
+    assert_eq!(after("be calm now", italic("calm", 1), "be balm now"), json!([]));
+    assert_eq!(after("né é", italic("é", 2), "où né é"), italic("é", 2));
+    let both = json!([{ "words": "calm", "italic": true }, { "words": "calm", "nth": 2, "weight": 700 }]);
+    assert_eq!(
+        after("a calm b calm c", both, "x calm z").as_array().map(Vec::len),
+        Some(1)
+    );
+}
+
+/// A field in the window has only "\n", so the letters that are selected there would be others.
+#[test]
+fn ends_of_lines_are_all_the_same() {
+    let doc = title("Hi\r\ncalm\rnow", json!([{ "words": "Hi\r\ncalm", "italic": true }])).expect("valid");
+    let text = serde_json::to_value(&doc).expect("serializes")["nodes"]["title"]["text"].clone();
+    assert_eq!(
+        (text, &accents(&doc)[0]["words"]),
+        (json!("Hi\ncalm\nnow"), &json!("Hi\ncalm"))
+    );
+}
+
+#[test]
+fn thinner_words_need_more_contrast() {
+    let found = |weight: u16, accent: u16| {
+        let doc = title("Find your calm", json!([{ "words": "calm", "weight": accent }])).expect("valid");
+        let look = json!({ "style": null, "size": 20, "weight": weight, "color": "#888888" });
+        check(&update(&doc, look).expect("applies"))
+    };
+    assert!(
+        found(700, 400).contains(r#"\"calm\" in \"Title\" has a contrast of 3.5"#),
+        "{}",
+        found(700, 400)
+    );
+    assert!(!found(700, 700).contains("contrast of"));
+}
+
 #[test]
 fn accents_use_tokens_like_everything_else() {
     let error = refused("Find your calm", json!([{ "words": "calm", "color": "$nope" }]));

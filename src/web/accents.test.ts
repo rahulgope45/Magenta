@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { moved, paint, pieces, places } from './accents.ts'
+import { moved, paint, pieces, places, shifted, trimmed } from './accents.ts'
 import type { Accent } from './generated/Accent.ts'
 
 const calm: Accent = { words: 'calm', nth: 1, italic: true }
@@ -59,4 +59,30 @@ test('half a symbol is never left', () => {
   const [accent] = moved('a😀b', 'a😁b', [{ words: '😀', nth: 1, italic: true }])
   assert.equal(accent?.words, '😁')
   for (const { words } of moved('x😀', 'x😁', [{ words: 'x😀', nth: 1, italic: true }])) assert.ok(words.isWellFormed())
+})
+
+test('two accents never end up on the same word', () => {
+  const both: Accent[] = [calm, { words: 'calm', nth: 2, weight: 700 }]
+  assert.equal(moved('a calm b calm c', 'x calm z', both).length, 1)
+  assert.equal(moved('so calm, be cal m', 'xo calm! y', [calm, { words: 'cal', nth: 2, weight: 700 }]).length, 1)
+})
+test('an accent does not grow over what was put in front of it', () => {
+  assert.equal(after('my calm', 'my cup is calm'), 'my cup is *calm*')
+})
+
+/** Types one change after the other. Each is the text after it and where the cursor is then. */
+const typing = (text: string, accents: Accent[], ...changes: [string, number][]) => {
+  let old = text, placed = places(text, accents)
+  for (const [next, caret] of changes) { placed = shifted(old, next, placed, caret); old = next }
+  return shown(old, trimmed(old, placed))
+}
+test('the cursor says which of two equal words was typed or deleted', () => {
+  assert.equal(typing('calm calm', [{ ...calm, nth: 2 }], ['calm', 0]), '*calm*')
+  assert.equal(typing('calm calm', [{ ...calm, nth: 2 }], ['calm ', 5]), 'calm ')
+  assert.equal(typing('hello', [{ words: 'l', nth: 2, italic: true }], ['helo', 2]), 'he*l*o')
+  assert.equal(typing('calm', [calm], ['calm calm', 5]), 'calm *calm*')
+})
+test('a word that is deleted and written again letter by letter keeps its accent', () => {
+  assert.equal(typing('be calm now', [calm], ['be cal now', 6], ['be  now', 3], ['be q now', 4], ['be qu now', 5]), 'be *qu* now')
+  assert.equal(typing('be calm now', [calm], ['be  now', 3], ['be now', 2]), 'be now')
 })

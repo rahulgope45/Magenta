@@ -45,6 +45,11 @@ impl Accent {
         Some(start..start + self.words.len())
     }
 
+    /// Its contrast, or the contrast it needs, is not that of the rest.
+    pub(crate) fn can_be_harder_to_read(&self) -> bool {
+        self.color.is_some() || self.weight.is_some()
+    }
+
     fn changes_something(&self) -> bool {
         self.font.is_some() || self.weight.is_some() || self.italic.is_some() || self.color.is_some()
     }
@@ -89,26 +94,67 @@ pub(crate) fn check(accents: &[Accent], text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The accents that another text can keep.
-pub(crate) fn kept(accents: &[Accent], text: &str) -> Vec<Accent> {
+/// The accents that stay when the text changes, on the words they were on. Those whose words are gone go away.
+pub(crate) fn kept(accents: &[Accent], old: &str, new: &str) -> Vec<Accent> {
+    let same = |(a, b): &(char, char)| a == b;
+    let from: usize = (old.chars().zip(new.chars()).take_while(same))
+        .map(|(letter, _)| letter.len_utf8())
+        .sum();
+    let back = old[from..].chars().rev().zip(new[from..].chars().rev());
+    let rest: usize = back.take_while(same).map(|(letter, _)| letter.len_utf8()).sum();
+    // What was between these two is what changed.
+    let until = old.len() - rest;
+    let moved = |at: usize| at - until + new.len() - rest;
     let mut taken: Vec<Range<usize>> = Vec::with_capacity(accents.len());
-    let fits = |accent: &&Accent| {
-        let Some(place) = accent.place(text) else { return false };
-        let free = !taken.iter().any(|other| overlap(other, &place));
-        if free {
-            taken.push(place);
+    let stay = |accent: &Accent| {
+        let place = accent.place(old)?;
+        let start = if place.end <= from {
+            place.start
+        } else if place.start >= until {
+            moved(place.start)
+        } else {
+            // It is still there if its words are, whatever changed on both sides of it.
+            let low = place.start.min(from);
+            let there: Vec<usize> = places(&new[low..moved(place.end.max(until))], &accent.words).collect();
+            let before = places(&old[low..], &accent.words)
+                .take_while(|at| low + at < place.start)
+                .count();
+            low + there.get(before).or(there.last())?
+        };
+        let place = start..start + accent.words.len();
+        if taken.iter().any(|other| overlap(other, &place)) {
+            return None;
         }
-        free
+        taken.push(place);
+        let nth = places(new, &accent.words).take_while(|at| *at <= start).count();
+        Some(Accent {
+            nth: u32::try_from(nth).ok()?,
+            ..accent.clone()
+        })
     };
-    accents.iter().filter(fits).cloned().collect()
+    accents.iter().filter_map(stay).collect()
 }
 
-/// Whether there is anything to see in the text that has no color of an accent.
+/// Whether anything of the text has both the color and the weight of the text itself.
 pub(crate) fn leave_words(accents: &[Accent], text: &str) -> bool {
-    let colored = accents.iter().filter(|accent| accent.color.is_some());
-    let colored: Vec<Range<usize>> = colored.filter_map(|accent| accent.place(text)).collect();
+    let others = accents.iter().filter(|accent| accent.can_be_harder_to_read());
+    let others: Vec<Range<usize>> = others.filter_map(|accent| accent.place(text)).collect();
     text.char_indices()
-        .any(|(at, letter)| !letter.is_whitespace() && !colored.iter().any(|place| place.contains(&at)))
+        .any(|(at, letter)| !letter.is_whitespace() && !others.iter().any(|place| place.contains(&at)))
+}
+
+/// With "\n" at the end of each line, as a field in the window has them.
+pub(crate) fn with_line_ends(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+pub(crate) fn lines<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    Ok(if text.contains('\r') {
+        with_line_ends(&text)
+    } else {
+        text
+    })
 }
 
 fn first() -> u32 {
@@ -116,7 +162,7 @@ fn first() -> u32 {
 }
 
 fn words<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    let words = String::deserialize(deserializer)?;
+    let words = lines(deserializer)?;
     if words.is_empty() {
         Err(D::Error::custom(
             "this cannot be empty; use words or letters from the text",

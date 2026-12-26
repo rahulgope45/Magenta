@@ -4,7 +4,7 @@ import type { Node } from './generated/Node.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shape } from './generated/Shape.ts'
 import type { TextNode } from './generated/TextNode.ts'
-import { pieces, type Range } from './accents.ts'
+import { pieces, type Writing } from './accents.ts'
 import { css, even, line } from './gradient.ts'
 import { address } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
@@ -37,8 +37,7 @@ export type TextEdit = {
   id: string
   /** What was typed so far, kept here in case the field has to be made again. Null as long as nothing was. */
   typed: string | null
-  /** Hears which part of what is typed is selected. */
-  mark: (text: string, range: Range) => void
+  writing: Writing
   /** Ends it, with the new text or null to leave it as it was. */
   done: (text: string | null) => void
 }
@@ -63,8 +62,9 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
   }
   return (
     <textarea ref={field} data-id={node.id} className="typing" style={style} defaultValue={node.text} aria-label={node.name} spellCheck={false}
-      onInput={(e) => { edit.typed = e.currentTarget.value }}
-      onSelect={({ currentTarget: { value, selectionStart: start, selectionEnd: end } }) => edit.mark(value, { start, end })}
+      onFocus={() => edit.writing.typing(null, 0)}
+      onInput={({ currentTarget: { value, selectionEnd } }) => { edit.typed = value; edit.writing.typing(value, selectionEnd) }}
+      onSelect={({ currentTarget: { value, selectionStart: start, selectionEnd: end } }) => edit.writing.mark(value, { start, end })}
       onBlur={(e) => finish(e.currentTarget.value)}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
@@ -83,11 +83,11 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
 const family = (font: string | undefined) => `"${font} Variable", "${font}", system-ui, sans-serif`
 
 /** The words of a text, with those that look different in elements of their own. */
-const wordsOf = (tokens: Tokens, { text, accents }: TextNode): ReactNode => (!accents.length ? text : pieces(text, accents).map(({ words, look }, i) => (!look ? words : (
+const wordsOf = (tokens: Tokens, { text, accents }: TextNode, own?: CSSProperties): ReactNode => (!accents.length ? text : pieces(text, accents).map(({ words, look }, i) => (!look ? words : (
   <span key={i} style={{
     // Another font has another height, which would push the lines apart.
     ...(look.font && { fontFamily: family(look.font), lineHeight: 0 }), fontWeight: look.weight, color: resolve(tokens, look.color) as string | undefined,
-    ...(look.italic !== undefined && { fontStyle: look.italic ? 'italic' : 'normal' }),
+    ...(look.italic !== undefined && { fontStyle: look.italic ? 'italic' : 'normal' }), ...(look.color && own),
   }}>{words}</span>
 ))))
 
@@ -141,7 +141,13 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     const edit = use(Editing)
     if (edit?.id === node.id) return <TextField node={node} style={{ ...style, ...place }} edit={edit} />
     // The letters are cut out of a gradient, which has to be larger than the box for those that reach outside it.
-    const words = typeof node.color === 'object' ? <span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{wordsOf(tokens, node)}</span> : wordsOf(tokens, node)
+    const words = typeof node.color === 'object' ? (
+      <>
+        <span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{wordsOf(tokens, node, { visibility: 'hidden' })}</span>
+        {/* Words with a color of their own are in a second copy, or the gradient would be seen through and around them. */}
+        {node.accents.some(({ color }) => color) && <span className="over" aria-hidden="true">{wordsOf(tokens, node)}</span>}
+      </>
+    ) : wordsOf(tokens, node)
     // Drawn anew when only a color in it changes. WebKit would leave the ends of slanted letters, which stick out of their word.
     return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} data-text="" style={style}>{words}</div>)
   }

@@ -13,7 +13,8 @@ export function measure(): Record<string, Drawn> {
 
 /** The parts of a text, which has more than one when some of its words look different. */
 function pieces(el: Element): Text[] {
-  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), found: Text[] = []
+  // With a gradient there can be a second copy.
+  const walk = document.createTreeWalker(el.querySelector(':scope > .letters') ?? el, NodeFilter.SHOW_TEXT), found: Text[] = []
   while (walk.nextNode()) found.push(walk.currentNode as Text)
   return found
 }

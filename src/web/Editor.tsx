@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { moved, type Range } from './accents.ts'
+import { moved, places, shifted, trimmed, type Placed, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
 import { Canvas, type Painted, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
+import type { Accent } from './generated/Accent.ts'
+import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
 import { usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
@@ -36,14 +38,29 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const saved = useRef(tree)
   useLayoutEffect(() => { saved.current = tree }, [tree])
   const [mark, setMark] = useState<Mark | null>(null)
-  /** Remembers which letters of a text are selected, also when the field they were selected in is gone. */
-  const markLetters = useCallback((id: string, text: string, { start, end }: Range) => setMark((now) => (
-    now?.id === id && now.start === start && now.end === end && now.words === text.slice(start, end) ? now : { id, start, end, words: text.slice(start, end) }
-  )), [])
+  /** A text that is being typed in: the layer as it was, what was typed so far, and where its accents are by now. */
+  const written = useRef<{ node: Node; text: string; placed: Placed[] } | null>(null)
+  const writing = useCallback((id: string): Writing => ({
+    // Remembered, also when the field is gone in which they were selected.
+    mark: (text, { start, end }) => {
+      const words = text.slice(start, end)
+      setMark((now) => (now?.id === id && now.start === start && now.end === end && now.words === words ? now : { id, start, end, words }))
+    },
+    typing: (text, caret) => {
+      const node = saved.current.branches.get(id)?.node
+      if (text === null || node?.type !== 'text') { written.current = null; return }
+      const old = written.current?.node === node ? written.current : { node, text: node.text, placed: places(node.text, node.accents) }
+      written.current = { node, text, placed: shifted(old.text, text, old.placed, caret) }
+    },
+  }), [])
   const change: Change = useCallback(async (id, props) => {
     const node = saved.current.branches.get(id)?.node
     // Accents stay on the words they were on, which Rust cannot know.
-    const accents = node?.type === 'text' && node.accents.length && typeof props.text === 'string' ? { accents: moved(node.text, props.text, node.accents) } : {}
+    const accents: { accents?: Accent[] } = {}
+    if (node?.type === 'text' && node.accents.length && typeof props.text === 'string') {
+      const typed = written.current
+      accents.accents = typed?.node === node && typed.text === props.text ? trimmed(typed.text, typed.placed) : moved(node.text, props.text, node.accents)
+    }
     const changed = Object.entries({ ...accents, ...props })
     if (!changed.length) { setPending(null); return true }
     // Null asks for the default, which only Rust knows.
@@ -140,8 +157,8 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       </header>
       <Layers tree={settled} selected={selected} picked={picked} select={setSelected} change={change} fail={fail} point={point} />
       <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
-        selected={selected} painted={aimed} select={setSelected} pick={pick} mark={markLetters} percent={percent} />
-      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} setMark={markLetters} save={save} fail={fail} />
+        selected={selected} painted={aimed} select={setSelected} pick={pick} writing={writing} percent={percent} />
+      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} />
     </div>
   )
 }

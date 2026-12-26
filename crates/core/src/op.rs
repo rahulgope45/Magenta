@@ -254,8 +254,10 @@ fn update(doc: &mut Doc, op: &Update) -> Result<(), String> {
     if let Value::Object(map) = &mut json {
         change_style(doc, node, op, map)?;
         if let (Node::Text(text), Some(Value::String(new))) = (node, op.props.get("text")) {
+            let lines = accent::with_line_ends(new);
             // Accents that are given as well replace these, and are refused when they do not fit.
-            let kept = serde_json::to_value(accent::kept(&text.accents, new)).map_err(|e| e.to_string())?;
+            let kept =
+                serde_json::to_value(accent::kept(&text.accents, &text.text, &lines)).map_err(|e| e.to_string())?;
             map.insert("accents".to_owned(), kept);
         }
         merge(map, &op.props);
