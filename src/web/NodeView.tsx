@@ -142,7 +142,8 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     if (edit?.id === node.id) return <TextField node={node} style={{ ...style, ...place }} edit={edit} />
     // The letters are cut out of a gradient, which has to be larger than the box for those that reach outside it.
     const words = typeof node.color === 'object' ? <span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{wordsOf(tokens, node)}</span> : wordsOf(tokens, node)
-    return mixed(<div {...own} data-text="" style={style}>{words}</div>)
+    // Drawn anew when only a color in it changes. WebKit would leave the ends of slanted letters, which stick out of their word.
+    return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} data-text="" style={style}>{words}</div>)
   }
   if (node.type === 'vector') {
     const [, , vw, vh] = node.viewBox
