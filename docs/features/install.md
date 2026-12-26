@@ -1,0 +1,16 @@
+# Install
+
+**Goal:** Open Magenta from the app menu, like any other program.
+
+## Works now
+- `npm run install-app` builds Magenta and puts four files in the user's own folders: `magenta` and `magenta-mcp` in `~/.local/bin`, a menu entry and the icon in `~/.local/share` (or `XDG_DATA_HOME`). The same command updates it, also while it is open.
+- `npm run uninstall-app` removes those four files and nothing else. Designs stay.
+- It never replaces a file that it did not install. A line in the menu entry says that the files are its own.
+
+## To do
+- A package for other people, such as one for Arch (stage 12).
+
+## Notes
+- `scripts/install.ts`, decision 31. To try it, give it another home: `HOME=/tmp/home XDG_DATA_HOME= npm run install-app`, with `CARGO_HOME` and `RUSTUP_HOME` set to the real folders.
+- The menu entry is called `magenta.desktop` because the window calls itself `magenta` on Wayland. With another name, the desktop shows no icon for the window.
+- **The icon** was drawn in Magenta: `assets/icon/Magenta icon.json`. `magenta.svg` next to it has the same paths, and `src-tauri/icons/icon.png` was made from that with `rsvg-convert -w 512`. Until Magenta can export, a change to the design has to be copied to the SVG by hand.

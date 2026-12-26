@@ -13,11 +13,11 @@ Everything stays on your computer: no account, no hosting, no network port. Desi
 | Frames, text, vector shapes, photos, gradients, glass, shadows, row and column layout | Components, such as one button used in many places |
 | Moving, resizing, turning, reordering, renaming, deleting and editing by hand, and dropping and cropping photos | Adding other layers by hand, dragging into another frame |
 | Color and number tokens, text styles, and words in a text that look different | Light and dark values |
-| Reading, drawing and checking by an agent | Export to PNG, SVG or code, and an installer |
+| Reading, drawing and checking by an agent | Export to PNG, SVG or code, and a package for other computers |
 
 The plan and its state are in [docs/status.md](docs/status.md).
 
-## Run it
+## Install it
 
 You need Node 24, Rust 1.100 and WebKitGTK. On Arch:
 
@@ -30,19 +30,24 @@ Then, in this folder:
 
 ```sh
 npm install
-npm start
+npm run install-app
 ```
 
-The first start builds the app. That takes a few minutes and up to 2.3 GB of memory. The finished app takes about 350 MB with a design of 500 layers.
+Magenta is now in your app menu. Building it takes a few minutes the first time, and up to 2.3 GB of memory. The finished app is about 12 MB, and uses about 350 MB of memory with a design of 500 layers.
+
+- **Update:** get the new version of this folder, run `npm run install-app` again, and restart Magenta.
+- **Remove:** `npm run uninstall-app`. Your designs stay.
+
+Everything goes into your own `~/.local` folder, so it needs no administrator password. To run Magenta without installing it, use `npm start`.
 
 Only one Magenta can be open at a time, so that two copies never overwrite each other's work.
 
 ## Let Claude Code draw
 
-Connect it once, from this folder, after `npm start` has built the app:
+Connect it once, after installing Magenta:
 
 ```sh
-claude mcp add --transport stdio --scope user magenta -- "$PWD/target/release/magenta-mcp"
+claude mcp add --transport stdio --scope user magenta -- "$HOME/.local/bin/magenta-mcp"
 ```
 
 Open a design in Magenta, then ask Claude Code for something, for example:
@@ -105,7 +110,7 @@ Designs from older versions of Magenta open as they are. They get the new format
 To use another folder:
 
 ```sh
-MAGENTA_DIR=~/work/designs npm start
+MAGENTA_DIR=~/work/designs ~/.local/bin/magenta
 ```
 
 Claude Code needs the same folder: add `--env MAGENTA_DIR="$HOME/work/designs"` before `--transport`.
