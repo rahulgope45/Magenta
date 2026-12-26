@@ -19,21 +19,43 @@ The plan and its state are in [docs/status.md](docs/status.md).
 
 ## Install it
 
-You need Node 24, Rust 1.100 and WebKitGTK. On Arch:
+There is no download yet: each computer builds Magenta from this folder. That needs Node 24, Rust 1.100 and WebKitGTK 4.1.
+
+| System | Does it work? |
+|---|---|
+| Arch, CachyOS and similar | Yes, tested on CachyOS |
+| Ubuntu 22.04 and newer, Linux Mint 21 and 22 | It should, but nobody has tried it yet |
+| Fedora | Probably. Not tried, and there are no steps here yet |
+| Older systems, such as Ubuntu 20.04 | No, their libraries are too old |
+
+**1. Get what it needs**
+
+On Arch and similar:
 
 ```sh
 sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 base-devel
 rustup default stable
 ```
 
-Then, in this folder:
+On Ubuntu and Linux Mint:
+
+```sh
+sudo apt update
+sudo apt install libwebkit2gtk-4.1-dev build-essential curl
+```
+
+Then install Node 24 from [nodejs.org](https://nodejs.org), because the one in Ubuntu 22.04, 24.04 and 26.04 is too old, and Rust from [rustup.rs](https://rustup.rs).
+
+**2. Install Magenta**
+
+In this folder:
 
 ```sh
 npm install
 npm run install-app
 ```
 
-Magenta is now in your app menu. Building it takes a few minutes the first time, and up to 2.3 GB of memory. The finished app is about 12 MB, and uses about 350 MB of memory with a design of 500 layers.
+Magenta is now in your app menu. If you do not see it, log out and back in. Building it takes a few minutes the first time, and up to 2.3 GB of memory. The finished app is about 12 MB, and uses about 350 MB of memory with a design of 500 layers.
 
 - **Update:** get the new version of this folder, run `npm run install-app` again, and restart Magenta.
 - **Remove:** `npm run uninstall-app`. Your designs stay.

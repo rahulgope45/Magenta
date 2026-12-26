@@ -8,7 +8,8 @@
 - It never replaces a file that it did not install. A line in the menu entry says that the files are its own.
 
 ## To do
-- A package for other people, such as one for Arch (stage 12).
+- Try the README's steps for Ubuntu and Linux Mint on a real one. They come from the packages that Tauri and Ubuntu list, and have not been run.
+- Packages for other people: a `.deb` for Ubuntu and Mint, and one for Arch (stage 12).
 
 ## Notes
 - `scripts/install.ts`, decision 31. To try it, give it another home: `HOME=/tmp/home XDG_DATA_HOME= npm run install-app`, with `CARGO_HOME` and `RUSTUP_HOME` set to the real folders.
