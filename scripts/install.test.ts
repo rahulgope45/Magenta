@@ -109,6 +109,7 @@ test('finishes what was cut off halfway', () => {
   const { built, to } = setUp()
   cutOff(built, to)
   assert.ok(existsSync(to.icon) && !existsSync(to.app))
+  assert.ok(!existsSync(to.entry), 'last, because a desktop hides an entry whose program is not there yet')
   chmodSync(dirname(to.app), 0o755)
   install(built, to)
   assert.deepEqual(all(to).filter(existsSync), all(to))
@@ -203,6 +204,22 @@ test('knows its files when the data folder is reached through a link', () => {
   install(built, linked)
   assert.deepEqual(all(to).filter(existsSync), all(to))
   assert.equal(uninstall(linked).removed.length, 4)
+})
+
+test('still knows its files after a folder was moved behind a link', () => {
+  for (const moved of ['.local/share', '.local/share/icons', '.local/bin', '.']) {
+    const { built, home, to } = setUp()
+    install(built, to)
+    const folder = join(home, moved), elsewhere = join(home, '../elsewhere')
+    renameSync(folder, elsewhere)
+    symlinkSync(elsewhere, folder)
+    for (const app of ['app 1', 'app 2']) {
+      writeFileSync(built.app, app)
+      install(built, places(home))
+      assert.deepEqual(all(to).filter(existsSync), all(to), moved)
+    }
+    assert.equal(uninstall(places(home)).removed.length, 4, moved)
+  }
 })
 
 test('remembers what it cannot reach at the moment', () => {

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { isatty } from 'node:tty'
 
 type Built = { app: string, agent: string, icon: string }
@@ -11,20 +11,23 @@ export type Places = Built & { entry: string, record: string }
 /** Each installed file with what it can hold, as hashes, so that nothing is replaced or removed that came from elsewhere. */
 type Installed = Record<string, string[]>
 
-/** Without links, so that one place always has the same name. */
-const real = (folder: string) => (existsSync(folder) ? realpathSync(folder) : folder)
+/** The same place without links in its folders, some of which may not exist yet. So one file always has one name. */
+function real(path: string): string {
+  const folder = dirname(path)
+  if (folder === path) return path
+  return join(existsSync(folder) ? realpathSync(folder) : real(folder), basename(path))
+}
 
-export function places(user: string, data = ''): Places {
-  const home = real(user)
-  const share = real(isAbsolute(data) ? data : join(home, '.local/share'))
+export function places(home: string, data = ''): Places {
+  const share = isAbsolute(data) ? data : join(home, '.local/share')
   return {
-    app: join(home, '.local/bin/magenta'),
-    agent: join(home, '.local/bin/magenta-mcp'),
-    icon: join(share, 'icons/hicolor/scalable/apps/magenta.svg'),
+    app: real(join(home, '.local/bin/magenta')),
+    agent: real(join(home, '.local/bin/magenta-mcp')),
+    icon: real(join(share, 'icons/hicolor/scalable/apps/magenta.svg')),
     // The window calls itself "magenta". With the same name here, the desktop knows that they belong together.
-    entry: join(share, 'applications/magenta.desktop'),
+    entry: real(join(share, 'applications/magenta.desktop')),
     // Always here, so that it is found again when the data folder has moved.
-    record: join(home, '.local/share/magenta-installed.json'),
+    record: real(join(home, '.local/share/magenta-installed.json')),
   }
 }
 
@@ -75,13 +78,16 @@ function readRecord({ record }: Places): Installed {
   let read: unknown
   try { read = JSON.parse(readFileSync(record, 'utf8')) } catch { throw new Error(damaged) }
   if (typeof read !== 'object' || !read || Array.isArray(read) || !Object.values(read).every(Array.isArray)) throw new Error(damaged)
-  return read as Installed
+  const installed: Installed = {}
+  // A folder can have moved behind a link since.
+  for (const [path, hashes] of Object.entries(read as Installed)) (installed[real(path)] ??= []).push(...hashes)
+  return installed
 }
 
 /** A desktop remembers its icons until this folder has a new date. */
 function changed(path: string) {
-  const [theme, inside] = path.split('/icons/hicolor/')
-  if (inside) utimesSync(join(theme!, 'icons/hicolor'), new Date(), new Date())
+  const inTheme = '/scalable/apps/magenta.svg'
+  if (path.endsWith(inTheme)) utimesSync(path.slice(0, -inTheme.length), new Date(), new Date())
 }
 
 /** Next to the old file and then in its place, because a program that runs cannot be written to. */
@@ -125,10 +131,11 @@ export function install(built: Built, to: Places): void {
   const now: Installed = Object.fromEntries(names.map((name) => [to[name], [hash(bytes[name])]]))
   // Before the files, so that they are known if this is cut off. Until the end, each can be the old or the new one.
   save(to, { ...before, ...Object.fromEntries(Object.entries(now).map(([path, hashes]) => [path, [...(before[path] ?? []), ...hashes]])) })
-  put(to.entry, bytes.entry)
   put(to.icon, bytes.icon)
   put(to.app, bytes.app, 0o755)
   put(to.agent, bytes.agent, 0o755)
+  // Last, because a desktop hides an entry whose program is not there yet.
+  put(to.entry, bytes.entry)
   // What an earlier version put in a data folder that has moved since.
   const old = only(before, Object.keys(before).filter((path) => !(path in now)))
   save(to, { ...only(old, remove(old).away), ...now })
