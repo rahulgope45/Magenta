@@ -7,4 +7,8 @@ export type TextStyle = { font: string, size: number | string, weight: number,
 /**
  * A multiple of the font size.
  */
-lineHeight: number, };
+lineHeight: number, 
+/**
+ * A part of the font size, added after each letter.
+ */
+letterSpacing: number, italic: boolean, };

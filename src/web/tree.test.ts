@@ -4,7 +4,7 @@ import type { Doc } from './generated/Doc.ts'
 import { blends, grow, isSlow, overlay, turn, type Tree } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', children, ...props })
-const make = (props: object = {}, tokens = { brand: '#D6006C' }, textStyles = { body: { font: 'Inter', size: 16, weight: 400, lineHeight: 1.4 } }) => ({
+const make = (props: object = {}, tokens = { brand: '#D6006C' }, textStyles = { body: { font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false } }) => ({
   version: 2, name: 'T', tokens, textStyles, roots: ['a', 'b'],
   nodes: { a: frame('a', ['a1', 'a2']), a1: frame('a1', []), a2: frame('a2', [], props), b: frame('b', []) },
 }) as unknown as Doc
@@ -36,7 +36,7 @@ test('a token change renews the tokens and no nodes', () => {
 test('a text style change renews the styles and no nodes', () => {
   const first = grow(make()), same = grow(make(), first)
   assert.equal(same.styles, first.styles)
-  const second = grow(make({}, undefined, { body: { font: 'Inter', size: 18, weight: 400, lineHeight: 1.4 } }), first)
+  const second = grow(make({}, undefined, { body: { font: 'Inter', size: 18, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false } }), first)
   assert.notEqual(second.styles, first.styles)
   assert.equal(second.roots, first.roots)
   assert.equal(second.tokens, first.tokens)

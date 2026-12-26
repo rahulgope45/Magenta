@@ -4,8 +4,8 @@ import type { Fill } from "./Fill.ts";
 import type { TextAlign } from "./TextAlign.ts";
 
 /**
- * A piece of text. Its letters look as its text style says, or as its own four properties do. It never has both,
- * and never neither: see [`TextNode::settle`].
+ * A piece of text. Its letters look as its text style says, or as its own properties do. It never has both, and
+ * never neither: see [`TextNode::settle`].
  */
 export type TextNode = { id: string, name: string, x: number, y: number, w: number | "hug" | "fill", h: number | "hug" | "fill", opacity: number, 
 /**
@@ -19,4 +19,8 @@ rotation: number, text: string, color: Fill, style?: string, font?: string, size
 /**
  * A multiple of the font size.
  */
-lineHeight?: number, textAlign: TextAlign, };
+lineHeight?: number, 
+/**
+ * A part of the font size, added after each letter.
+ */
+letterSpacing?: number, italic?: boolean, textAlign: TextAlign, };

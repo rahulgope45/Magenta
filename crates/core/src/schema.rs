@@ -187,6 +187,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 9_500, "{length} characters");
+        assert!(length < 10_500, "{length} characters");
     }
 }

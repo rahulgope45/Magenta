@@ -98,10 +98,15 @@ pub struct TextStyle {
     /// A multiple of the font size.
     #[serde(default = "body_line_height", deserialize_with = "line_height")]
     pub(crate) line_height: Number,
+    /// A part of the font size, added after each letter.
+    #[serde(default, deserialize_with = "letter_spacing")]
+    pub(crate) letter_spacing: Number,
+    #[serde(default, deserialize_with = "yes_or_no")]
+    pub(crate) italic: bool,
 }
 
-/// A piece of text. Its letters look as its text style says, or as its own four properties do. It never has both,
-/// and never neither: see [`TextNode::settle`].
+/// A piece of text. Its letters look as its text style says, or as its own properties do. It never has both, and
+/// never neither: see [`TextNode::settle`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -150,12 +155,23 @@ pub struct TextNode {
     )]
     #[cfg_attr(test, ts(optional))]
     pub(crate) line_height: Option<Number>,
+    /// A part of the font size, added after each letter.
+    #[serde(
+        default,
+        deserialize_with = "own_letter_spacing",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) letter_spacing: Option<Number>,
+    #[serde(default, deserialize_with = "own_italic", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) italic: Option<bool>,
     #[serde(default, deserialize_with = "word")]
     pub(crate) text_align: TextAlign,
 }
 
 /// The properties of a text that a text style holds instead.
-pub(crate) const LETTERS: [&str; 4] = ["font", "size", "weight", "lineHeight"];
+pub(crate) const LETTERS: [&str; 6] = ["font", "size", "weight", "lineHeight", "letterSpacing", "italic"];
 
 /// Why a text cannot have this property of its own.
 pub(crate) fn comes_from(style: &StyleName, property: &str) -> String {
@@ -172,6 +188,8 @@ impl Default for TextStyle {
             size: body_size(),
             weight: regular(),
             line_height: body_line_height(),
+            letter_spacing: Number::default(),
+            italic: false,
         }
     }
 }
@@ -185,6 +203,8 @@ impl TextNode {
             self.size.get_or_insert(usual.size);
             self.weight.get_or_insert(usual.weight);
             self.line_height.get_or_insert(usual.line_height);
+            self.letter_spacing.get_or_insert(usual.letter_spacing);
+            self.italic.get_or_insert(usual.italic);
             return Ok(self);
         };
         let own = [
@@ -192,6 +212,8 @@ impl TextNode {
             self.size.is_some(),
             self.weight.is_some(),
             self.line_height.is_some(),
+            self.letter_spacing.is_some(),
+            self.italic.is_some(),
         ];
         match LETTERS.iter().zip(own).find(|(_, own)| *own) {
             Some((name, _)) => Err(comes_from(style, name)),
@@ -206,6 +228,8 @@ impl TextNode {
             size: self.size.clone()?,
             weight: self.weight?,
             line_height: self.line_height?,
+            letter_spacing: self.letter_spacing?,
+            italic: self.italic?,
         })
     }
 }
@@ -442,7 +466,7 @@ impl Node {
             ],
             Self::Text(_) => &[
                 "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "text", "color", "style", "font", "size",
-                "weight", "lineHeight", "textAlign",
+                "weight", "lineHeight", "letterSpacing", "italic", "textAlign",
             ],
             Self::Vector(_) => &[
                 "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "viewBox", "path",
@@ -557,6 +581,9 @@ fn glass<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error>
 fn line_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "above 0", |n| n > 0.0)
 }
+fn letter_spacing<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    number_where(deserializer, "from -0.5 to 2", |n| (-0.5..=2.0).contains(&n))
+}
 fn blur<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "from 0", |n| n >= 0.0)
 }
@@ -573,6 +600,20 @@ fn own_line_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<
 }
 fn own_weight<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Error> {
     weight(deserializer).map(Some)
+}
+
+fn own_letter_spacing<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Number>, D::Error> {
+    letter_spacing(deserializer).map(Some)
+}
+fn own_italic<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
+    yes_or_no(deserializer).map(Some)
+}
+
+fn yes_or_no<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    value
+        .as_bool()
+        .ok_or_else(|| D::Error::custom(format!("{} is not allowed; use true or false", shown(&value))))
 }
 
 pub(crate) fn view_box<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[Number; 4], D::Error> {
@@ -634,7 +675,7 @@ mod tests {
         });
         let text = json!({
             "x": 1, "y": 2, "w": "fill", "h": "hug", "opacity": 1, "blur": 0.5, "blend": "plus-lighter", "rotation": 90, "text": "", "color": "$ink", "font": "Noto Sans",
-            "size": "$body", "weight": 700, "lineHeight": 1.25, "textAlign": "right",
+            "size": "$body", "weight": 700, "lineHeight": 1.25, "letterSpacing": -0.02, "italic": true, "textAlign": "right",
         });
         let mut full_frame = with("frame", shape.clone());
         for (key, value) in frame.as_object().expect("object") {
@@ -653,7 +694,7 @@ mod tests {
             json!({
                 "id": "n", "name": "N", "type": "text", "x": 0, "y": 0, "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "text": "Hello",
-                "color": "#1A1A1A", "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "textAlign": "left",
+                "color": "#1A1A1A", "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "letterSpacing": 0, "italic": false, "textAlign": "left",
             })
         );
     }
@@ -687,7 +728,7 @@ mod tests {
             let mut names = node.property_names().to_vec();
             names.sort_unstable();
             let mut keys: Vec<&str> = json.as_object().expect("object").keys().map(String::as_str).collect();
-            // Not in a full text, because it replaces four of the others.
+            // Not in a full text, because it replaces some of the others.
             keys.extend((node.kind() == "text").then_some("style"));
             keys.sort_unstable();
             assert_eq!(names, keys);
@@ -719,6 +760,12 @@ mod tests {
             ("text", json!({ "weight": 950 }), vec!["weight", "100 to 900"]),
             ("text", json!({ "weight": 400.5 }), vec!["weight", "100 to 900"]),
             ("text", json!({ "lineHeight": 0 }), vec!["lineHeight", "above 0"]),
+            (
+                "text",
+                json!({ "letterSpacing": 3 }),
+                vec!["letterSpacing", "-0.5 to 2"],
+            ),
+            ("text", json!({ "italic": "yes" }), vec!["italic", "true or false"]),
             ("text", json!({ "font": "Inter; color: red" }), vec!["font"]),
             ("frame", json!({ "fill": null }), vec!["fill", "null is not a color"]),
             (

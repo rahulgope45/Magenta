@@ -25,5 +25,5 @@ written_as! {
     Measure => "number | string",
     Size => "number | \"hug\" | \"fill\"",
     TokenValue => "number | string",
-    Version => "5",
+    Version => "6",
 }

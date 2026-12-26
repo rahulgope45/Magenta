@@ -125,6 +125,12 @@ export function Row({ children, open: first = false, ...control }: Control & { c
           {typeof value === 'object' && <option value="shape">to a shape</option>}
         </select>
       )
+        : field.kind === 'yes' ? (
+          <select aria-label={label} value={String(value)} onChange={(e) => void save(e.currentTarget.value === 'true')}>
+            <option value="false">no</option>
+            <option value="true">yes</option>
+          </select>
+        )
         : field.kind === 'choice' ? (
           <select aria-label={label} value={String(value)} onChange={(e) => void save(e.currentTarget.value)}>
             {field.options.map((word) => <option key={word}>{word}</option>)}

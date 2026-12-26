@@ -9,10 +9,10 @@ import type { Tokens } from './token.ts'
 
 /**
  * How a property is edited. `text` and `lines` may be empty, and a `word` then goes back to the default.
- * A `size` is a number, hug or fill. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style.
+ * A `size` is a number, hug or fill. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'shown'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -57,6 +57,8 @@ export const LETTERS: Record<keyof TextStyle, Field> = {
   size: { kind: 'measure', label: 'Font size' },
   weight: { kind: 'number', label: 'Weight' },
   lineHeight: { kind: 'number', label: 'Line height' },
+  letterSpacing: { kind: 'number', label: 'Spacing' },
+  italic: { kind: 'yes', label: 'Italic' },
 }
 const TEXT: Table<TextNode> = {
   ...ALL,

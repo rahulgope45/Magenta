@@ -32,7 +32,7 @@ fn set(name: &str, style: Value) -> Value {
 fn sample() -> Doc {
     let ops = json!([
         { "op": "set_token", "name": "big", "value": 32 },
-        set("heading", json!({ "size": "$big", "weight": 700, "lineHeight": 1.2 })),
+        set("heading", json!({ "size": "$big", "weight": 700, "lineHeight": 1.2, "letterSpacing": -0.02 })),
         text("title", json!({ "style": "heading", "color": "#333333" })),
         text("plain", json!({ "size": 20 })),
     ]);
@@ -47,18 +47,27 @@ fn node(doc: &Doc, id: &str) -> Value {
     to_value(doc)["nodes"][id].clone()
 }
 
-/// The four properties that a style holds, as a node has them.
-fn letters(doc: &Doc, id: &str) -> [Value; 4] {
+/// The properties that a style holds, as a node has them.
+fn letters(doc: &Doc, id: &str) -> [Value; 6] {
     let node = node(doc, id);
-    ["font", "size", "weight", "lineHeight"].map(|name| node.get(name).cloned().unwrap_or(Value::Null))
+    ["font", "size", "weight", "lineHeight", "letterSpacing", "italic"]
+        .map(|name| node.get(name).cloned().unwrap_or(Value::Null))
 }
 
-const NONE: [Value; 4] = [Value::Null, Value::Null, Value::Null, Value::Null];
+const NONE: [Value; 6] = [
+    Value::Null,
+    Value::Null,
+    Value::Null,
+    Value::Null,
+    Value::Null,
+    Value::Null,
+];
 
 #[test]
 fn a_style_has_the_same_defaults_as_a_text() {
     let doc = run(&sample(), json!([set("body", json!({}))])).expect("applies");
-    let body = json!({ "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4 });
+    let body =
+        json!({ "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "letterSpacing": 0, "italic": false });
     assert_eq!(to_value(&doc)["textStyles"]["body"], body);
 }
 
@@ -82,6 +91,8 @@ fn letters_beside_a_style_are_refused_and_the_message_says_what_to_do() {
         ("font", json!("Lora")),
         ("weight", json!(500)),
         ("lineHeight", json!(2)),
+        ("letterSpacing", json!(0.1)),
+        ("italic", json!(true)),
     ] {
         let wanted = format!("\"{name}\" comes from the text style \"heading\"");
         let error = refused(&sample(), json!([update("title", json!({ name: value }))]));
@@ -96,7 +107,14 @@ fn letters_beside_a_style_are_refused_and_the_message_says_what_to_do() {
 
 #[test]
 fn a_text_keeps_its_look_when_its_style_is_taken_off() {
-    let look = [json!("Inter"), json!("$big"), json!(700), json!(1.2)];
+    let look = [
+        json!("Inter"),
+        json!("$big"),
+        json!(700),
+        json!(1.2),
+        json!(-0.02),
+        json!(false),
+    ];
     let doc = run(&sample(), json!([update("title", json!({ "style": null }))])).expect("applies");
     assert_eq!(letters(&doc, "title"), look);
     assert_eq!(node(&doc, "title").get("style"), None);
@@ -104,7 +122,14 @@ fn a_text_keeps_its_look_when_its_style_is_taken_off() {
     let doc = run(&sample(), both).expect("one of them can change at the same time");
     assert_eq!(
         letters(&doc, "title"),
-        [json!("Inter"), json!(40), json!(700), json!(1.2)]
+        [
+            json!("Inter"),
+            json!(40),
+            json!(700),
+            json!(1.2),
+            json!(-0.02),
+            json!(false)
+        ]
     );
     let doc = run(&sample(), json!([update("plain", json!({ "style": null }))])).expect("it had none");
     assert_eq!(letters(&doc, "plain")[1], json!(20));
@@ -184,15 +209,25 @@ fn a_file_of_the_first_version_opens_and_is_saved_as_the_newest() {
         "nodes": { "t": { "id": "t", "name": "T", "type": "text", "text": "Hi", "size": 20 } } }"#;
     let doc = Doc::from_json(old).expect("opens");
     let new = to_value(&doc);
-    assert_eq!((&new["version"], &new["textStyles"]), (&json!(5), &json!({})));
-    assert_eq!(letters(&doc, "t"), [json!("Inter"), json!(20), json!(400), json!(1.4)]);
+    assert_eq!((&new["version"], &new["textStyles"]), (&json!(6), &json!({})));
+    assert_eq!(
+        letters(&doc, "t"),
+        [
+            json!("Inter"),
+            json!(20),
+            json!(400),
+            json!(1.4),
+            json!(0),
+            json!(false)
+        ]
+    );
 }
 
 #[test]
 fn an_agent_reads_the_styles_once_and_only_their_names_on_texts() {
     let doc = sample();
     let read = serde_json::to_value(doc.outline(Part::All, 40_000).expect("reads")).expect("serializes");
-    let heading = json!({ "font": "Inter", "size": "$big", "weight": 700, "lineHeight": 1.2 });
+    let heading = json!({ "font": "Inter", "size": "$big", "weight": 700, "lineHeight": 1.2, "letterSpacing": -0.02, "italic": false });
     assert_eq!(read["textStyles"], json!({ "heading": heading }));
     let title = json!({ "id": "title", "name": "title", "type": "text", "text": "Some words", "color": "#333333", "style": "heading" });
     assert_eq!(read["nodes"][0], title);
@@ -214,7 +249,7 @@ fn checks_use_the_letters_of_the_style() {
 
 #[test]
 fn a_text_with_the_letters_of_a_style_is_told_of_it() {
-    let same = json!({ "size": "$big", "weight": 700, "lineHeight": 1.2 });
+    let same = json!({ "size": "$big", "weight": 700, "lineHeight": 1.2, "letterSpacing": -0.02 });
     let doc = run(
         &sample(),
         json!([text("twin", same), set("body", json!({})), text("usual", json!({}))]),
@@ -234,9 +269,9 @@ fn a_style_changes_only_in_what_is_given() {
         let doc = run(&sample(), json!([set("heading", style)])).expect("applies");
         to_value(&doc)["textStyles"]["heading"].clone()
     };
-    let changed = json!({ "font": "Inter", "size": "$big", "weight": 800, "lineHeight": 1.2 });
+    let changed = json!({ "font": "Inter", "size": "$big", "weight": 800, "lineHeight": 1.2, "letterSpacing": -0.02, "italic": false });
     assert_eq!(after(json!({ "weight": 800 })), changed);
-    let reset = json!({ "font": "Inter", "size": 16, "weight": 700, "lineHeight": 1.2 });
+    let reset = json!({ "font": "Inter", "size": 16, "weight": 700, "lineHeight": 1.2, "letterSpacing": -0.02, "italic": false });
     assert_eq!(
         after(json!({ "size": null })),
         reset,

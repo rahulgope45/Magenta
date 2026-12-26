@@ -114,13 +114,13 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const mixed = (layer: ReactNode, more: CSSProperties = {}) => (blend ? <div style={{ ...place, ...more, display: 'grid', mixBlendMode: blend, pointerEvents: 'none' }}>{layer}</div> : layer)
 
   if (node.type === 'text') {
-    const { font, size, weight, lineHeight } = letters(styles, node)
+    const { font, size, weight, lineHeight, letterSpacing, italic } = letters(styles, node)
     Object.assign(style, {
       // "Inter Variable" is the font that comes with the app.
       fontFamily: `"${font} Variable", "${font}", system-ui, sans-serif`,
       color: resolve(tokens, typeof node.color === 'object' ? node.color.stops[0]!.color : node.color),
       fontSize: resolve(tokens, size),
-      fontWeight: weight, lineHeight, textAlign: node.textAlign,
+      fontWeight: weight, lineHeight, ...(letterSpacing && { letterSpacing: `${letterSpacing}em` }), ...(italic && { fontStyle: 'italic' }), textAlign: node.textAlign,
       whiteSpace: node.w === 'hug' ? 'pre' : 'pre-wrap',
     })
     const edit = use(Editing)
