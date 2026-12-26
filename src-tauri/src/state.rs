@@ -5,7 +5,10 @@ use magenta_core::{Doc, EditError, Outline};
 use magenta_store::{DesignInfo, DesignName, Folder, Session, StoreError};
 use serde::Serialize;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
 
 /// The most characters an agent gets at once. Claude Code writes more than 50,000 to a file, and refuses 25,000 tokens.
 const MAX_READ: usize = 40_000;
@@ -44,6 +47,15 @@ pub struct Sight {
     pub doc: Doc,
     /// Only this node and what is in it.
     pub id: Option<String>,
+}
+
+/// A design whose small picture is out of date.
+#[derive(Debug)]
+pub struct Undrawn {
+    name: DesignName,
+    pub doc: Doc,
+    /// When it last changed before it was read.
+    modified: SystemTime,
 }
 
 /// What the window shows.
@@ -95,6 +107,56 @@ impl State {
         let session = self.folder()?.open_design(name).map_err(message)?;
         self.show(Some(session));
         Ok(())
+    }
+
+    pub fn rename(&mut self, name: &str, to: &str) -> Result<(), String> {
+        let to = DesignName::try_from(to.trim().to_owned()).map_err(message)?;
+        let name = self.closed(name)?;
+        self.folder()?.rename_design(&name, &to).map_err(message)
+    }
+
+    pub fn duplicate(&mut self, name: &str) -> Result<(), String> {
+        let name = DesignName::try_from(name.to_owned()).map_err(message)?;
+        self.folder()?.duplicate_design(&name).map(|_| ()).map_err(message)
+    }
+
+    /// `trash` moves a file to where the user can still get it back.
+    pub fn delete(&mut self, name: &str, trash: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+        let name = self.closed(name)?;
+        self.folder()?.delete_design(&name, trash).map_err(message)
+    }
+
+    /// Refuses the open design, because the next change would bring its file back.
+    fn closed(&self, name: &str) -> Result<DesignName, String> {
+        if self.session.as_ref().is_some_and(|open| open.name().as_str() == name) {
+            return Err(format!("\"{name}\" is open. Go back to the list first."));
+        }
+        DesignName::try_from(name.to_owned()).map_err(message)
+    }
+
+    /// Reads a design for its small picture, without opening it. None if it is empty.
+    pub fn draw(&mut self, name: &str) -> Result<Option<Undrawn>, String> {
+        let name = DesignName::try_from(name.to_owned()).map_err(message)?;
+        let folder = self.folder()?;
+        let modified = folder.modified(&name).map_err(message)?;
+        let doc = folder.open_design(name.clone()).map_err(message)?.doc().clone();
+        if doc.node_count() == 0 {
+            folder.forget_preview(&name);
+            return Ok(None);
+        }
+        Ok(Some(Undrawn { name, doc, modified }))
+    }
+
+    pub fn drawn(&mut self, design: &Undrawn, png: &[u8]) -> Result<(), String> {
+        let folder = self.folder()?;
+        // Renamed or deleted meanwhile.
+        folder.modified(&design.name).map_err(message)?;
+        folder.save_preview(&design.name, png, design.modified).map_err(message)
+    }
+
+    pub fn preview(&mut self, name: &str) -> Result<Vec<u8>, String> {
+        let name = DesignName::try_from(name.to_owned()).map_err(message)?;
+        self.folder()?.preview(&name).map_err(message)
     }
 
     /// Back to the list. Nothing to save: every change already is.
@@ -270,6 +332,7 @@ fn message_for_a_person(error: StoreError) -> String {
 mod tests {
     use super::*;
     use magenta_agent::Part;
+    use magenta_store::Preview;
     use serde_json::json;
     use std::{
         env, fs, process,
@@ -308,6 +371,58 @@ mod tests {
         for error in [state.edit(frame()), state.undo(), state.redo()] {
             assert_eq!(error, Err("Open a design first.".to_owned()));
         }
+    }
+
+    /// Saving the open design would bring back a file that was renamed or deleted under it.
+    #[test]
+    fn the_open_design_is_not_renamed_or_deleted() {
+        let mut scratch = Scratch::new("open-one");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        for refused in [
+            state.rename("Brand", "New"),
+            state.delete("Brand", |_| panic!("not to the trash")),
+        ] {
+            assert!(refused.expect_err("is open").contains("open"));
+        }
+        state.close();
+        state
+            .rename("Brand", " New ")
+            .expect("renames, without the spaces around it");
+        state.duplicate("New").expect("copies");
+        state
+            .delete("New", |path| fs::remove_file(path).map_err(|e| e.to_string()))
+            .expect("deletes");
+        let left: Vec<_> = state
+            .designs()
+            .expect("lists")
+            .into_iter()
+            .map(|d| d.name.to_string())
+            .collect();
+        assert_eq!(left, ["New copy"]);
+        assert!(state.rename("New copy", "a/b").expect_err("is refused").contains('/'));
+    }
+
+    #[test]
+    fn a_design_is_drawn_for_the_list_without_opening_it() {
+        let mut scratch = Scratch::new("drawn");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        state.edit(frame()).expect("edits");
+        state.close();
+        let revision = state.revision();
+        let undrawn = state.draw("Brand").expect("reads").expect("has something in it");
+        assert_eq!(undrawn.doc.node_count(), 1);
+        state.drawn(&undrawn, b"png").expect("saves");
+        assert_eq!(state.preview("Brand"), Ok(b"png".to_vec()));
+        assert_eq!(state.designs().expect("lists")[0].preview, Preview::New);
+        assert_eq!(state.revision(), revision, "nothing changed in a design");
+
+        state.open("Brand").expect("opens");
+        state.undo().expect("nothing to undo");
+        state.edit(json!([{ "op": "delete", "id": "a" }])).expect("edits");
+        assert!(state.draw("Brand").expect("reads").is_none(), "empty");
+        assert!(state.preview("Brand").is_err(), "and its old picture is gone");
     }
 
     #[test]

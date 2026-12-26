@@ -5,7 +5,7 @@ use serde::Serialize;
 use std::fmt;
 
 /// Short enough that the file name always fits, even with four bytes for each character.
-const MAX_CHARS: usize = 60;
+pub(crate) const MAX_CHARS: usize = 60;
 
 /// A name that is safe to use as a file name. It can never point outside the designs folder.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]

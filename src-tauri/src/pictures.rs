@@ -2,13 +2,20 @@
 //!
 //! The canvas never gets an original. Four photos of 24 megapixels took 370 MB there, and small ones take 50.
 
+use crate::{commands::with, state::State};
 use gdk_pixbuf::Pixbuf;
 use magenta_core::is_picture_name;
 use magenta_store::{Pictures, read_picture};
 use serde_json::Value;
-use std::{collections::HashMap, mem, path::Path, sync::Arc, thread};
+use std::{
+    collections::HashMap,
+    mem,
+    path::Path,
+    sync::{Arc, Mutex},
+    thread,
+};
 use tauri::{
-    UriSchemeResponder,
+    AppHandle, Manager, UriSchemeResponder,
     http::{Request, Response, StatusCode, header},
 };
 use webkit2gtk::glib;
@@ -92,28 +99,39 @@ pub fn keep_file(pictures: &Pictures, path: &Path) -> Result<String, String> {
 /// Answers the window's request for a picture, away from the main thread.
 pub fn answer(pictures: Arc<Pictures>, request: &Request<Vec<u8>>, responder: UriSchemeResponder) {
     let name = name_in(request.uri().path());
+    thread::spawn(move || responder.respond(response(pictures.small(&name, shrink).map_err(|e| e.to_string()))));
+}
+
+/// The same for the small picture of a design in the list, at `preview://localhost/<name>`.
+pub fn answer_preview(app: AppHandle, request: &Request<Vec<u8>>, responder: UriSchemeResponder) {
+    let name = name_in(request.uri().path());
     thread::spawn(move || {
-        responder.respond(match pictures.small(&name, shrink) {
-            Ok(bytes) => {
-                // What it is, whatever its name says: the small copy of a WebP is not one.
-                let kind = if bytes.starts_with(b"\x89PNG") {
-                    "image/png"
-                } else {
-                    "image/jpeg"
-                };
-                let mut response = Response::new(bytes);
-                response
-                    .headers_mut()
-                    .insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
-                response
-            }
-            Err(error) => {
-                let mut response = Response::new(error.to_string().into_bytes());
-                *response.status_mut() = StatusCode::NOT_FOUND;
-                response
-            }
-        });
+        let state = app.state::<Mutex<State>>();
+        responder.respond(response(with(&state, |state| state.preview(&name))));
     });
+}
+
+fn response(picture: Result<Vec<u8>, String>) -> Response<Vec<u8>> {
+    match picture {
+        Ok(bytes) => {
+            // What it is, whatever its name says: the small copy of a WebP is not one.
+            let kind = if bytes.starts_with(b"\x89PNG") {
+                "image/png"
+            } else {
+                "image/jpeg"
+            };
+            let mut response = Response::new(bytes);
+            response
+                .headers_mut()
+                .insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
+            response
+        }
+        Err(error) => {
+            let mut response = Response::new(error.into_bytes());
+            *response.status_mut() = StatusCode::NOT_FOUND;
+            response
+        }
+    }
 }
 
 /// The name in an address, where a space is written as `%20`. Empty if it makes no sense, which no picture is called.

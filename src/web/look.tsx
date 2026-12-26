@@ -11,7 +11,7 @@ import './fonts.css'
 import './styles.css'
 import { blends, grow, softness, type Tree } from './tree.ts'
 
-// The page of the hidden window that draws one picture for an agent. src-tauri/src/look.rs opens and closes it.
+// The page of the hidden window that draws one picture, for an agent or the list of designs. src-tauri/src/look.rs opens and closes it.
 // Nothing here may wait for requestAnimationFrame: it does not fire in a hidden window.
 /** How far a layer paints outside its box: its shadows, and the blur of it and of the frames around it. */
 function spread(tree: Tree, id: string): number {

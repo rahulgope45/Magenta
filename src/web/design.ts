@@ -7,7 +7,8 @@ import { queue } from './queue.ts'
 import { grow, type Tree } from './tree.ts'
 import { unsaved } from './unsaved.ts'
 
-export type DesignInfo = { name: string; modified: number }
+/** `preview` says whether there is a small picture of it, and whether it is of the design as it is now. */
+export type DesignInfo = { name: string; modified: number; preview: 'none' | 'old' | 'new' }
 type Current = { revision: number; design: { name: string; doc: Doc } | null }
 export type Shown = { revision: number; design: { name: string; tree: Tree } | null }
 
@@ -31,6 +32,12 @@ const closeWith = (command: string) => {
 export const designs = () => invoke<DesignInfo[]>('designs')
 export const createDesign = (name: string) => change('create_design', { name })
 export const openDesign = (name: string) => change('open_design', { name })
+export const renameDesign = (name: string, to: string) => change('rename_design', { name, to })
+export const duplicateDesign = (name: string) => change('duplicate_design', { name })
+/** Moves it to the trash of the desktop. */
+export const deleteDesign = (name: string) => change('delete_design', { name })
+/** Makes the small picture of a design. Takes a moment, and holds nothing up. Answers with false if the design is empty. */
+export const drawPreview = (name: string) => invoke<boolean>('draw_preview', { name })
 export const closeDesign = () => closeWith('close_design')
 /** Answers with the revision that has the change. */
 export const edit = (ops: Op[]) => inOrder(() => work.save(() => invoke<number>('edit', { ops })))

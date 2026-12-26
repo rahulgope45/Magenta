@@ -133,9 +133,9 @@ aside h3 > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap
 /* Over the canvas and not above it. If it moved the window, a button would be somewhere else when the mouse is let go. */
 .error { position: fixed; z-index: 1; left: 232px; right: 280px; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 4px 12px; color: #7a0c2e; background: #fde8ee; border: 1px solid #f3b9ca; border-radius: 4px; }
 .error p { flex: 1; margin: 0; overflow-wrap: anywhere; }
-.start { flex: 1; overflow: auto; padding: 48px max(24px, calc(50% - 280px)); }
+.start { flex: 1; overflow: auto; padding: 48px max(24px, calc(50% - 480px)); }
 .start h1 { margin: 0 0 24px; font-size: 22px; line-height: 1.2; }
-.start form { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; margin-bottom: 24px; }
+.start form { display: grid; grid-template-columns: minmax(0, 320px) auto; justify-content: start; gap: 4px 8px; margin-bottom: 32px; }
 .start label { grid-column: 1 / -1; color: var(--quiet); }
 .start input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: inherit; }
 .start input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
@@ -143,10 +143,26 @@ aside h3 > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap
 .start .primary:hover { background: #b0005a; }
 .start .primary:disabled { color: var(--quiet); background: #ecece8; cursor: default; }
 .start p { color: var(--quiet); }
-.start ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-.start li { border-bottom: 1px solid var(--line); }
-.start li button { display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 12px 8px; text-align: left; border-radius: 0; }
-.start li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.start time { flex: none; color: var(--quiet); }
+.start ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 24px 20px; margin: 0; padding: 0; list-style: none; }
+.card { position: relative; min-width: 0; }
+.card .picture { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; padding: 0; overflow: hidden; background: #ecece8; border: 1px solid var(--line); border-radius: 8px; }
+.card .picture:hover { border-color: var(--quiet); }
+.card .picture:focus-visible { outline-offset: 2px; }
+.card img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+/* For a design that is empty or not drawn yet. */
+.card .picture span { color: #b4b4ae; font-size: 40px; font-weight: 600; }
+.about { display: flex; flex-direction: column; padding: 6px 32px 0 2px; }
+.about strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 24px; }
+.start .about input { width: 100%; height: 24px; margin-left: -5px; padding: 0 4px; font-weight: 700; }
+.start time { color: var(--quiet); font-size: 12px; }
+.more { position: absolute; right: 0; bottom: 14px; }
+.more > button { display: grid; padding: 5px; }
+.more svg { width: 16px; height: 16px; fill: var(--quiet); }
+.menu { position: absolute; z-index: 1; right: 0; bottom: 100%; display: grid; min-width: 120px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px #0002; }
+.menu button { text-align: left; }
+dialog { max-width: 360px; padding: 20px; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+dialog::backdrop { background: #20201e55; }
+dialog h2 { margin: 0 0 8px; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.start dialog form { display: flex; justify-content: flex-end; margin: 20px 0 0; }
 .start .error { position: static; margin-bottom: 24px; padding: 8px 12px; }
 .start .error p { color: inherit; }

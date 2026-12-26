@@ -1,4 +1,4 @@
-//! Pictures for agents. A hidden window draws and measures the design, and is closed right after.
+//! Pictures for agents, and for the list of designs. A hidden window draws and measures the design, and is closed right after.
 //!
 //! Hidden, so that the user sees nothing of it, and a window of its own, because the canvas shows only a part of the
 //! design at the size the user chose. It can take 175 MB, so there is never more than one.
@@ -25,7 +25,7 @@ const DRAW_TIME: Duration = Duration::from_secs(10);
 /// After this long, the agent would be gone before its picture is ready.
 const TURN_TIME: Duration = Duration::from_secs(15);
 
-const BUSY: &str = "Magenta is busy with pictures for other agents. Wait a moment before you try again.";
+const BUSY: &str = "Magenta is busy with other pictures. Wait a moment before you try again.";
 
 const TOO_SLOW: &str = "Magenta could not draw this in time. Try again, or ask the user to look at its window.";
 
@@ -43,13 +43,28 @@ pub struct Look {
 /// The picture that is being made.
 struct Job {
     window: String,
-    sight: Sight,
+    doc: Doc,
+    view: View,
     measured: Option<Measured>,
     done: Sender<Result<Pixels, String>>,
 }
 
+/// What the picture is for.
+#[derive(Clone)]
+enum View {
+    /// An agent, which also wants to know what may be wrong. Only this node and what is in it, if there is one.
+    Agent(Option<String>),
+    /// The list of designs.
+    Card,
+}
+
 struct Measured {
     crop: Crop,
+    /// Not for the list of designs.
+    checked: Option<Checked>,
+}
+
+struct Checked {
     findings: Findings,
     /// Kept for the texts that need a picture to be checked.
     drawing: Drawing,
@@ -83,13 +98,33 @@ impl Job {
 impl Look {
     /// Draws a design and says what may be wrong with it. Waits for its turn, and for the window.
     pub fn take(&self, app: &AppHandle, sight: Sight) -> Reply {
+        let (pixels, measured) = self.draw(app, sight.doc, View::Agent(sight.id))?;
+        let checked = measured.checked.ok_or_else(|| failed("it was not checked"))?;
+        let seen = Seen {
+            design: sight.design.as_str(),
+            shown: measured.crop,
+            findings: checked.findings,
+        };
+        Ok(Answer {
+            text: serde_json::to_string(&seen).map_err(|e| e.to_string())?,
+            picture: Some(glib::base64_encode(&pixels.png().map_err(|e| failed(&e))?).into()),
+        })
+    }
+
+    /// Draws a design for the list, as a PNG.
+    pub fn card(&self, app: &AppHandle, doc: Doc) -> Result<Vec<u8>, String> {
+        let (pixels, _) = self.draw(app, doc, View::Card)?;
+        pixels.png().map_err(|e| failed(&e))
+    }
+
+    fn draw(&self, app: &AppHandle, doc: Doc, view: View) -> Result<(Pixels, Measured), String> {
         let _turn = self.wait_for_turn(TURN_TIME)?;
         let label = format!("{LABEL}{}", self.count.fetch_add(1, Ordering::Relaxed));
-        let design = sight.design.clone();
         let (done, drawn) = mpsc::channel();
         *lock(&self.job) = Some(Job {
             window: label.clone(),
-            sight,
+            doc,
+            view,
             measured: None,
             done,
         });
@@ -119,18 +154,7 @@ impl Look {
         };
         let pixels = pixels?;
         let measured = lock(&self.job).as_mut().and_then(|job| job.measured.take());
-        let Measured {
-            crop: shown, findings, ..
-        } = measured.ok_or_else(|| failed("it was not measured"))?;
-        let seen = Seen {
-            design: design.as_str(),
-            shown,
-            findings,
-        };
-        Ok(Answer {
-            text: serde_json::to_string(&seen).map_err(|e| e.to_string())?,
-            picture: Some(pixels.png().map_err(|e| failed(&e))?),
-        })
+        Ok((pixels, measured.ok_or_else(|| failed("it was not measured"))?))
     }
 
     /// Refuses a turn that comes later than `limit`, so a line of slow pictures ends as soon as nobody waits for them.
@@ -196,24 +220,31 @@ fn end_page(window: &WebviewWindow) {
 /// What to draw. Everything, also when one node is asked for: its size and its background can come from any other.
 #[tauri::command(async)]
 pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Doc, String> {
-    look.job(&window, |job| Ok(job.sight.doc.clone()))
+    look.job(&window, |job| Ok(job.doc.clone()))
 }
 
 /// Checks the design, and says which part of it to show.
 #[tauri::command(async)]
 pub fn look_measured(window: WebviewWindow, look: Managed<'_, Look>, drawing: Drawing) -> Result<Next, String> {
     // A copy, so that a picture that takes too long can be given up while this still runs.
-    let (doc, id) = look.job(&window, |job| Ok((job.sight.doc.clone(), job.sight.id.clone())))?;
-    let crop = doc.crop(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
-    let findings = doc.check(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
+    let (doc, view) = look.job(&window, |job| Ok((job.doc.clone(), job.view.clone())))?;
+    let (crop, checked) = match view {
+        View::Agent(id) => {
+            let crop = doc.crop(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
+            let findings = doc.check(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
+            (crop, Some(Checked { findings, drawing }))
+        }
+        View::Card => (doc.card(&drawing).map_err(|e| e.to_string())?, None),
+    };
     look.job(&window, |job| {
-        let unclear = findings.contrast_not_checked.clone();
-        job.measured = Some(Measured {
+        let unclear = checked
+            .as_ref()
+            .map(|checked| checked.findings.contrast_not_checked.clone());
+        job.measured = Some(Measured { crop, checked });
+        Ok(Next {
             crop,
-            findings,
-            drawing,
-        });
-        Ok(Next { crop, unclear })
+            unclear: unclear.unwrap_or_default(),
+        })
     })
 }
 
@@ -224,10 +255,10 @@ pub fn look_words(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) ->
     let pixels = small_picture(&window, &look, shrink)?;
     look.job(&window, |job| {
         let measured = job.measured.as_mut().ok_or("Send the measurements first")?;
-        let (crop, findings) = (measured.crop, &mut measured.findings);
-        job.sight
-            .doc
-            .check_on_picture(findings, &measured.drawing, |area| pixels.of(area, crop));
+        let (crop, checked) = (measured.crop, measured.checked.as_mut());
+        let checked = checked.ok_or("Nothing is checked in this picture")?;
+        job.doc
+            .check_on_picture(&mut checked.findings, &checked.drawing, |area| pixels.of(area, crop));
         Ok(())
     })
 }
@@ -345,15 +376,14 @@ impl Pixels {
         bytes
     }
 
-    /// As base64.
-    fn png(self) -> Result<String, String> {
+    fn png(self) -> Result<Vec<u8>, String> {
         let surface = ImageSurface::create_for_data(self.data, FORMAT, self.width, self.height, self.stride);
         let mut png = Vec::new();
         surface
             .map_err(|e| e.to_string())?
             .write_to_png(&mut png)
             .map_err(|e| e.to_string())?;
-        Ok(glib::base64_encode(&png).into())
+        Ok(png)
     }
 }
 
@@ -400,7 +430,7 @@ mod tests {
             "the page is already moved and scaled"
         );
 
-        let png = glib::base64_decode(&pixels.png().expect("writes"));
+        let png = pixels.png().expect("writes");
         let mut read = ImageSurface::create_from_png(&mut &png[..]).expect("is a PNG");
         assert_eq!((read.width(), read.height()), (30, 15));
         let data = read.data().expect("only used here");

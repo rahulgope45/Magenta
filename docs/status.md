@@ -19,7 +19,11 @@ Update this when a stage or feature changes state.
 | 9C Pictures | Built: [results](decisions.md#28-pictures-2026-12-25), the user still tries it, [plan](plans/09c-pictures.md) |
 | 9D Type: letter spacing, italics, accents, five more fonts | Built: [results](decisions.md#29-type-2026-12-26), the user still tries it, [plan](plans/09d-type.md) |
 | 9E The agent as a designer | Done: [results](decisions.md#30-fewer-instructions-quieter-checks-2026-12-26), [plan](plans/09e-designer.md) |
-| 10 Composing by hand: adding layers, dragging into another frame, selecting several, snapping | Planned |
+| 10 Version 1 for people: [plan](plans/10-v1-for-people.md) | Started |
+| 10A Home page: pictures, rename, duplicate, delete | Done: [results](decisions.md#32-pictures-of-designs-on-the-home-page-2026-12-27) |
+| 10B Toolbar: frames, shapes, text, images | Next |
+| 10C Export, 10D pencil and brush, 10E pages, 10F several layers, snapping and copying | Planned |
+| 10G Dockerfile for contributors, 10H packages | Planned |
 | 11 Components (was 8B) | Planned |
 | 12 Export and install | Planned |
 
@@ -27,6 +31,7 @@ Update this when a stage or feature changes state.
 
 | Feature | State |
 |---|---|
+| [Home page](features/home.md) | Works |
 | [Canvas](features/canvas.md) | Works: draws, pans, zooms, and edits by hand, also photos |
 | [Agent tools](features/agent-tools.md) | Started: read, edit, look and undo from Claude Code |
 | [Storage](features/storage.md) | Started: many designs, autosave, undo |
@@ -35,4 +40,4 @@ Update this when a stage or feature changes state.
 | [Components](features/components.md) | Planned |
 | [Export](features/export.md) | Planned |
 
-After version 1: import a website, variations board, comments on the canvas, React and Tailwind export.
+After version 1: video, import a website, variations board, comments on the canvas, React and Tailwind export.
