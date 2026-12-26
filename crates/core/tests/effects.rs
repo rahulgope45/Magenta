@@ -271,12 +271,16 @@ fn boxes_in_a_tilted_frame_are_not_compared() {
         ("f", [0.0, 0.0, 300.0, 300.0]),
         ("a", LEFT),
         ("b", [80.0, 40.0, 100.0, 100.0]),
+        ("in_a", [5.0, 5.0, 40.0, 22.4]),
+        ("in_b", [110.0, 110.0, 40.0, 22.4]),
     ];
     for (rotation, expected) in [(30, &NONE[..]), (90, &["overlap b"]), (0, &["overlap b"])] {
         let doc = design(&[
             ("frame", "f", None, json!({ "rotation": rotation })),
             ("frame", "a", Some("f"), fill.clone()),
             ("frame", "b", Some("f"), fill.clone()),
+            ("text", "in_a", Some("a"), json!({ "color": "#FFFFFF" })),
+            ("text", "in_b", Some("b"), json!({ "color": "#FFFFFF" })),
         ])
         .expect("applies");
         assert_eq!(found(&doc, &drawn(&doc, &boxes, false)).0, expected, "{rotation}");
@@ -350,7 +354,12 @@ fn wrong_glass_and_shapes_are_refused_with_what_is_allowed() {
 #[test]
 fn a_shape_cuts_off_as_a_box_does() {
     let doc = design(&[
-        ("frame", "f", None, json!({ "fill": "#FFFFFF", "clip": petal() })),
+        (
+            "frame",
+            "f",
+            None,
+            json!({ "fill": "#FFFFFF", "clip": petal(), "layout": "row" }),
+        ),
         ("frame", "a", Some("f"), json!({ "fill": "#D6006C" })),
     ])
     .expect("applies");

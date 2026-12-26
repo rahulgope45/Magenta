@@ -18,13 +18,15 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 
 | Check | Reported when | Not reported |
 |---|---|---|
-| `overflow` | A node sticks out of the frame it is in, or is cut off by it (`clip`). Text needs more room than its own box has | Artwork without words in it |
-| `overlap` | Two nodes in the same frame, or at the top level, partly cover each other. A later node paints a fill or words over the words of an earlier one, also when either is deeper inside | One fully inside the other, unless it hides words. Two vectors, which are often one icon. Frames without fill, stroke, shadow or children. Artwork, unless it hides words. What is in a tilted frame |
+| `overflow` | A node sticks out of the frame it is in, or is cut off by it (`clip`). Text needs more room than its own box has | Artwork without words in it. A layer without words that was placed freely, in a frame without a row or column, and is partly cut off |
+| `overlap` | Two nodes in the same frame, or at the top level, partly cover each other. A later node paints a fill or words over the words of an earlier one, also when either is deeper inside | Unless words are hidden: one fully inside the other, two layers without words, and anything on a drawing. Two vectors, which are often one icon. Frames without fill, stroke, shadow or children. What is in a tilted frame |
 | `contrast` | Text is below 4.5:1, or below 3:1 from 24 px, or from 18.66 px at weight 700 | Text that is blurred, blended or tilted: see below |
-| `fixedValue` | A color or measure is exactly the value of a token. A text has exactly the letters of a text style | 0, and a default nobody chose: text size 16, text color `#1A1A1A`, stroke width 1 |
+| `fixedValue` | A color or measure is exactly the value of a token. A text has exactly the letters of a text style | A token that is only used for other kinds of measure, such as a radius for a gap. 0, and a default nobody chose: text size 16, text color `#1A1A1A`, stroke width 1 |
 | `lastLine` | A paragraph that wraps ends in a line of one word | A line the author ended with a line break |
 
 **Artwork** is a layer with blur, a blend mode, a shape it is cut to, or a rotation that is not a quarter turn. Such layers lie over each other and stick out on purpose. Of a tilted layer only the upright box around it is measured, so what is in it cannot be compared.
+
+**A drawing** is artwork, a vector, a glow that fades out, or a frame with nothing but those. Nobody sees where its box ends, so a label may lie on its edge. The top level is stricter: pages without words should not lie over each other either.
 
 **Accents** with a color or weight are checked for contrast on their own, because thinner words need more of it, and the message names the words. A text that is all accents is judged by those.
 
