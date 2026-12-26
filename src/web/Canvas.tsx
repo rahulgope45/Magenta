@@ -424,12 +424,13 @@ export function Canvas(props: Props) {
     // The outline is placed by hand, so it also has to follow the window's size and late fonts.
     const resized = new ResizeObserver(place)
     resized.observe(el)
-    void document.fonts.ready.then(() => { if (outline.current) place() })
+    document.fonts.addEventListener('loadingdone', place)
     el.addEventListener('wheel', wheel, { passive: false })
     return () => {
       cancelAnimationFrame(frame.current)
       frame.current = 0
       resized.disconnect()
+      document.fonts.removeEventListener('loadingdone', place)
       el.removeEventListener('wheel', wheel)
     }
   }, [move, place])

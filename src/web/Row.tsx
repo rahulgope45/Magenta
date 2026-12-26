@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Range } from './accents.ts'
-import { fitting, SHADOW, typed, type Field } from './fields.ts'
+import { fitting, FONTS, SHADOW, typed, type Field } from './fields.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shadow } from './generated/Shadow.ts'
@@ -77,8 +77,17 @@ export function Typed({ field, label, value, usual, mark, save }: Pick<Control, 
   return field.kind === 'lines' ? <textarea {...props} rows={3} onSelect={(e) => mark?.({ start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd })} /> : <input {...props} />
 }
 
-/** A short list next to a field: its tokens, or hug and fill. */
+/** A short list next to a field: its tokens, the fonts that come with the app, or hug and fill. */
 function Choices({ field, label, value, tokens, save }: Control) {
+  if (field.kind === 'font') {
+    const chosen = FONTS.find((font) => font === value) ?? ''
+    return (
+      <select className="more" aria-label={`${label}: included`} title="Fonts that come with Magenta" value={chosen} onChange={(e) => void save(e.currentTarget.value)}>
+        {!chosen && <option value="" disabled>Another font</option>}
+        {FONTS.map((font) => <option key={font}>{font}</option>)}
+      </select>
+    )
+  }
   const fit = fitting(field, tokens), size = field.kind === 'size'
   if (!size && !fit.length) return null
   const chosen = typeof value === 'string' && (size || value.startsWith('$')) ? value : ''

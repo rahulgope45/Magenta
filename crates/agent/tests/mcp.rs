@@ -131,7 +131,8 @@ fn speaks_the_newest_protocol() {
         instructions.contains("Inter")
             && instructions.contains("plain names")
             && instructions.contains("call look")
-            && instructions.len() < 1_000,
+            && instructions.contains("Fraunces")
+            && instructions.len() < 1_200,
         "{instructions}"
     );
 

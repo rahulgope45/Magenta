@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fields, fitting, typed, type Field } from './fields.ts'
+import { readFileSync } from 'node:fs'
+import { fields, fitting, FONTS, typed, type Field } from './fields.ts'
 import type { FrameNode } from './generated/FrameNode.ts'
 import type { Node } from './generated/Node.ts'
 
@@ -67,4 +68,14 @@ test('only tokens that fit a field are offered', () => {
   for (const kind of ['color', 'fill'] as const) assert.deepEqual(fit(kind), [['$ink', '#111111']])
   assert.deepEqual(fit('measure'), [['$space', 8]])
   assert.deepEqual([...fit('number'), ...fit('size'), ...fit('text')], [])
+})
+
+test('every font in the list comes with the app, and the other way around', () => {
+  const css = readFileSync(new URL('fonts.css', import.meta.url), 'utf8')
+  const files = [...css.matchAll(/@import '(.+)'/g)].map(([, file]) => readFileSync(new URL(`../../node_modules/${file}`, import.meta.url), 'utf8'))
+  const families = files.flatMap((file) => [...file.matchAll(/font-family: '(.+?)(?: Variable)?'/g)].map(([, name]) => name))
+  assert.deepEqual([...new Set(families)].sort(), [...FONTS].sort())
+})
+test('a font can be typed, and an empty field asks for the default', () => {
+  assert.deepEqual([of('font', ' Lora '), of('font', '')], ['Lora', null])
 })

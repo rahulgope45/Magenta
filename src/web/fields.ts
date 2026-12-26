@@ -8,11 +8,11 @@ import type { VectorNode } from './generated/VectorNode.ts'
 import type { Tokens } from './token.ts'
 
 /**
- * How a property is edited. `text` and `lines` may be empty, and a `word` then goes back to the default.
+ * How a property is edited. `text` and `lines` may be empty, and a `word` or `font` then goes back to the default.
  * A `size` is a number, hug or fill. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'accents' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -51,9 +51,11 @@ const FRAME: Table<FrameNode> = {
   glass: { kind: 'number', label: 'Glass' },
   shadows: { kind: 'shadows', label: 'Shadows' },
 }
+/** The fonts that come with the app: see fonts.css. Others have to be installed. */
+export const FONTS = ['Inter', 'Fraunces', 'Instrument Serif', 'Bricolage Grotesque', 'Space Grotesk', 'JetBrains Mono'] as const
 /** What a text style holds. A text has them too, unless it has a style. */
 export const LETTERS: Record<keyof TextStyle, Field> = {
-  font: { kind: 'word', label: 'Font' },
+  font: { kind: 'font', label: 'Font' },
   size: { kind: 'measure', label: 'Font size' },
   weight: { kind: 'number', label: 'Weight' },
   lineHeight: { kind: 'number', label: 'Line height' },
