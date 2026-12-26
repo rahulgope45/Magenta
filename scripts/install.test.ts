@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { type Places, install, menuEntry, places, uninstall } from './install.ts'
+import { type Places, install, menuEntry, places, programs, uninstall } from './install.ts'
 
 /** A project that was built, and an empty home folder. */
 function setUp() {
@@ -15,6 +15,13 @@ function setUp() {
   writeFileSync(built.icon, '<svg/>')
   for (const program of [built.app, built.agent]) chmodSync(program, 0o755)
   return { built, home: join(root, 'home'), to: places(join(root, 'home')) }
+}
+
+/** An installation that stops at the programs, because their folder cannot be written to. */
+function cutOff(built: Parameters<typeof install>[0], to: Places) {
+  mkdirSync(dirname(to.app), { recursive: true })
+  chmodSync(dirname(to.app), 0o555)
+  assert.throws(() => install(built, to))
 }
 
 const all = (to: Places) => [to.app, to.agent, to.icon, to.entry]
@@ -85,7 +92,7 @@ test('uninstalls only its own four files', () => {
   mkdirSync(join(design, '..'))
   writeFileSync(design, '{}')
   writeFileSync(other, 'other')
-  assert.deepEqual(uninstall(to), all(to))
+  assert.deepEqual(uninstall(to), { removed: all(to), changed: [], away: [] })
   assert.deepEqual(all(to).filter(existsSync), [])
   assert.ok(existsSync(design) && existsSync(other))
 })
@@ -94,17 +101,15 @@ test('uninstalls nothing that it did not install', () => {
   const { to } = setUp()
   mkdirSync(join(to.app, '..'), { recursive: true })
   writeFileSync(to.app, 'something else')
-  assert.deepEqual(uninstall(to), [])
+  assert.deepEqual(uninstall(to).removed, [])
   assert.ok(existsSync(to.app))
 })
 
 test('finishes what was cut off halfway', () => {
   const { built, to } = setUp()
-  // A folder in the place of the last program stops it there.
-  mkdirSync(`${to.agent}.new`, { recursive: true })
-  assert.throws(() => install(built, to))
-  assert.ok(existsSync(to.app) && !existsSync(to.agent))
-  rmSync(`${to.agent}.new`, { recursive: true })
+  cutOff(built, to)
+  assert.ok(existsSync(to.icon) && !existsSync(to.app))
+  chmodSync(dirname(to.app), 0o755)
   install(built, to)
   assert.deepEqual(all(to).filter(existsSync), all(to))
 })
@@ -116,7 +121,7 @@ test('still knows its files when the menu entry is gone', () => {
   install(built, to)
   assert.deepEqual(all(to).filter(existsSync), all(to), 'installs again')
   rmSync(to.entry)
-  assert.deepEqual(uninstall(to), [to.app, to.agent, to.icon])
+  assert.deepEqual(uninstall(to).removed, [to.app, to.agent, to.icon])
   assert.deepEqual(all(to).filter(existsSync), [])
 })
 
@@ -127,7 +132,7 @@ test('still knows its files when the data folder has moved', () => {
   install(built, moved)
   assert.deepEqual(all(moved).filter(existsSync), all(moved))
   assert.ok(!existsSync(to.entry) && !existsSync(to.icon), 'and leaves no second menu entry')
-  assert.deepEqual(uninstall(to), all(moved))
+  assert.deepEqual(uninstall(to).removed, all(moved))
   assert.deepEqual(all(moved).filter(existsSync), [])
 })
 
@@ -149,9 +154,91 @@ test('runs as a command, also through a link to the project', () => {
   assert.deepEqual(all(to).filter(existsSync), [])
 })
 
-test('builds in the folder that it installs from', () => {
-  const { scripts } = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8'))
-  for (const name of ['start', 'install-app']) assert.match(scripts[name], /cargo build .*--target-dir target /, name)
+test('installs what cargo says it built, wherever that is', () => {
+  const line = (name: string, executable: string | null) => JSON.stringify({ reason: 'compiler-artifact', target: { name }, executable })
+  const output = [line('serde', null), line('magenta', '/elsewhere/magenta'), line('magenta-mcp', '/elsewhere/magenta-mcp'), '{"reason":"build-finished","success":true}', '']
+  assert.deepEqual(programs(output.join('\n')), { app: '/elsewhere/magenta', agent: '/elsewhere/magenta-mcp' })
+  assert.throws(() => programs(output.slice(0, 2).join('\n')), /not built/)
+  assert.throws(() => programs(''), /npm run install-app/)
+})
+
+test('leaves a file alone that was changed after it was installed', () => {
+  const { built, to } = setUp()
+  install(built, to)
+  writeFileSync(to.app, 'my own script')
+  writeFileSync(built.agent, 'agent 2')
+  assert.throws(() => install(built, to), (error: Error) => error.message.includes(to.app) && error.message.includes('Move it'))
+  assert.equal(readFileSync(to.app, 'utf8'), 'my own script')
+  assert.equal(readFileSync(to.agent, 'utf8'), 'agent 1', 'and updates nothing')
+  assert.deepEqual(uninstall(to), { removed: [to.agent, to.icon, to.entry], changed: [to.app], away: [] })
+  assert.equal(readFileSync(to.app, 'utf8'), 'my own script')
+})
+
+test('does not take a file for its own that it never got to', () => {
+  const { built, to } = setUp()
+  cutOff(built, to)
+  chmodSync(dirname(to.app), 0o755)
+  writeFileSync(to.agent, 'something else')
+  assert.throws(() => install(built, to), /Move it/)
+  uninstall(to)
+  assert.equal(readFileSync(to.agent, 'utf8'), 'something else')
+})
+
+test('leaves nothing half written, and no file of the user behind', () => {
+  const { built, home, to } = setUp()
+  mkdirSync(dirname(to.app), { recursive: true })
+  writeFileSync(`${to.app}.new`, 'mine')
+  install(built, to)
+  assert.equal(readFileSync(`${to.app}.new`, 'utf8'), 'mine')
+  const files = readdirSync(home, { recursive: true, encoding: 'utf8' })
+  assert.deepEqual(files.filter((name) => name.includes('.magenta-')), [])
+})
+
+test('knows its files when the data folder is reached through a link', () => {
+  const { built, home, to } = setUp()
+  install(built, to)
+  const link = join(home, 'data')
+  symlinkSync(join(home, '.local/share'), link)
+  const linked = places(home, link)
+  install(built, linked)
+  assert.deepEqual(all(to).filter(existsSync), all(to))
+  assert.equal(uninstall(linked).removed.length, 4)
+})
+
+test('remembers what it cannot reach at the moment', () => {
+  const { built, home } = setUp()
+  const disk = join(home, 'disk'), to = places(home, disk)
+  install(built, to)
+  renameSync(disk, `${disk} away`)
+  assert.deepEqual(uninstall(to), { removed: [to.app, to.agent], changed: [], away: [to.icon, to.entry] })
+  renameSync(`${disk} away`, disk)
+  assert.deepEqual(uninstall(to).removed, [to.icon, to.entry])
+  assert.ok(!existsSync(to.record))
+})
+
+test('says which list is damaged, and what to do', () => {
+  const { built, to } = setUp()
+  install(built, to)
+  for (const text of ['', '["/a"]', '{"/a":"b"}', 'null']) {
+    writeFileSync(to.record, text)
+    for (const run of [() => install(built, to), () => uninstall(to)]) {
+      assert.throws(run, (error: Error) => error.message.includes(to.record) && error.message.includes('Delete it'), text)
+    }
+  }
+})
+
+test('tells the desktop that there is a new icon', () => {
+  const { built, to } = setUp()
+  const theme = dirname(dirname(dirname(to.icon)))
+  mkdirSync(theme, { recursive: true })
+  const old = () => utimesSync(theme, 1, 1)
+  const isNew = () => statSync(theme).mtimeMs > 1_000
+  old()
+  install(built, to)
+  assert.ok(isNew(), 'or the icons that it remembers stay in use')
+  old()
+  uninstall(to)
+  assert.ok(isNew())
 })
 
 test('starts the app by its whole path, whatever the folder is called', () => {

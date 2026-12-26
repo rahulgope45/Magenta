@@ -57,7 +57,7 @@ npm run install-app
 
 Magenta is now in your app menu. If you do not see it, log out and back in. Building it takes a few minutes the first time, and up to 2.3 GB of memory. The finished app is about 12 MB, and uses about 350 MB of memory with a design of 500 layers.
 
-- **Update:** get the new version of this folder, run `npm run install-app` again, and restart Magenta.
+- **Update:** get the new version of this folder, run `npm install` and `npm run install-app` again, and restart Magenta.
 - **Remove:** `npm run uninstall-app`. Your designs stay.
 
 Everything goes into your own `~/.local` folder, so it needs no administrator password. To run Magenta without installing it, use `npm start`.

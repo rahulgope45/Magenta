@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node scripts/dev.ts",
     "start": "vite build && cargo build --release --target-dir target -p magenta -p magenta-agent --features magenta/custom-protocol && target/release/magenta",
-    "install-app": "vite build && cargo build --release --target-dir target -p magenta -p magenta-agent --features magenta/custom-protocol && node scripts/install.ts",
+    "install-app": "vite build && cargo build --release -p magenta -p magenta-agent --features magenta/custom-protocol --message-format=json-render-diagnostics | node scripts/install.ts",
     "uninstall-app": "node scripts/install.ts --remove",
     "check": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
