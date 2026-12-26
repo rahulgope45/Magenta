@@ -25,7 +25,7 @@ Update this when a stage or feature changes state.
 | 10C Export, 10D pencil and brush, 10E pages, 10F several layers, snapping and copying | Planned |
 | 10G Dockerfile for contributors, 10H packages | Planned |
 | 11 Components (was 8B) | Planned |
-| 12 Export and install | Planned |
+| 12 Export and install | Started: Magenta installs into the app menu of this computer. Export and a package for others are planned |
 
 ## Features
 
@@ -39,5 +39,6 @@ Update this when a stage or feature changes state.
 | [Look: picture and checks](features/checks.md) | Works |
 | [Components](features/components.md) | Planned |
 | [Export](features/export.md) | Planned |
+| [Install](features/install.md) | Works on this computer: app menu, icon, update and removal |
 
 After version 1: video, import a website, variations board, comments on the canvas, React and Tailwind export.

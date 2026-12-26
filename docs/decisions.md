@@ -193,6 +193,14 @@ Then the things that had not been tried. Opus needed no help to follow the style
 - **Still reported without need:** a glow that sticks out of an inner frame which does not clip, though the page around it cuts it off neatly. The new calm page of Opus has three.
 - **What this does not prove:** one run for each page leaves room for luck, and the example in the instruction, a train line through a timetable, may have led Sonnet to the cable.
 
+## 31. Installing into the user's own folders (2026-12-26)
+Magenta was only started with `npm start`, from the project. `npm run install-app` now copies it to `~/.local`, with an entry in the app menu.
+
+- **No package yet.** It needs no administrator password, no new dependency and no bundler, and the user is the only one who installs it. The other ways were an Arch package, and an AppImage that has to bring its own WebKitGTK. They come when others want Magenta.
+- **`magenta-mcp` has a fixed place**, so agents stay connected while the project is rebuilt.
+- **It does not update itself.** That would need a server or a timer.
+- **The icon is a crooked witch hat**, drawn in Magenta: a few words, and a drawing appears. The user chose the roughest version over smoother ones.
+
 ## 32. Pictures of designs on the home page (2026-12-27)
 A list of names does not help to find a design, so the home page shows a small picture of each. See the [plan for version 1](plans/10-v1-for-people.md).
 
