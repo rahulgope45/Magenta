@@ -125,6 +125,8 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 }
 .field select.more { flex: none; width: 24px; padding: 0; color: transparent; overflow: clip; }
 aside h3 { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 0; padding-top: 4px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 400; }
+aside h3 > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tip { margin: 6px 0; }
 .add { margin: 4px 0 0 -8px; color: var(--ink); }
 /* Over the canvas and not above it. If it moved the window, a button would be somewhere else when the mouse is let go. */
 .error { position: fixed; z-index: 1; left: 232px; right: 280px; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 4px 12px; color: #7a0c2e; background: #fde8ee; border: 1px solid #f3b9ca; border-radius: 4px; }

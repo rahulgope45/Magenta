@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { moved, type Range } from './accents.ts'
+import type { Mark } from './Accents.tsx'
 import { Canvas, type Painted, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import type { Op } from './generated/Op.ts'
@@ -31,8 +33,18 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const view = useRef<View>(null), percent = useRef<HTMLButtonElement>(null)
 
   const setPreview = useCallback((next: Preview | null) => setPending(next && { preview: next, until: Infinity, saving: false }), [])
+  const saved = useRef(tree)
+  useLayoutEffect(() => { saved.current = tree }, [tree])
+  const [mark, setMark] = useState<Mark | null>(null)
+  /** Remembers which letters of a text are selected, also when the field they were selected in is gone. */
+  const markLetters = useCallback((id: string, text: string, { start, end }: Range) => setMark((now) => (
+    now?.id === id && now.start === start && now.end === end && now.words === text.slice(start, end) ? now : { id, start, end, words: text.slice(start, end) }
+  )), [])
   const change: Change = useCallback(async (id, props) => {
-    const changed = Object.entries(props)
+    const node = saved.current.branches.get(id)?.node
+    // Accents stay on the words they were on, which Rust cannot know.
+    const accents = node?.type === 'text' && node.accents.length && typeof props.text === 'string' ? { accents: moved(node.text, props.text, node.accents) } : {}
+    const changed = Object.entries({ ...accents, ...props })
     if (!changed.length) { setPending(null); return true }
     // Null asks for the default, which only Rust knows.
     const mine = { preview: { id, props: Object.fromEntries(changed.filter(([, value]) => value !== null)) }, until: Infinity, saving: true }
@@ -128,8 +140,8 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       </header>
       <Layers tree={settled} selected={selected} picked={picked} select={setSelected} change={change} fail={fail} point={point} />
       <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
-        selected={selected} painted={aimed} select={setSelected} pick={pick} percent={percent} />
-      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} setPainted={setPainted} save={save} fail={fail} />
+        selected={selected} painted={aimed} select={setSelected} pick={pick} mark={markLetters} percent={percent} />
+      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} setMark={markLetters} save={save} fail={fail} />
     </div>
   )
 }

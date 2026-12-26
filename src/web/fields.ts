@@ -12,7 +12,7 @@ import type { Tokens } from './token.ts'
  * A `size` is a number, hug or fill. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'accents' | 'shown'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -67,6 +67,7 @@ const TEXT: Table<TextNode> = {
   style: { kind: 'style', label: 'Style' },
   ...LETTERS,
   textAlign: { kind: 'choice', label: 'Align', options: ['left', 'center', 'right'] },
+  accents: { kind: 'accents', label: 'Accents' },
 }
 const VECTOR: Table<VectorNode> = {
   ...ALL,

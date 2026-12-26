@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import type { Range } from './accents.ts'
 import { fitting, SHADOW, typed, type Field } from './fields.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
@@ -21,12 +22,16 @@ type Control = {
   show: (value: unknown) => void
   /** Hears when a color or gradient is opened, and closed. */
   opened?: (open: boolean) => void
+  /** What it is when it has no value of its own. */
+  usual?: string | number | boolean | undefined
+  /** Hears which part of the text in the field is selected. */
+  mark?: ((range: Range) => void) | undefined
 }
 
 const NEW_SHADOW: Shadow = { x: 0, y: 4, blur: 16, spread: 0, color: '#00000033' }
 
 /** A field to type in. What is typed stays here until Enter or leaving the field, and longer if it is refused. */
-export function Typed({ field, label, value, save }: Pick<Control, 'field' | 'label' | 'value' | 'save'>) {
+export function Typed({ field, label, value, usual, mark, save }: Pick<Control, 'field' | 'label' | 'value' | 'usual' | 'mark' | 'save'>) {
   const saved = value === undefined ? '' : String(value)
   const [draft, setDraft] = useState<string | null>(null)
   /** The saved value at the time the draft was refused. */
@@ -49,6 +54,7 @@ export function Typed({ field, label, value, save }: Pick<Control, 'field' | 'la
     else setRefused(saved)
   }
   const props = {
+    placeholder: usual === undefined ? undefined : String(usual),
     'aria-label': label, 'aria-invalid': refused !== null, spellCheck: false, value: undone ? saved : draft ?? saved,
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if (draft === null || undone) start.current = saved
@@ -68,7 +74,7 @@ export function Typed({ field, label, value, save }: Pick<Control, 'field' | 'la
       else if (isUndo(e) && draft !== null && (e.shiftKey || !(undone || draft === saved))) undoTyping(e)
     },
   }
-  return field.kind === 'lines' ? <textarea {...props} rows={3} /> : <input {...props} />
+  return field.kind === 'lines' ? <textarea {...props} rows={3} onSelect={(e) => mark?.({ start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd })} /> : <input {...props} />
 }
 
 /** A short list next to a field: its tokens, or hug and fill. */
@@ -126,7 +132,8 @@ export function Row({ children, open: first = false, ...control }: Control & { c
         </select>
       )
         : field.kind === 'yes' ? (
-          <select aria-label={label} value={String(value)} onChange={(e) => void save(e.currentTarget.value === 'true')}>
+          <select aria-label={label} value={String(value ?? '')} onChange={(e) => void save(e.currentTarget.value ? e.currentTarget.value === 'true' : null)}>
+            {control.usual !== undefined && <option value="">like the rest</option>}
             <option value="false">no</option>
             <option value="true">yes</option>
           </select>

@@ -4,6 +4,7 @@ import type { Node } from './generated/Node.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shape } from './generated/Shape.ts'
 import type { TextNode } from './generated/TextNode.ts'
+import { pieces, type Range } from './accents.ts'
 import { css, even, line } from './gradient.ts'
 import { address } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
@@ -36,6 +37,8 @@ export type TextEdit = {
   id: string
   /** What was typed so far, kept here in case the field has to be made again. Null as long as nothing was. */
   typed: string | null
+  /** Hears which part of what is typed is selected. */
+  mark: (text: string, range: Range) => void
   /** Ends it, with the new text or null to leave it as it was. */
   done: (text: string | null) => void
 }
@@ -61,6 +64,7 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
   return (
     <textarea ref={field} data-id={node.id} className="typing" style={style} defaultValue={node.text} aria-label={node.name} spellCheck={false}
       onInput={(e) => { edit.typed = e.currentTarget.value }}
+      onSelect={({ currentTarget: { value, selectionStart: start, selectionEnd: end } }) => edit.mark(value, { start, end })}
       onBlur={(e) => finish(e.currentTarget.value)}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
@@ -74,6 +78,18 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
       }} />
   )
 }
+
+/** "Inter Variable" is the font that comes with the app. */
+const family = (font: string | undefined) => `"${font} Variable", "${font}", system-ui, sans-serif`
+
+/** The words of a text, with those that look different in elements of their own. */
+const wordsOf = (tokens: Tokens, { text, accents }: TextNode): ReactNode => (!accents.length ? text : pieces(text, accents).map(({ words, look }, i) => (!look ? words : (
+  <span key={i} style={{
+    // Another font has another height, which would push the lines apart.
+    ...(look.font && { fontFamily: family(look.font), lineHeight: 0 }), fontWeight: look.weight, color: resolve(tokens, look.color) as string | undefined,
+    ...(look.italic !== undefined && { fontStyle: look.italic ? 'italic' : 'normal' }),
+  }}>{words}</span>
+))))
 
 /** A gradient for the path of a vector. The box is that of the vector, so it looks as it does in CSS. */
 function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: string; fill: Fill | undefined; box: number[]; tokens: Tokens }) {
@@ -116,8 +132,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   if (node.type === 'text') {
     const { font, size, weight, lineHeight, letterSpacing, italic } = letters(styles, node)
     Object.assign(style, {
-      // "Inter Variable" is the font that comes with the app.
-      fontFamily: `"${font} Variable", "${font}", system-ui, sans-serif`,
+      fontFamily: family(font),
       color: resolve(tokens, typeof node.color === 'object' ? node.color.stops[0]!.color : node.color),
       fontSize: resolve(tokens, size),
       fontWeight: weight, lineHeight, ...(letterSpacing && { letterSpacing: `${letterSpacing}em` }), ...(italic && { fontStyle: 'italic' }), textAlign: node.textAlign,
@@ -126,8 +141,8 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     const edit = use(Editing)
     if (edit?.id === node.id) return <TextField node={node} style={{ ...style, ...place }} edit={edit} />
     // The letters are cut out of a gradient, which has to be larger than the box for those that reach outside it.
-    const words = typeof node.color === 'object' ? <span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{node.text}</span> : node.text
-    return mixed(<div {...own} style={style}>{words}</div>)
+    const words = typeof node.color === 'object' ? <span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{wordsOf(tokens, node)}</span> : wordsOf(tokens, node)
+    return mixed(<div {...own} data-text="" style={style}>{words}</div>)
   }
   if (node.type === 'vector') {
     const [, , vw, vh] = node.viewBox
