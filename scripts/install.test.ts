@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -62,6 +63,14 @@ test('never replaces a file that it did not install', () => {
   }
 })
 
+test('never replaces a link that leads nowhere at the moment', () => {
+  const { built, to } = setUp()
+  mkdirSync(join(to.app, '..'), { recursive: true })
+  symlinkSync('/not/mounted/magenta', to.app)
+  assert.throws(() => install(built, to), /Move it/)
+  assert.equal(readlinkSync(to.app), '/not/mounted/magenta')
+})
+
 test('changes nothing when the app was not built', () => {
   const { built, to } = setUp()
   assert.throws(() => install({ ...built, agent: '/nowhere/magenta-mcp' }, to), /npm run install-app/)
@@ -91,16 +100,65 @@ test('uninstalls nothing that it did not install', () => {
 
 test('finishes what was cut off halfway', () => {
   const { built, to } = setUp()
-  mkdirSync(join(to.entry, '..'), { recursive: true })
-  writeFileSync(to.entry, menuEntry(to))
+  // A folder in the place of the last program stops it there.
+  mkdirSync(`${to.agent}.new`, { recursive: true })
+  assert.throws(() => install(built, to))
+  assert.ok(existsSync(to.app) && !existsSync(to.agent))
+  rmSync(`${to.agent}.new`, { recursive: true })
   install(built, to)
   assert.deepEqual(all(to).filter(existsSync), all(to))
+})
+
+test('still knows its files when the menu entry is gone', () => {
+  const { built, to } = setUp()
+  install(built, to)
+  rmSync(to.entry)
+  install(built, to)
+  assert.deepEqual(all(to).filter(existsSync), all(to), 'installs again')
+  rmSync(to.entry)
+  assert.deepEqual(uninstall(to), [to.app, to.agent, to.icon])
+  assert.deepEqual(all(to).filter(existsSync), [])
+})
+
+test('still knows its files when the data folder has moved', () => {
+  const { built, home, to } = setUp()
+  const moved = places(home, join(home, 'data'))
+  install(built, to)
+  install(built, moved)
+  assert.deepEqual(all(moved).filter(existsSync), all(moved))
+  assert.ok(!existsSync(to.entry) && !existsSync(to.icon), 'and leaves no second menu entry')
+  assert.deepEqual(uninstall(to), all(moved))
+  assert.deepEqual(all(moved).filter(existsSync), [])
+})
+
+test('leaves nothing of its own behind', () => {
+  const { built, home, to } = setUp()
+  install(built, to)
+  uninstall(to)
+  const left = readdirSync(home, { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory())
+  assert.deepEqual(left.map(({ name }) => name), [])
+})
+
+test('runs as a command, also through a link to the project', () => {
+  const { built, home, to } = setUp()
+  install(built, to)
+  const link = join(home, 'project')
+  symlinkSync(join(import.meta.dirname, '..'), link)
+  const said = execFileSync(process.execPath, [join(link, 'scripts/install.ts'), '--remove'], { env: { HOME: home }, encoding: 'utf8' })
+  assert.match(said, /^Removed:/)
+  assert.deepEqual(all(to).filter(existsSync), [])
+})
+
+test('builds in the folder that it installs from', () => {
+  const { scripts } = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8'))
+  for (const name of ['start', 'install-app']) assert.match(scripts[name], /cargo build .*--target-dir target /, name)
 })
 
 test('starts the app by its whole path, whatever the folder is called', () => {
   const exec = (home: string) => /^Exec=(.*)$/m.exec(menuEntry(places(home)))?.[1]
   assert.equal(exec('/home/a'), '"/home/a/.local/bin/magenta"')
   assert.equal(exec('/home/a b'), '"/home/a b/.local/bin/magenta"')
-  assert.equal(exec('/home/100%'), '"/home/100%%/.local/bin/magenta"')
+  // GNOME looks for the program under the name as it is written here, with both signs. It reads an argument correctly.
+  assert.equal(exec('/home/100%'), 'env "/home/100%%/.local/bin/magenta"')
   assert.equal(exec('/home/a$b'), '"/home/a\\\\$b/.local/bin/magenta"')
 })
