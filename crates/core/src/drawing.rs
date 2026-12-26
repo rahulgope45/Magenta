@@ -151,6 +151,11 @@ impl Rect {
     pub(crate) fn contains(self, inner: Self) -> bool {
         self.beyond(inner) == [None; 4]
     }
+
+    /// It is partly in the other one, and partly not.
+    pub(crate) fn crosses(self, other: Self) -> bool {
+        self.overlap(other).is_some() && !other.contains(self)
+    }
 }
 
 impl Doc {

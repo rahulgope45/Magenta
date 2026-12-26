@@ -323,6 +323,36 @@ fn words_may_lie_on_the_edge_of_a_drawing_but_not_of_a_box() {
     }
 }
 
+/// A glass card in front of a sun. Its words are on the card, and not on the edge of what is behind it.
+#[test]
+fn a_card_with_words_may_lie_over_a_box_without_any() {
+    let of = |card: Value, words: Value| {
+        found_in(
+            vec![
+                frame("page", None, json!({})),
+                frame("sun", Some("page"), json!({ "fill": "#FFFFFF" })),
+                frame("card", Some("page"), card),
+                text("t", Some("card"), json!({})),
+            ],
+            json!({ "page": [0, 0, 500, 500], "sun": [0, 0, 100, 100], "card": [50, 50, 200, 100], "t": words }),
+            json!({ "t": [words[0], words[2], 1, false] }),
+        )
+    };
+    let (crossing, beside) = (|| json!([60, 60, 100, 22]), || json!([120, 60, 100, 22]));
+    assert_eq!(of(json!({ "glass": 20, "fill": "#FFFFFFCC" }), crossing()), NOTHING);
+    assert_eq!(of(json!({ "fill": "#FFFFFF" }), crossing()), NOTHING);
+    assert_eq!(
+        of(json!({}), beside()),
+        NOTHING,
+        "only an empty part of it is over the sun"
+    );
+    assert_eq!(
+        of(json!({}), crossing()),
+        [r#"overlap card: "card" covers 50 x 50 px of "sun" (sun)."#],
+        "as a label that sticks out of its button"
+    );
+}
+
 #[test]
 fn a_drawing_over_words_is_found() {
     let page = Some("page");

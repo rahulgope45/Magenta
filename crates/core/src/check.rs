@@ -281,20 +281,19 @@ impl Doc {
                         continue;
                     }
                     let Some((w, h)) = top.overlap(bottom) else { continue };
+                    let (paints, under_it) = (over.paints(self, drawing), under.paints(self, drawing));
                     // One inside the other is how a badge lies on a card, and a picture is made of drawings over each
                     // other. Whole pages never lie over each other on purpose.
-                    let no_words = || {
-                        !pages
-                            && over.paints(self, drawing).words.is_empty()
-                            && under.paints(self, drawing).words.is_empty()
+                    let inside = top.contains(bottom) || bottom.contains(top);
+                    let partly = !inside && !over.is_drawing && !under.is_drawing;
+                    let is_mistake = if pages || !(paints.words.is_empty() || under_it.words.is_empty()) {
+                        partly
+                    } else {
+                        // A label that is too long for its button, unless it is on a card of its own.
+                        let on_a_card = self.has_fill(above) || above.glass() > 0.0;
+                        partly && !on_a_card && paints.words.iter().any(|words| words.crosses(bottom))
                     };
-                    let on_purpose = top.contains(bottom)
-                        || bottom.contains(top)
-                        || over.is_drawing
-                        || under.is_drawing
-                        || no_words();
-                    // Unless there are words under it.
-                    if on_purpose && !over.paints(self, drawing).hides_words_of(under.paints(self, drawing)) {
+                    if !(is_mistake || paints.hides_words_of(under_it)) {
                         continue;
                     }
                     findings.add(Check::Overlap, above.id(), || {
