@@ -1,3 +1,5 @@
+<img src="assets/icon/magenta.svg" width="160" alt="A crooked magenta witch hat, drawn by hand">
+
 # Magenta
 
 A desktop design app for Linux, shared by you and your coding agent. The agent draws in the design you have open and checks its own work. You watch, change things by hand, and undo what you do not like.
@@ -11,36 +13,63 @@ Everything stays on your computer: no account, no hosting, no network port. Desi
 | Frames, text, vector shapes, photos, gradients, glass, shadows, row and column layout | Components, such as one button used in many places |
 | Moving, resizing, turning, reordering, renaming, deleting and editing by hand, and dropping and cropping photos | Adding other layers by hand, dragging into another frame |
 | Color and number tokens, text styles, and words in a text that look different | Light and dark values |
-| Reading, drawing and checking by an agent | Export to PNG, SVG or code, and an installer |
+| Reading, drawing and checking by an agent | Export to PNG, SVG or code, and a package for other computers |
 
 The plan and its state are in [docs/status.md](docs/status.md).
 
-## Run it
+## Install it
 
-You need Node 24, Rust 1.100 and WebKitGTK. On Arch:
+There is no download yet: each computer builds Magenta from this folder. That needs Node 24, Rust 1.100 and WebKitGTK 4.1.
+
+| System | Does it work? |
+|---|---|
+| Arch, CachyOS and similar | Yes, tested on CachyOS |
+| Ubuntu 22.04 and newer, Linux Mint 21 and 22 | It should, but nobody has tried it yet |
+| Fedora | Probably. Not tried, and there are no steps here yet |
+| Older systems, such as Ubuntu 20.04 | No, their libraries are too old |
+
+**1. Get what it needs**
+
+On Arch and similar:
 
 ```sh
 sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 base-devel
 rustup default stable
 ```
 
-Then, in this folder:
+On Ubuntu and Linux Mint:
+
+```sh
+sudo apt update
+sudo apt install libwebkit2gtk-4.1-dev build-essential curl
+```
+
+Then install Node 24 from [nodejs.org](https://nodejs.org), because the one in Ubuntu 22.04, 24.04 and 26.04 is too old, and Rust from [rustup.rs](https://rustup.rs).
+
+**2. Install Magenta**
+
+In this folder:
 
 ```sh
 npm install
-npm start
+npm run install-app
 ```
 
-The first start builds the app. That takes a few minutes and up to 2.3 GB of memory. The finished app takes about 350 MB with a design of 500 layers.
+Magenta is now in your app menu. If you do not see it, log out and back in. Building it takes a few minutes the first time, and up to 2.3 GB of memory. The finished app is about 12 MB, and uses about 350 MB of memory with a design of 500 layers.
 
-Only one Magenta can be open at a time, so that two copies never overwrite each other's work.
+- **Update:** get the new version of this folder, run `npm install` and `npm run install-app` again, and restart Magenta.
+- **Remove:** `npm run uninstall-app`. Your designs stay.
+
+Everything goes into your own `~/.local` folder, so it needs no administrator password. To run Magenta without installing it, use `npm start`.
+
+Only one Magenta can use a designs folder at a time, so that two copies never overwrite each other's work.
 
 ## Let Claude Code draw
 
-Connect it once, from this folder, after `npm start` has built the app:
+Connect it once, after installing Magenta:
 
 ```sh
-claude mcp add --transport stdio --scope user magenta -- "$PWD/target/release/magenta-mcp"
+claude mcp add --transport stdio --scope user magenta -- "$HOME/.local/bin/magenta-mcp"
 ```
 
 Open a design in Magenta, then ask Claude Code for something, for example:
@@ -103,8 +132,10 @@ Designs from older versions of Magenta open as they are. They get the new format
 To use another folder:
 
 ```sh
-MAGENTA_DIR=~/work/designs npm start
+MAGENTA_DIR=~/work/designs ~/.local/bin/magenta
 ```
+
+From the app menu, Magenta always opens `~/Magenta`.
 
 Claude Code needs the same folder: add `--env MAGENTA_DIR="$HOME/work/designs"` before `--transport`.
 
@@ -121,6 +152,8 @@ Rust holds the document and its rules, and the window is React inside [Tauri 2](
 | `crates/agent` | `magenta-mcp`, which Claude Code starts |
 | `src-tauri` | The window and its commands |
 | `src/web` | The interface |
+| `scripts` | Live reload, and installing into the app menu |
+| `assets/icon` | The icon, and the Magenta design it was made from |
 | `docs` | [Status](docs/status.md), [decisions](docs/decisions.md), and a page for each feature |
 
 ```sh

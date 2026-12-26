@@ -21,7 +21,7 @@ Update this when a stage or feature changes state.
 | 9E The agent as a designer | Done: [results](decisions.md#30-fewer-instructions-quieter-checks-2026-12-26), [plan](plans/09e-designer.md) |
 | 10 Composing by hand: adding layers, dragging into another frame, selecting several, snapping | Planned |
 | 11 Components (was 8B) | Planned |
-| 12 Export and install | Planned |
+| 12 Export and install | Started: Magenta installs into the app menu of this computer. Export and a package for others are planned |
 
 ## Features
 
@@ -34,5 +34,6 @@ Update this when a stage or feature changes state.
 | [Look: picture and checks](features/checks.md) | Works |
 | [Components](features/components.md) | Planned |
 | [Export](features/export.md) | Planned |
+| [Install](features/install.md) | Works on this computer: app menu, icon, update and removal |
 
 After version 1: import a website, variations board, comments on the canvas, React and Tailwind export.
