@@ -3,7 +3,7 @@
 **Goal:** Never lose work.
 
 ## Works now
-- Designs in `~/Magenta`, or the folder in `MAGENTA_DIR`; list, create and open them
+- Designs in `~/Magenta`, or the folder in `MAGENTA_DIR`; list, create, open, rename, copy and delete them: see [home page](home.md)
 - Saves after every change, in one step, before the change is shown
 - A damaged file is left as it is, and the others still open
 - Refuses to save over a change made by another program (decision 17)
@@ -12,7 +12,6 @@
 - Closing the window waits for a change that is being saved
 
 ## To do
-- Rename, copy and delete designs
 - Pages
 
 ## Done when

@@ -201,6 +201,24 @@ Magenta was only started with `npm start`, from the project. `npm run install-ap
 - **It does not update itself.** That would need a server or a timer.
 - **The icon is a crooked witch hat**, drawn in Magenta: a few words, and a drawing appears. The user chose the roughest version over smoother ones.
 
+## 32. Pictures of designs on the home page (2026-12-27)
+A list of names does not help to find a design, so the home page shows a small picture of each. See the [plan for version 1](plans/10-v1-for-people.md).
+
+- **Drawn when they are looked at,** not when a design changes. So nothing runs while someone works, and a design that was changed by another program is drawn again too.
+- **The hidden window for agents draws them,** one at a time, without the checks. No second way to draw a design.
+- **The date of a picture is that of its design.** No list of what is up to date that could be wrong.
+- **What a screen shows first:** of a long page the top, at least 900 px of it, so that a phone is whole. A whole landing page would be a thin strip.
+- **Deleting moves the file to the trash,** through `gio`, which comes with WebKitGTK, so without a new dependency. Photos stay, because other designs can use them.
+
+Measured with the finished app and 17 designs, 15 of them with something in them, in turn with the version before:
+
+| | Before | Now |
+|---|---|---|
+| List on screen after starting | 0.38 and 0.40 s | 0.39 to 0.40 s |
+| Memory of the home page | 277 and 280 MB | 302 to 306 MB |
+| The first time, while all 15 are drawn | | 401 MB at most, for 5 seconds |
+| Processor, 4 to 9 seconds after opening | 3.0 and 3.8% of a core | 3.0 and 3.6% |
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

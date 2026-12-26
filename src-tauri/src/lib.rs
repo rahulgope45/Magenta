@@ -64,6 +64,10 @@ pub fn run() {
             commands::designs,
             commands::create_design,
             commands::open_design,
+            commands::rename_design,
+            commands::duplicate_design,
+            commands::delete_design,
+            commands::draw_preview,
             commands::close_design,
             commands::current,
             commands::edit,
@@ -84,6 +88,9 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("picture", |context, request, responder| {
             let pictures = context.app_handle().state::<Arc<Pictures>>();
             pictures::answer(Arc::clone(&pictures), &request, responder);
+        })
+        .register_asynchronous_uri_scheme_protocol("preview", |context, request, responder| {
+            pictures::answer_preview(context.app_handle().clone(), &request, responder);
         })
         .setup(|app| {
             let folder = magenta_store::designs_folder()?;
