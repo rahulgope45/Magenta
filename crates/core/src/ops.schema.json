@@ -273,7 +273,7 @@
         "color": { "$ref": "#/$defs/fill", "default": "#1A1A1A" },
         "style": {
           "type": "string",
-          "description": "The name of a text style, instead of the properties a style has."
+          "description": "A text style. Leave out font, size, weight, lineHeight, letterSpacing and italic: it has them."
         },
         "font": { "$ref": "#/$defs/font", "default": "Inter" },
         "size": { "$ref": "#/$defs/measure", "default": 16 },

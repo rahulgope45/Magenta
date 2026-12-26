@@ -199,6 +199,18 @@ mod tests {
         );
     }
 
+    /// Agents gave a text with a style its own size, and a whole edit was refused for it.
+    #[test]
+    fn says_what_a_text_with_a_style_leaves_out() {
+        let schema = schema();
+        let style = schema["$defs"]["text"]["properties"]["style"]["description"]
+            .as_str()
+            .expect("is described");
+        for property in crate::node::LETTERS {
+            assert!(style.contains(property), "{property} is not in {style:?}");
+        }
+    }
+
     /// The agent pays for it in every session that uses Magenta.
     #[test]
     fn is_short() {
