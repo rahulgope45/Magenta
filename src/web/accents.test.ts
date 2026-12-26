@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { moved, paint, pieces, places, shifted, trimmed } from './accents.ts'
+import { moved, paint, pieces, places, typist } from './accents.ts'
 import type { Accent } from './generated/Accent.ts'
 
 const calm: Accent = { words: 'calm', nth: 1, italic: true }
@@ -70,11 +70,12 @@ test('an accent does not grow over what was put in front of it', () => {
   assert.equal(after('my calm', 'my cup is calm'), 'my cup is *calm*')
 })
 
-/** Types one change after the other. Each is the text after it and where the cursor is then. */
-const typing = (text: string, accents: Accent[], ...changes: [string, number][]) => {
-  let old = text, placed = places(text, accents)
-  for (const [next, caret] of changes) { placed = shifted(old, next, placed, caret); old = next }
-  return shown(old, trimmed(old, placed))
+/** Types one change after the other. Each is the text after it, where the cursor is then, and whether it was undone or redone. */
+const typing = (text: string, accents: Accent[], ...changes: [string, number, boolean?][]) => {
+  const field = typist(text, accents)
+  for (const [next, caret, history] of changes) field.typed(next, caret, history)
+  const next = changes.at(-1)![0]
+  return shown(next, field.accents(next)!)
 }
 test('the cursor says which of two equal words was typed or deleted', () => {
   assert.equal(typing('calm calm', [{ ...calm, nth: 2 }], ['calm', 0]), '*calm*')
@@ -85,4 +86,21 @@ test('the cursor says which of two equal words was typed or deleted', () => {
 test('a word that is deleted and written again letter by letter keeps its accent', () => {
   assert.equal(typing('be calm now', [calm], ['be cal now', 6], ['be  now', 3], ['be q now', 4], ['be qu now', 5]), 'be *qu* now')
   assert.equal(typing('be calm now', [calm], ['be  now', 3], ['be now', 2]), 'be now')
+})
+test('a whole text that is replaced leaves nothing on the new words', () => {
+  assert.equal(typing('Find your calm', [calm], ['B', 1], ['Br', 2], ['Bre', 3]), 'Bre')
+  assert.equal(typing('calm now', [calm], ['B', 1], ['Br', 2]), 'Br')
+  assert.equal(typing('calm', [calm], ['B', 1], ['Br', 2]), '*Br*', 'but a text that is all accent stays one')
+})
+test('an accent is gone once more than its words are deleted', () => {
+  assert.equal(typing('Find your calm', [calm], ['Find your ', 10], ['Find your', 9], ['Find you', 8], ['Find yout', 9], ['Find youth', 10]), 'Find youth')
+})
+test('words that come back have their whole accent again', () => {
+  const your: Accent[] = [{ words: 'your calm', nth: 1, italic: true }], price: Accent[] = [{ words: '$5', nth: 1, italic: true }]
+  assert.equal(typing('Find your calm', your, ['Find ', 5], ['Find your calm', 14, true], ['Find your calm!', 15]), 'Find *your calm*!')
+  assert.equal(typing('only $5 now', price, ['Only $5 now', 1], ['Only  now', 5], ['Only $5 now', 7]), 'Only *$5* now', 'when they are pasted')
+  assert.equal(typing('be calm', [calm], ['Be calm', 1], ['', 0], ['Be calm', 7, true]), 'Be *calm*', 'when an earlier change stays')
+})
+test('a text is only known to the one who typed it', () => {
+  assert.equal(typist('be calm', [calm]).accents('something else'), null)
 })

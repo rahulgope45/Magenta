@@ -27,7 +27,8 @@ export function Accents({ node, mark, tokens, styles, change, setPreview }: Prop
         const put = (props: { [key in keyof Look]: unknown }) => ({ accents: paint(text, node.accents, range, props) })
         const plain = () => void change(id, put({ font: null, weight: null, italic: null, color: null }))
         return (
-          <div key={`${range.start} ${range.end}`} role="group" aria-label={`Letters ${words}`}>
+          // Made anew for other words, so that what is still typed in a field is never saved on them.
+          <div key={`${range.start} ${words}`} role="group" aria-label={`Letters ${words}`}>
             <h3><span title={words}>“{words}”</span>{Object.keys(look).length > 0 && <button aria-label={`Make ${words} look like the rest`} title="Like the rest" onClick={plain}>×</button>}</h3>
             {(Object.entries(LOOK) as [keyof Look, Field][]).map(([key, field]) => (
               <Row key={key} field={field} label={`${words} ${field.label.toLowerCase()}`} value={look[key]} tokens={tokens} styles={styles}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { moved, places, shifted, trimmed, type Placed, type Writing } from './accents.ts'
+import { moved, typist, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
 import { Canvas, type Painted, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
@@ -38,28 +38,29 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const saved = useRef(tree)
   useLayoutEffect(() => { saved.current = tree }, [tree])
   const [mark, setMark] = useState<Mark | null>(null)
-  /** A text that is being typed in: the layer as it was, what was typed so far, and where its accents are by now. */
-  const written = useRef<{ node: Node; text: string; placed: Placed[] } | null>(null)
+  /** A text that is being typed in: the layer as it was, and who follows its accents. */
+  const written = useRef<{ node: Node; field: ReturnType<typeof typist> } | null>(null)
   const writing = useCallback((id: string): Writing => ({
     // Remembered, also when the field is gone in which they were selected.
     mark: (text, { start, end }) => {
       const words = text.slice(start, end)
       setMark((now) => (now?.id === id && now.start === start && now.end === end && now.words === words ? now : { id, start, end, words }))
     },
-    typing: (text, caret) => {
+    typing: (text, caret, history) => {
       const node = saved.current.branches.get(id)?.node
-      if (text === null || node?.type !== 'text') { written.current = null; return }
-      const old = written.current?.node === node ? written.current : { node, text: node.text, placed: places(node.text, node.accents) }
-      written.current = { node, text, placed: shifted(old.text, text, old.placed, caret) }
+      if (node?.type !== 'text') return
+      if (written.current?.node !== node) written.current = { node, field: typist(node.text, node.accents) }
+      written.current.field.typed(text, caret, history)
     },
+    fresh: () => { written.current = null },
   }), [])
   const change: Change = useCallback(async (id, props) => {
     const node = saved.current.branches.get(id)?.node
     // Accents stay on the words they were on, which Rust cannot know.
     const accents: { accents?: Accent[] } = {}
     if (node?.type === 'text' && node.accents.length && typeof props.text === 'string') {
-      const typed = written.current
-      accents.accents = typed?.node === node && typed.text === props.text ? trimmed(typed.text, typed.placed) : moved(node.text, props.text, node.accents)
+      const typed = written.current?.node === node ? written.current.field.accents(props.text) : null
+      accents.accents = typed ?? moved(node.text, props.text, node.accents)
     }
     const changed = Object.entries({ ...accents, ...props })
     if (!changed.length) { setPending(null); return true }

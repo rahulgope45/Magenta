@@ -78,8 +78,8 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .field [type='checkbox'] { margin: 0; accent-color: var(--accent); }
 /* As large as the text, or its box if that is larger, and `1em` more on each side. The letters stay where they are. */
 .letters { display: block; min-width: min-content; min-height: calc(100% + 2em); margin: -1em; padding: 1em; color: transparent; background-clip: text; -webkit-background-clip: text; background-repeat: no-repeat; pointer-events: none; }
-/* Not hidden with `visibility`, which would come back when the text is left out of a picture. */
-.over { position: absolute; inset: 0; color: transparent; pointer-events: none; }
+/* As wide as `.letters`, so that its lines break at the same words. Not hidden with `visibility`, which would come back when the text is left out of a picture. */
+.over { position: absolute; inset: -1em; min-width: min-content; padding: 1em; color: transparent; pointer-events: none; }
 /* Holds the shape that a frame is cut to, and takes no room. */
 .cut { position: absolute; width: 0; height: 0; }
 /* Under what is in the frame, because it comes first. The part of the picture that does not fit is cut off here. */

@@ -9,7 +9,7 @@ import { css, even, line } from './gradient.ts'
 import { address } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
 import { letters, resolve, type Styles, type Tokens } from './token.ts'
-import { isUndo, undoTyping } from './typing.ts'
+import { isHistory, isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
 
 type Layout = 'none' | 'row' | 'column'
@@ -62,8 +62,8 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
   }
   return (
     <textarea ref={field} data-id={node.id} className="typing" style={style} defaultValue={node.text} aria-label={node.name} spellCheck={false}
-      onFocus={() => edit.writing.typing(null, 0)}
-      onInput={({ currentTarget: { value, selectionEnd } }) => { edit.typed = value; edit.writing.typing(value, selectionEnd) }}
+      onFocus={() => edit.writing.fresh()}
+      onInput={(e) => { const { value, selectionEnd } = e.currentTarget; edit.typed = value; edit.writing.typing(value, selectionEnd, isHistory(e)) }}
       onSelect={({ currentTarget: { value, selectionStart: start, selectionEnd: end } }) => edit.writing.mark(value, { start, end })}
       onBlur={(e) => finish(e.currentTarget.value)}
       onPointerDown={(e) => e.stopPropagation()}

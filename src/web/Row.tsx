@@ -56,9 +56,9 @@ export function Typed({ field, label, value, usual, writing, save }: Pick<Contro
   const props = {
     placeholder: usual === undefined ? undefined : String(usual),
     'aria-label': label, 'aria-invalid': refused !== null, spellCheck: false, value: undone ? saved : draft ?? saved,
-    onFocus: () => writing?.typing(null, 0),
+    onFocus: () => writing?.fresh(),
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      writing?.typing(e.currentTarget.value, e.currentTarget.selectionEnd ?? 0)
+      writing?.typing(e.currentTarget.value, e.currentTarget.selectionEnd ?? 0, isHistory(e))
       if (draft === null || undone) start.current = saved
       setDraft(e.currentTarget.value)
       setUndone(isHistory(e) && e.currentTarget.value === start.current)
@@ -70,7 +70,7 @@ export function Typed({ field, label, value, usual, writing, save }: Pick<Contro
     onKeyDown: (e: KeyboardEvent) => {
       if (e.nativeEvent.isComposing) return
       const command = e.ctrlKey || e.metaKey
-      if (e.key === 'Escape') forget()
+      if (e.key === 'Escape') { forget(); writing?.fresh() }
       else if (e.key === 'Enter' && (field.kind !== 'lines' || command)) { e.preventDefault(); void keep() }
       // Undoes the typing if there is any. Otherwise the last change, as everywhere else.
       else if (isUndo(e) && draft !== null && (e.shiftKey || !(undone || draft === saved))) undoTyping(e)
