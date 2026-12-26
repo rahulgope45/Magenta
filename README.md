@@ -1,3 +1,5 @@
+<img src="assets/icon/magenta.svg" width="160" alt="A crooked magenta witch hat, drawn by hand">
+
 # Magenta
 
 A desktop design app for Linux, shared by you and your coding agent. The agent draws in the design you have open and checks its own work. You watch, change things by hand, and undo what you do not like.
