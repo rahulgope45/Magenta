@@ -13,6 +13,18 @@ const MAX_SCALE: f64 = 2.0;
 /// Room around the design, so that its edges and shadows are in the picture.
 const MARGIN: f64 = 32.0;
 
+/// The longest side of the picture on a card, in pixels: a card is up to 320 px wide, on a screen with twice as many.
+const CARD_SIDE: f64 = 640.0;
+
+/// The height of what is shown for its width. With the room around it, that is a card of 4 to 3.
+const CARD_SHAPE: f64 = 0.77;
+
+/// At least this much of a page is shown, in px, so that a phone is whole.
+const CARD_HEIGHT: f64 = 900.0;
+
+/// The room around the design on a card, as a part of its longer side.
+const CARD_MARGIN: f64 = 0.04;
+
 /// What was drawn, by the id of its node. Nodes that were not drawn are missing.
 pub type Drawing = BTreeMap<String, Drawn>;
 
@@ -194,11 +206,37 @@ impl Doc {
         }
     }
 
+    /// What to show of the design on a small card: everything, but only the top of what is high.
+    ///
+    /// # Errors
+    /// When nothing can be seen.
+    pub fn card(&self, drawing: &Drawing) -> Result<Crop, EditError> {
+        let all = self.visible(None, drawing)?;
+        let (w, whole) = (all.right - all.left, all.bottom - all.top);
+        let h = whole.min(CARD_HEIGHT.max(w * CARD_SHAPE));
+        let margin = (w.max(h) * CARD_MARGIN).ceil();
+        let (x, y) = ((all.left - margin).floor(), (all.top - margin).floor());
+        // Without room under what goes on there.
+        let bottom = if h < whole { 0.0 } else { margin };
+        let (w, h) = ((all.right + margin).ceil() - x, (all.top + h + bottom).ceil() - y);
+        let scale = MAX_SCALE.min(CARD_SIDE / w.max(h));
+        Ok(Crop { x, y, w, h, scale })
+    }
+
     /// The part of the design to show: one node with what is in it, or everything.
     ///
     /// # Errors
     /// When the node does not exist, or nothing can be seen.
     pub fn crop(&self, node: Option<&str>, drawing: &Drawing) -> Result<Crop, EditError> {
+        let all = self.visible(node, drawing)?;
+        let (x, y) = ((all.left - MARGIN).floor(), (all.top - MARGIN).floor());
+        let (w, h) = ((all.right + MARGIN).ceil() - x, (all.bottom + MARGIN).ceil() - y);
+        let scale = MAX_SCALE.min(MAX_SIDE / w.max(h));
+        Ok(Crop { x, y, w, h, scale })
+    }
+
+    /// Around all that can be seen of one node with what is in it, or of everything.
+    fn visible(&self, node: Option<&str>, drawing: &Drawing) -> Result<Rect, EditError> {
         let asked_for = node.map(|id| self.find(id).map(Node::id)).transpose()?;
         let mut left: Vec<(&Id, Option<Rect>, f64)> = match asked_for {
             Some(id) => vec![(id, None, 0.0)],
@@ -223,11 +261,6 @@ impl Doc {
             let clip = if node.cuts() { Some(seen) } else { clip };
             left.extend(node.children().iter().map(|child| (child, clip, blur)));
         }
-        let all =
-            all.ok_or_else(|| EditError::Batch("there is nothing to see. Is the opacity of everything 0?".to_owned()))?;
-        let (x, y) = ((all.left - MARGIN).floor(), (all.top - MARGIN).floor());
-        let (w, h) = ((all.right + MARGIN).ceil() - x, (all.bottom + MARGIN).ceil() - y);
-        let scale = MAX_SCALE.min(MAX_SIDE / w.max(h));
-        Ok(Crop { x, y, w, h, scale })
+        all.ok_or_else(|| EditError::Batch("there is nothing to see. Is the opacity of everything 0?".to_owned()))
     }
 }

@@ -955,6 +955,41 @@ fn the_crop_holds_words_outside_of_their_box_and_is_never_empty() {
     );
 }
 
+/// The picture on a card is small, so of a long page only the top is worth showing.
+#[test]
+fn a_card_shows_what_a_screen_shows_first() {
+    let of = |w: f64, h: f64| {
+        let doc = build(&json!({}), vec![frame("a", None, json!({}))]);
+        let Crop { x, y, w, h, scale } = doc
+            .card(&drawn(json!({ "a": [0, 0, w, h] }), json!({})))
+            .expect("crops");
+        (x, y, w, h, scale)
+    };
+    assert_eq!(
+        of(1000.0, 5000.0),
+        (-40.0, -40.0, 1080.0, 940.0, 640.0 / 1080.0),
+        "a long page: at least 900 px"
+    );
+    let (_, _, w, h, _) = of(2000.0, 5000.0);
+    assert_eq!((w, h), (2160.0, 1620.0), "a large page: as much as fills the card");
+    assert_eq!(
+        of(400.0, 800.0),
+        (-32.0, -32.0, 464.0, 864.0, 640.0 / 864.0),
+        "a phone: whole"
+    );
+    assert_eq!(of(4000.0, 500.0).2, 4320.0, "pages side by side: all of them");
+    assert_eq!(of(50.0, 50.0).4, 2.0, "an icon is not blown up more than that");
+    let empty = Doc::empty("Empty")
+        .expect("has a name")
+        .card(&drawn(json!({}), json!({})));
+    assert!(
+        empty
+            .expect_err("nothing to see")
+            .to_string()
+            .contains("nothing to see")
+    );
+}
+
 /// Checks 5,000 nodes or more, which has to take less than 200 ms.
 fn check_in_time(what: &str, ops: Vec<Value>, boxes: Value, lines: Value) -> Findings {
     let (doc, drawing) = (build(&json!({}), ops), drawn(boxes, lines));

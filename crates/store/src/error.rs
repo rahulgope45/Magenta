@@ -22,6 +22,8 @@ pub enum StoreError {
     Damaged { name: DesignName, source: EditError },
     #[error("\"{0}\" was changed by another program, so nothing was saved. Go back to the list and open it again.")]
     ChangedOutside(DesignName),
+    #[error("\"{name}\" could not be moved to the trash, so it is still here. {reason}")]
+    NotDeleted { name: DesignName, reason: String },
     /// Why a picture was not kept or cannot be shown.
     #[error("{0}")]
     Picture(String),

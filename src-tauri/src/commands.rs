@@ -1,20 +1,23 @@
 //! What the window can ask for. All of it runs off the main thread, so saving never freezes the window.
 
 use crate::{
-    Closing, MAIN, pictures,
+    Closing, MAIN,
+    look::Look,
+    pictures,
     state::{Current, State},
 };
 use magenta_store::{DesignInfo, Pictures};
 use serde_json::Value;
 use std::{
     panic::{self, AssertUnwindSafe},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use tauri::{
-    AppHandle, Emitter, Manager, State as Managed,
+    AppHandle, Emitter, Manager, State as Managed, async_runtime,
     ipc::{InvokeBody, Request},
 };
+use webkit2gtk::gio::{self, Cancellable, prelude::FileExt};
 
 /// Tells the window to ask for the design again. Carries no data: Tauri's events are for small messages.
 const CHANGED: &str = "design-changed";
@@ -25,7 +28,7 @@ type Shared<'a> = Managed<'a, Mutex<State>>;
 /// and Tauri sends nothing back when a command panics.
 ///
 /// After a panic the lock stays unusable, so everything later is refused too. Every saved change is on disk by then.
-fn with<T>(state: &Mutex<State>, run: impl FnOnce(&mut State) -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn with<T>(state: &Mutex<State>, run: impl FnOnce(&mut State) -> Result<T, String>) -> Result<T, String> {
     let answer = panic::catch_unwind(AssertUnwindSafe(|| state.lock().ok().map(|mut state| run(&mut state))));
     answer.ok().flatten().unwrap_or_else(|| {
         Err("Something went wrong in Magenta. Close it and start it again; your work is saved.".to_owned())
@@ -67,6 +70,46 @@ pub fn create_design(app: AppHandle, state: Shared<'_>, name: String) -> Result<
 #[tauri::command(async)]
 pub fn open_design(app: AppHandle, state: Shared<'_>, name: String) -> Result<(), String> {
     change(&app, &state, |state| state.open(&name))
+}
+
+#[tauri::command(async)]
+pub fn rename_design(state: Shared<'_>, name: String, to: String) -> Result<(), String> {
+    with(&state, |state| state.rename(&name, &to))
+}
+
+#[tauri::command(async)]
+pub fn duplicate_design(state: Shared<'_>, name: String) -> Result<(), String> {
+    with(&state, |state| state.duplicate(&name))
+}
+
+#[tauri::command(async)]
+pub fn delete_design(state: Shared<'_>, name: String) -> Result<(), String> {
+    with(&state, |state| state.delete(&name, to_the_trash))
+}
+
+/// The trash of the desktop, where the user can also put it back.
+fn to_the_trash(file: &Path) -> Result<(), String> {
+    let moved = gio::File::for_path(file).trash(None::<&Cancellable>);
+    moved.map_err(|error| error.message().to_owned())
+}
+
+/// Draws the small picture of a design in the list again. False if there is nothing to draw.
+///
+/// On a thread of its own, because it waits for the commands of the hidden window. The threads for commands are as many
+/// as the computer has processors, so with one of them it would wait for itself.
+#[tauri::command]
+pub async fn draw_preview(app: AppHandle, name: String) -> Result<bool, String> {
+    let draw = move || {
+        let state = app.state::<Mutex<State>>();
+        let Some(design) = with(&state, |state| state.draw(&name))? else {
+            return Ok(false);
+        };
+        // The user can go on meanwhile.
+        let png = app.state::<Look>().card(&app, design.doc.clone())?;
+        with(&state, |state| state.drawn(&design, &png))?;
+        Ok(true)
+    };
+    async_runtime::spawn_blocking(draw).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command(async)]

@@ -40,6 +40,7 @@ impl Folder {
                 source,
             },
         })?;
+        self.forget_preview(&name);
         let file = DesignFile { path, text };
         Ok(Session::new(name, doc, file))
     }

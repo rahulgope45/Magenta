@@ -15,6 +15,9 @@ use std::{
 /// Hidden, and so never listed as a design.
 const LOCK: &str = ".lock";
 
+/// Holds the small pictures of the designs. Hidden, because they can all be drawn again.
+const PREVIEWS: &str = ".previews";
+
 /// The latest date JavaScript can show. It throws an error for a later one.
 const LAST_DATE: u128 = 8_640_000_000_000_000;
 
@@ -24,6 +27,17 @@ pub struct DesignInfo {
     pub name: DesignName,
     /// When the file last changed, in milliseconds since 1970.
     pub modified: u64,
+    pub preview: Preview,
+}
+
+/// The small picture of a design in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Preview {
+    None,
+    /// The design has changed since it was drawn.
+    Old,
+    New,
 }
 
 /// `~/Magenta`, or the folder in `MAGENTA_DIR`, for trying things out without touching real designs.
@@ -88,6 +102,14 @@ impl Folder {
         self.path.join(name.file_name())
     }
 
+    pub(crate) fn previews(&self) -> PathBuf {
+        self.path.join(PREVIEWS)
+    }
+
+    pub(crate) fn preview_of(&self, name: &DesignName) -> PathBuf {
+        self.previews().join(format!("{name}.png"))
+    }
+
     /// Every design, the last changed first. Damaged ones too: they are only found out when opened.
     ///
     /// # Errors
@@ -96,27 +118,31 @@ impl Folder {
         let doing = || StoreError::io(format!("read the designs folder {}", self.path.display()));
         let mut designs = Vec::new();
         for entry in fs::read_dir(&self.path).map_err(doing())? {
-            designs.extend(design_info(&entry.map_err(doing())?.path()));
+            designs.extend(self.design_info(&entry.map_err(doing())?.path()));
         }
         designs.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
         Ok(designs)
     }
-}
 
-/// Nothing for a file that is not a design, or that went away while the list was made.
-fn design_info(path: &Path) -> Option<DesignInfo> {
-    let name = path.file_name()?.to_str()?.strip_suffix(".json")?;
-    let name = DesignName::try_from(name.to_owned()).ok()?;
-    let data = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
-    let modified = data
-        .modified()
-        .ok()?
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default();
-    Some(DesignInfo {
-        name,
-        modified: modified.as_millis().min(LAST_DATE) as u64,
-    })
+    /// Nothing for a file that is not a design, or that went away while the list was made.
+    fn design_info(&self, path: &Path) -> Option<DesignInfo> {
+        let name = path.file_name()?.to_str()?.strip_suffix(".json")?;
+        let name = DesignName::try_from(name.to_owned()).ok()?;
+        let data = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
+        let modified = data.modified().ok()?;
+        // See `save_preview`.
+        let preview = match fs::metadata(self.preview_of(&name)).and_then(|data| data.modified()) {
+            Ok(drawn) if drawn == modified => Preview::New,
+            Ok(_) => Preview::Old,
+            Err(_) => Preview::None,
+        };
+        let modified = modified.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+        Some(DesignInfo {
+            name,
+            modified: modified.as_millis().min(LAST_DATE) as u64,
+            preview,
+        })
+    }
 }
 
 /// Replaces the file in one step. After a crash or on a full disk, the old file is still whole.
@@ -181,22 +207,30 @@ impl Temporary {
 
     /// Gives the file its name, if nothing has that name yet.
     pub(crate) fn link(&self, path: &Path) -> io::Result<()> {
-        // Unlike a rename, a second name for the same file never replaces anything.
-        match fs::hard_link(&self.0, path) {
-            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
-                // Some file systems, such as those on USB sticks, have no second names. Looking first is the best left.
-                if fs::symlink_metadata(path).is_ok() {
-                    return Err(io::ErrorKind::AlreadyExists.into());
-                }
-                fs::rename(&self.0, path)?;
-            }
-            linked => linked?,
-        }
-        // Before the flush, so that a power cut later does not bring the hidden name back.
-        let _ = fs::remove_file(&self.0);
-        flush_folder(path);
-        Ok(())
+        move_new(&self.0, path)
     }
+}
+
+/// Gives a file another name in the same folder, if nothing has that name yet.
+///
+/// # Errors
+/// Fails with `AlreadyExists` when the name is taken, also by a link that leads nowhere.
+pub(crate) fn move_new(from: &Path, to: &Path) -> io::Result<()> {
+    // Unlike a rename, a second name for the same file never replaces anything.
+    match fs::hard_link(from, to) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
+            // Some file systems, such as those on USB sticks, have no second names. Looking first is the best left.
+            if fs::symlink_metadata(to).is_ok() {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            fs::rename(from, to)?;
+        }
+        linked => linked?,
+    }
+    // Before the flush, so that a power cut later does not bring the old name back.
+    let _ = fs::remove_file(from);
+    flush_folder(to);
+    Ok(())
 }
 
 impl Drop for Temporary {
