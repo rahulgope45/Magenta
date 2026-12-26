@@ -5,7 +5,7 @@ use crate::{
     doc::{Doc, Style, StyleValue, styles},
     drawing::{Area, Drawing, Rect},
     error::EditError,
-    fill::Fill,
+    fill::{Fill, Gradient},
     node::{FrameNode, Layout, Node, TextNode, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
@@ -95,10 +95,11 @@ impl Neighbor<'_> {
     }
 }
 
-/// Where a node with everything in it paints something that hides words, and where its own words are.
+/// Where a node with everything in it paints something that hides words or has a border, and where its own words are.
 #[derive(Default)]
 struct Painted {
     fills: Vec<Rect>,
+    borders: Vec<Rect>,
     words: Vec<Rect>,
 }
 
@@ -107,6 +108,19 @@ impl Painted {
     fn hides_words_of(&self, below: &Self) -> bool {
         let mut over = self.fills.iter().chain(&self.words);
         over.any(|over| below.words.iter().any(|words| over.overlap(*words).is_some()))
+    }
+
+    /// A label that is too long for its button, unless it is on a card of its own.
+    fn has_loose_words_on_edge(&self, below: Rect) -> bool {
+        let on_a_card = |words: Rect| self.fills.iter().any(|fill| fill.contains(words));
+        self.words
+            .iter()
+            .any(|words| words.crosses(below) && !on_a_card(*words))
+    }
+
+    fn has_border_through_words_of(&self, below: &Self) -> bool {
+        let mut borders = self.borders.iter();
+        borders.any(|border| below.words.iter().any(|words| words.crosses(*border)))
     }
 }
 
@@ -218,7 +232,7 @@ impl Doc {
         if let Some((frame, room)) = parent.and_then(|frame| Some((frame, self.area(&frame.id, drawing)?))) {
             let beyond = room.beyond(area);
             // A drawing may be cut off, but not words. In a row or column it is more likely that there is no room.
-            let placed = frame.layout == Layout::None && frame.clip.cuts() && room.overlap(area).is_some();
+            let placed = frame.layout == Layout::None && frame.clip.cuts() && room.shows_some_of(area);
             let on_purpose = || (node.is_artwork() || placed) && self.painted_in(node, drawing).words.is_empty();
             if beyond != [None; 4] && !on_purpose() {
                 findings.add(Check::Overflow, node.id(), || {
@@ -266,7 +280,7 @@ impl Doc {
                         node,
                         area,
                         asked_for,
-                        is_drawing: node.is_artwork() || !pages && self.has_no_edge(node),
+                        is_drawing: node.is_artwork() || !pages && self.has_no_edge(node, drawing),
                         painted: OnceCell::new(),
                     })
                 })
@@ -289,9 +303,8 @@ impl Doc {
                     let is_mistake = if pages || !(paints.words.is_empty() || under_it.words.is_empty()) {
                         partly
                     } else {
-                        // A label that is too long for its button, unless it is on a card of its own.
-                        let on_a_card = self.has_fill(above) || above.glass() > 0.0;
-                        partly && !on_a_card && paints.words.iter().any(|words| words.crosses(bottom))
+                        partly
+                            && (paints.has_loose_words_on_edge(bottom) || paints.has_border_through_words_of(under_it))
                     };
                     if !(is_mistake || paints.hides_words_of(under_it)) {
                         continue;
@@ -324,6 +337,9 @@ impl Doc {
             } else if self.has_fill(node) || node.glass() > 0.0 {
                 painted.fills.extend(area);
             }
+            if matches!(node, Node::Frame(frame) if self.shows(&frame.stroke)) && !node.is_artwork() {
+                painted.borders.extend(area);
+            }
             let clip = match (node, area) {
                 (Node::Frame(_), None) if node.cuts() => continue,
                 (Node::Frame(_), Some(area)) if node.cuts() => Some(area),
@@ -334,20 +350,35 @@ impl Doc {
         painted
     }
 
-    /// Nobody sees where its box ends: a path, a glow that fades out, or a frame with nothing but those.
-    fn has_no_edge(&self, node: &Node) -> bool {
+    /// Nobody sees where its box ends: a path, artwork, a glow that fades out, or a frame with nothing but those.
+    fn has_no_edge(&self, node: &Node, drawing: &Drawing) -> bool {
+        if node.opacity() == 0.0 {
+            return true;
+        }
         let frame = match node {
             Node::Vector(_) => return true,
             Node::Text(_) => return false,
             Node::Frame(frame) => frame,
         };
-        let fades = |fill: &Fill| self.colors(fill).any(|color| !shows(color));
+        if node.is_artwork() {
+            return self.painted_in(node, drawing).words.is_empty();
+        }
         let has_box = frame.glass.get() > 0.0
             || frame.picture.is_some()
             || self.shows(&frame.stroke)
             || !frame.shadows.is_empty()
-            || frame.fill.as_ref().is_some_and(|fill| !fades(fill));
-        !has_box && frame.children.iter().all(|id| self.has_no_edge(&self.nodes[id]))
+            || self.shows(&frame.fill) && !frame.fill.as_ref().is_some_and(|fill| self.fades_out(fill));
+        !has_box
+            && frame
+                .children
+                .iter()
+                .all(|id| self.has_no_edge(&self.nodes[id], drawing))
+    }
+
+    /// Clear from some way out of its middle. A linear one still has sides.
+    fn fades_out(&self, fill: &Fill) -> bool {
+        matches!(fill, Fill::Gradient(Gradient::Radial(_)))
+            && self.colors(fill).last().is_some_and(|color| !shows(color))
     }
 
     fn is_visible(&self, frame: &FrameNode) -> bool {

@@ -26,9 +26,9 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 
 **Artwork** is a layer with blur, a blend mode, a shape it is cut to, or a rotation that is not a quarter turn. Such layers lie over each other and stick out on purpose. Of a tilted layer only the upright box around it is measured, so what is in it cannot be compared.
 
-**A drawing** is artwork, a vector, a glow that fades out, or a frame with nothing but those. Nobody sees where its box ends, so a label may lie on its edge.
+**A drawing** is artwork, a vector, a glow that fades out, or a frame with nothing but those. Nobody sees where its box ends, so a label may lie on its edge. A glow is a radial gradient whose last color is clear: a linear one still has sides.
 
-**A card over a box:** a frame with its own fill or glass may lie over the edge of a box without words, such as a sun. Without them, what counts is the words in it: they are reported if they cross the edge of the box, and the empty part of their frame is not.
+**A card over a box:** words may lie over the edge of a box without any, such as a sun, when they are on a fill or glass of their own, however deep in the layer that is. Other words are reported if they cross the edge of the box, and the empty part of their frame is not. A border through words is reported too, whichever of the two was drawn first.
 
 **The top level** is stricter: pages without words should not lie over each other either.
 
