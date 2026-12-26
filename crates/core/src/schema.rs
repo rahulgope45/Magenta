@@ -133,6 +133,22 @@ mod tests {
     }
 
     #[test]
+    fn accents_have_the_properties_and_defaults_of_the_format() {
+        let described = &schema()["$defs"]["accent"];
+        let mut text = smallest("text");
+        text.insert("accents".to_owned(), json!([{ "words": "T", "nope": 1 }]));
+        let error = serde_json::from_value::<Node>(Value::Object(text))
+            .expect_err("unknown")
+            .to_string();
+        assert_eq!(keys(&described["properties"]), expected(&error));
+        assert_eq!(described["properties"]["nth"]["default"], 1);
+        assert_eq!(
+            (&described["required"], &described["additionalProperties"]),
+            (&json!(["words"]), &json!(false))
+        );
+    }
+
+    #[test]
     fn text_styles_have_the_properties_and_defaults_of_the_format() {
         let described = &schema()["$defs"]["textStyle"];
         let written = serde_json::to_value(TextStyle::default()).expect("serializes");
@@ -187,6 +203,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 9_500, "{length} characters");
+        assert!(length < 10_500, "{length} characters");
     }
 }

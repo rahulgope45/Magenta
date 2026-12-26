@@ -176,13 +176,32 @@
       "required": ["color"],
       "additionalProperties": false
     },
+    "font": { "type": "string" },
+    "weight": { "type": "integer", "minimum": 100, "maximum": 900 },
+    "letterSpacing": { "type": "number", "minimum": -0.5, "maximum": 2, "description": "A part of size: -0.02 suits large headlines, 0.08 small capitals." },
+    "accent": {
+      "type": "object",
+      "description": "Needs a font, weight, italic or color. The rest is as in the text.",
+      "properties": {
+        "words": { "type": "string", "minLength": 1, "description": "Exactly as in the text; one letter will do." },
+        "nth": { "type": "integer", "minimum": 1, "default": 1, "description": "Which one, if there are several." },
+        "font": { "$ref": "#/$defs/font" },
+        "weight": { "$ref": "#/$defs/weight" },
+        "italic": { "type": "boolean" },
+        "color": { "$ref": "#/$defs/color" }
+      },
+      "required": ["words"],
+      "additionalProperties": false
+    },
     "textStyle": {
       "type": "object",
       "properties": {
-        "font": { "type": "string", "default": "Inter" },
+        "font": { "$ref": "#/$defs/font", "default": "Inter" },
         "size": { "$ref": "#/$defs/measure", "default": 16 },
-        "weight": { "type": "integer", "minimum": 100, "maximum": 900, "default": 400 },
-        "lineHeight": { "type": "number", "exclusiveMinimum": 0, "default": 1.4 }
+        "weight": { "$ref": "#/$defs/weight", "default": 400 },
+        "lineHeight": { "type": "number", "exclusiveMinimum": 0, "default": 1.4 },
+        "letterSpacing": { "$ref": "#/$defs/letterSpacing", "default": 0 },
+        "italic": { "type": "boolean", "default": false }
       },
       "additionalProperties": false
     },
@@ -254,18 +273,27 @@
         "color": { "$ref": "#/$defs/fill", "default": "#1A1A1A" },
         "style": {
           "type": "string",
-          "description": "The name of a text style, instead of font, size, weight and lineHeight."
+          "description": "The name of a text style, instead of the properties a style has."
         },
-        "font": { "type": "string", "default": "Inter" },
+        "font": { "$ref": "#/$defs/font", "default": "Inter" },
         "size": { "$ref": "#/$defs/measure", "default": 16 },
-        "weight": { "type": "integer", "minimum": 100, "maximum": 900, "default": 400 },
+        "weight": { "$ref": "#/$defs/weight", "default": 400 },
         "lineHeight": {
           "type": "number",
           "exclusiveMinimum": 0,
           "default": 1.4,
           "description": "A multiple of size."
         },
-        "textAlign": { "enum": ["left", "center", "right"], "default": "left" }
+        "letterSpacing": { "$ref": "#/$defs/letterSpacing", "default": 0 },
+        "italic": { "type": "boolean", "default": false },
+        "textAlign": { "enum": ["left", "center", "right"], "default": "left" },
+        "accents": {
+          "type": "array",
+          "maxItems": 50,
+          "default": [],
+          "description": "Words that look different from the rest, such as one word of a headline.",
+          "items": { "$ref": "#/$defs/accent" }
+        }
       },
       "required": ["id", "type", "name", "text"],
       "additionalProperties": false

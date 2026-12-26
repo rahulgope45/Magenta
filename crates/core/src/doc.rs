@@ -20,9 +20,9 @@ use std::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Version;
 
-/// The first had no text styles, the second no gradients, and the third no blur, blending, rotation, glass or shapes to
-/// clip to.
-const VERSION: u64 = 5;
+/// The first had no text styles, the second no gradients, the third no blur, blending, rotation, glass or shapes to clip
+/// to, the fourth no pictures, and the fifth no letter spacing, italics or accents.
+const VERSION: u64 = 6;
 
 /// Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take over 4 s, and 6,000 freeze the window.
 const MAX_DEPTH: usize = 500;
@@ -327,7 +327,13 @@ pub(crate) fn styles<'a>(node: &'a Node) -> Vec<Style<'a>> {
         }
         Node::Text(n) => {
             let size = n.size.iter().map(|size| measure("size", size));
-            filled("color", Some(&n.color)).chain(size).collect()
+            let accents = n.accents.iter().enumerate().filter_map(|(i, accent)| {
+                Some(Style {
+                    property: format!("accents[{i}].color").into(),
+                    value: StyleValue::Color(accent.color.as_ref()?),
+                })
+            });
+            filled("color", Some(&n.color)).chain(size).chain(accents).collect()
         }
         Node::Vector(n) => filled("fill", n.fill.as_ref())
             .chain(filled("stroke", n.stroke.as_ref()))
@@ -363,10 +369,10 @@ mod tests {
         let text = doc.to_json();
         assert_eq!(
             serde_json::from_str::<Value>(&text).expect("json"),
-            json!({ "version": 5, "name": "Untitled", "tokens": {}, "textStyles": {}, "roots": [], "nodes": {} })
+            json!({ "version": 6, "name": "Untitled", "tokens": {}, "textStyles": {}, "roots": [], "nodes": {} })
         );
         assert!(
-            text.ends_with("}\n") && text.contains("\n  \"version\": 5"),
+            text.ends_with("}\n") && text.contains("\n  \"version\": 6"),
             "readable, one property per line: {text}"
         );
         assert_eq!(Doc::from_json(&text).expect("loads"), doc);
@@ -405,7 +411,7 @@ mod tests {
         let error = Doc::from_json(r#"{ "version": 1"#).expect_err("cut off").to_string();
         assert!(error.starts_with("This is not a valid Magenta document"), "{error}");
         let mut newer = doc(&[], json!({}));
-        newer["version"] = json!(6);
+        newer["version"] = json!(7);
         assert!(refused(&newer).contains("newer version of Magenta"));
         newer["version"] = json!(0);
         assert!(refused(&newer).contains("0 is not a version"));
@@ -415,10 +421,10 @@ mod tests {
     #[test]
     fn a_newer_file_says_so_before_anything_else() {
         let mut newer = doc(&["a"], json!({ "a": { "id": "a", "name": "A", "type": "ellipse" } }));
-        newer["version"] = json!(6);
+        newer["version"] = json!(7);
         newer["components"] = json!({});
         assert!(
-            refused(&newer).contains("version 6 needs a newer version of Magenta"),
+            refused(&newer).contains("version 7 needs a newer version of Magenta"),
             "{}",
             refused(&newer)
         );

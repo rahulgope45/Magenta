@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { fitting, SHADOW, typed, type Field } from './fields.ts'
+import type { Writing } from './accents.ts'
+import { fitting, FONTS, SHADOW, typed, type Field } from './fields.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shadow } from './generated/Shadow.ts'
@@ -21,12 +22,16 @@ type Control = {
   show: (value: unknown) => void
   /** Hears when a color or gradient is opened, and closed. */
   opened?: (open: boolean) => void
+  /** What it is when it has no value of its own. */
+  usual?: string | number | boolean | undefined
+  /** For the words of a text. */
+  writing?: Writing | undefined
 }
 
 const NEW_SHADOW: Shadow = { x: 0, y: 4, blur: 16, spread: 0, color: '#00000033' }
 
 /** A field to type in. What is typed stays here until Enter or leaving the field, and longer if it is refused. */
-export function Typed({ field, label, value, save }: Pick<Control, 'field' | 'label' | 'value' | 'save'>) {
+export function Typed({ field, label, value, usual, writing, save }: Pick<Control, 'field' | 'label' | 'value' | 'usual' | 'writing' | 'save'>) {
   const saved = value === undefined ? '' : String(value)
   const [draft, setDraft] = useState<string | null>(null)
   /** The saved value at the time the draft was refused. */
@@ -49,8 +54,11 @@ export function Typed({ field, label, value, save }: Pick<Control, 'field' | 'la
     else setRefused(saved)
   }
   const props = {
+    placeholder: usual === undefined ? undefined : String(usual),
     'aria-label': label, 'aria-invalid': refused !== null, spellCheck: false, value: undone ? saved : draft ?? saved,
+    onFocus: () => writing?.fresh(),
     onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      writing?.typing(e.currentTarget.value, e.currentTarget.selectionEnd ?? 0, isHistory(e))
       if (draft === null || undone) start.current = saved
       setDraft(e.currentTarget.value)
       setUndone(isHistory(e) && e.currentTarget.value === start.current)
@@ -62,17 +70,26 @@ export function Typed({ field, label, value, save }: Pick<Control, 'field' | 'la
     onKeyDown: (e: KeyboardEvent) => {
       if (e.nativeEvent.isComposing) return
       const command = e.ctrlKey || e.metaKey
-      if (e.key === 'Escape') forget()
+      if (e.key === 'Escape') { forget(); writing?.fresh() }
       else if (e.key === 'Enter' && (field.kind !== 'lines' || command)) { e.preventDefault(); void keep() }
       // Undoes the typing if there is any. Otherwise the last change, as everywhere else.
       else if (isUndo(e) && draft !== null && (e.shiftKey || !(undone || draft === saved))) undoTyping(e)
     },
   }
-  return field.kind === 'lines' ? <textarea {...props} rows={3} /> : <input {...props} />
+  return field.kind === 'lines' ? <textarea {...props} rows={3} onSelect={({ currentTarget: { value: text, selectionStart: start, selectionEnd: end } }) => writing?.mark(text, { start, end })} /> : <input {...props} />
 }
 
-/** A short list next to a field: its tokens, or hug and fill. */
+/** A short list next to a field: its tokens, the fonts that come with the app, or hug and fill. */
 function Choices({ field, label, value, tokens, save }: Control) {
+  if (field.kind === 'font') {
+    const chosen = FONTS.find((font) => font === value) ?? ''
+    return (
+      <select className="more" aria-label={`${label}: included`} title="Fonts that come with Magenta" value={chosen} onChange={(e) => void save(e.currentTarget.value)}>
+        {!chosen && <option value="" disabled>Another font</option>}
+        {FONTS.map((font) => <option key={font}>{font}</option>)}
+      </select>
+    )
+  }
   const fit = fitting(field, tokens), size = field.kind === 'size'
   if (!size && !fit.length) return null
   const chosen = typeof value === 'string' && (size || value.startsWith('$')) ? value : ''
@@ -125,6 +142,13 @@ export function Row({ children, open: first = false, ...control }: Control & { c
           {typeof value === 'object' && <option value="shape">to a shape</option>}
         </select>
       )
+        : field.kind === 'yes' ? (
+          <select aria-label={label} value={String(value ?? '')} onChange={(e) => void save(e.currentTarget.value ? e.currentTarget.value === 'true' : null)}>
+            {control.usual !== undefined && <option value="">like the rest</option>}
+            <option value="false">no</option>
+            <option value="true">yes</option>
+          </select>
+        )
         : field.kind === 'choice' ? (
           <select aria-label={label} value={String(value)} onChange={(e) => void save(e.currentTarget.value)}>
             {field.options.map((word) => <option key={word}>{word}</option>)}

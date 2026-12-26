@@ -5,26 +5,44 @@ import { lines, type Word } from './lines.ts'
 export function measure(): Record<string, Drawn> {
   const drawing: Record<string, Drawn> = {}
   for (const el of document.querySelectorAll('[data-id]')) {
-    const { x, y, width: w, height: h } = el.getBoundingClientRect(), node = (el.querySelector(':scope > .letters') ?? el).firstChild
-    drawing[el.getAttribute('data-id')!] = { x, y, w, h, text: node instanceof Text ? written(el, node, y) : null }
+    const { x, y, width: w, height: h } = el.getBoundingClientRect(), nodes = el.hasAttribute('data-text') ? pieces(el) : []
+    drawing[el.getAttribute('data-id')!] = { x, y, w, h, text: nodes.length ? written(el, nodes, y) : null }
   }
   return drawing
 }
 
-function written(el: Element, node: Text, top: number): Drawn['text'] {
+/** The parts of a text, which has more than one when some of its words look different. */
+function pieces(el: Element): Text[] {
+  // With a gradient there can be a second copy.
+  const walk = document.createTreeWalker(el.querySelector(':scope > .letters') ?? el, NodeFilter.SHOW_TEXT), found: Text[] = []
+  while (walk.nextNode()) found.push(walk.currentNode as Text)
+  return found
+}
+
+function written(el: Element, nodes: Text[], top: number): Drawn['text'] {
+  const text = nodes.map((node) => node.data).join('')
   // What is measured of a word is the upright box around it, which says nothing about lines.
   if (el.closest('[data-turned]')) {
     const { x, width } = el.getBoundingClientRect()
-    return { x, w: width, lines: Number(/\S/.test(node.data)), lastWordAlone: false, turned: true }
+    return { x, w: width, lines: Number(/\S/.test(text)), lastWordAlone: false, turned: true }
+  }
+  /** Where a letter is. A word can start in one part and end in another. */
+  const at = (index: number, end: boolean): [Text, number] => {
+    for (const node of nodes) {
+      if (end ? index <= node.length : index < node.length) return [node, index]
+      index -= node.length
+    }
+    const last = nodes.at(-1)!
+    return [last, last.length]
   }
   const range = document.createRange(), words: Word[] = []
   let left = Infinity, right = -Infinity, paragraph = 0, from = 0
   // Word by word, because the spaces at the end of a line stick out and nobody sees them.
-  for (const { 0: word, index } of node.data.matchAll(/\S+/g)) {
-    paragraph += node.data.slice(from, index).split('\n').length - 1
+  for (const { 0: word, index } of text.matchAll(/\S+/g)) {
+    paragraph += text.slice(from, index).split('\n').length - 1
     from = index + word.length
-    range.setStart(node, index)
-    range.setEnd(node, from)
+    range.setStart(...at(index, false))
+    range.setEnd(...at(from, true))
     const parts = range.getClientRects(), first = parts[0], last = parts[parts.length - 1]
     if (!first || !last) continue
     for (const part of parts) { left = Math.min(left, part.left); right = Math.max(right, part.right) }

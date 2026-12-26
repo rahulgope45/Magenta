@@ -1,6 +1,6 @@
-import '@fontsource-variable/inter/index.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
+import './fonts.css'
 import './styles.css'
 
 // WebKit's own menu offers Back and Reload, which mean nothing in an app. Text fields keep theirs.

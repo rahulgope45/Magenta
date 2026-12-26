@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { moved, typist, type Writing } from './accents.ts'
+import type { Mark } from './Accents.tsx'
 import { Canvas, type Painted, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
+import type { Accent } from './generated/Accent.ts'
+import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
 import { usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
@@ -31,8 +35,34 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const view = useRef<View>(null), percent = useRef<HTMLButtonElement>(null)
 
   const setPreview = useCallback((next: Preview | null) => setPending(next && { preview: next, until: Infinity, saving: false }), [])
+  const saved = useRef(tree)
+  useLayoutEffect(() => { saved.current = tree }, [tree])
+  const [mark, setMark] = useState<Mark | null>(null)
+  /** A text that is being typed in: the layer as it was, and who follows its accents. */
+  const written = useRef<{ node: Node; field: ReturnType<typeof typist> } | null>(null)
+  const writing = useCallback((id: string): Writing => ({
+    // Remembered, also when the field is gone in which they were selected.
+    mark: (text, { start, end }) => {
+      const words = text.slice(start, end)
+      setMark((now) => (now?.id === id && now.start === start && now.end === end && now.words === words ? now : { id, start, end, words }))
+    },
+    typing: (text, caret, history) => {
+      const node = saved.current.branches.get(id)?.node
+      if (node?.type !== 'text') return
+      if (written.current?.node !== node) written.current = { node, field: typist(node.text, node.accents) }
+      written.current.field.typed(text, caret, history)
+    },
+    fresh: () => { written.current = null },
+  }), [])
   const change: Change = useCallback(async (id, props) => {
-    const changed = Object.entries(props)
+    const node = saved.current.branches.get(id)?.node
+    // Accents stay on the words they were on, which Rust cannot know.
+    const accents: { accents?: Accent[] } = {}
+    if (node?.type === 'text' && node.accents.length && typeof props.text === 'string') {
+      const typed = written.current?.node === node ? written.current.field.accents(props.text) : null
+      accents.accents = typed ?? moved(node.text, props.text, node.accents)
+    }
+    const changed = Object.entries({ ...accents, ...props })
     if (!changed.length) { setPending(null); return true }
     // Null asks for the default, which only Rust knows.
     const mine = { preview: { id, props: Object.fromEntries(changed.filter(([, value]) => value !== null)) }, until: Infinity, saving: true }
@@ -128,8 +158,8 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       </header>
       <Layers tree={settled} selected={selected} picked={picked} select={setSelected} change={change} fail={fail} point={point} />
       <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
-        selected={selected} painted={aimed} select={setSelected} pick={pick} percent={percent} />
-      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} setPainted={setPainted} save={save} fail={fail} />
+        selected={selected} painted={aimed} select={setSelected} pick={pick} writing={writing} percent={percent} />
+      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} />
     </div>
   )
 }

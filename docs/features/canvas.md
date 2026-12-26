@@ -4,7 +4,7 @@
 
 ## Works now
 - Frames, text and vectors, with row and column auto-layout
-- Shadows, and the Inter font included
+- Shadows, and six fonts included: see `src/web/fonts.css`
 - Frames can be glass, which blurs what is behind them, and can be cut to a shape that stretches with them. A shape comes from an agent; the side panel can only take it away
 - Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is a page, or has opacity, blur, blending or rotation itself
 - Pan (scroll), zoom (Ctrl+scroll), select
@@ -41,7 +41,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - **Turn:** drag the round knob outside the top right corner. In whole degrees, and near a straight or diagonal line it snaps to it. A layer turns around its middle, and the layout does not change. The outline, the handles and the ends of a gradient turn with it, and dragging follows the pointer in a turned frame too.
 - Escape cancels. A press that moves less than 3 px is a click.
 
-**Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed, once no other text is being edited.
+**Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed, once no other text is being edited. Letters that are selected can get [a look of their own](tokens.md#accents).
 
 **Delete:** Delete or Backspace removes the selected layer with everything in it. Ctrl+Z brings it back. Someone who goes through the layer list with Tab deletes the layer they are at. These keys do not delete a layer in the side panel, during a drag, or when an agent has just taken away the field that was typed in.
 

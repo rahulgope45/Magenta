@@ -10,7 +10,7 @@ Everything stays on your computer: no account, no hosting, no network port. Desi
 |---|---|
 | Frames, text, vector shapes, photos, gradients, glass, shadows, row and column layout | Components, such as one button used in many places |
 | Moving, resizing, turning, reordering, renaming, deleting and editing by hand, and dropping and cropping photos | Adding other layers by hand, dragging into another frame |
-| Color and number tokens, text styles | Light and dark values |
+| Color and number tokens, text styles, and words in a text that look different | Light and dark values |
 | Reading, drawing and checking by an agent | Export to PNG, SVG or code, and an installer |
 
 The plan and its state are in [docs/status.md](docs/status.md).
@@ -67,6 +67,7 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 - Drag it to move it. In a row or column, dragging changes the order.
 - Drag its handles to resize it.
 - Double-click a text to edit it. Ctrl+Enter or a click elsewhere saves.
+- Select a word or a letter in it to give only that another font, weight, slant or color, in the panel on the right.
 
 **In the list on the left**
 - Open a frame with its arrow to see what is in it. Layers in front are at the top.
@@ -89,7 +90,7 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 With nothing selected, the panel shows what the whole design shares:
 
 - **Tokens** are named colors and numbers, such as `brand` or `space`. Write `$brand` in a field, or pick it from the list next to the field.
-- **Text styles** hold a font, size, weight and line height, such as `heading` or `body`. Choose one under *Style* when a text is selected. The color and alignment stay the text's own.
+- **Text styles** hold a font, size, weight, line height, letter spacing and italics, such as `heading` or `body`. Choose one under *Style* when a text is selected. The color and alignment stay the text's own.
 
 Change one, and everything that uses it follows. A text that has a style takes its letters from there; choose *No style* to change that text alone, and it keeps its look until you do. A token or style that is still used cannot be deleted.
 
@@ -107,7 +108,7 @@ MAGENTA_DIR=~/work/designs npm start
 
 Claude Code needs the same folder: add `--env MAGENTA_DIR="$HOME/work/designs"` before `--transport`.
 
-Only the font Inter comes with Magenta. Other fonts work if they are installed on your computer.
+These fonts come with Magenta, all under the free OFL license: Inter, Fraunces, Instrument Serif, Bricolage Grotesque, Space Grotesk and JetBrains Mono. Other fonts work if they are installed on your computer.
 
 ## Work on Magenta itself
 

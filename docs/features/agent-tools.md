@@ -7,6 +7,7 @@
 - `read_design`: the tree, tokens, text styles and selection, or one node with what is in it. Large designs are cut by level, and say what is left out; `after` goes on from there.
 - `edit_design`: up to 500 operations, all or none, as one undo step. It appears in the window at once.
 - A photo in a frame: `picture.file` takes the whole path of a file, and the app keeps a copy and writes its short name.
+- Words that look different: `accents` on a text names them by their words, because agents count letters badly.
 - `look`: a picture and the likely mistakes in it, see [checks](checks.md).
 - `undo`: the latest step, whoever made it.
 - Clear answers when Magenta is closed, no design is open, or the user opened another one.

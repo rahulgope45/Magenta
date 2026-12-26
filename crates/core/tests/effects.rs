@@ -108,7 +108,7 @@ fn a_file_of_version_3_opens_and_is_saved_as_version_4() {
         "a": { "id": "a", "name": "A", "type": "frame", "children": [] },
     } });
     let doc = Doc::from_json(&old.to_string()).expect("opens");
-    assert!(doc.to_json().contains("\"version\": 5"));
+    assert!(doc.to_json().contains("\"version\": 6"));
 }
 
 const LEFT: [f64; 4] = [0.0, 0.0, 100.0, 100.0];

@@ -1,4 +1,3 @@
-import '@fontsource-variable/inter/index.css'
 import { invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -8,6 +7,7 @@ import type { Drawn } from './generated/Drawn.ts'
 import { blurred, grown, rounds, shrink } from './glass.ts'
 import { measure } from './measure.ts'
 import { NodeView } from './NodeView.tsx'
+import './fonts.css'
 import './styles.css'
 import { blends, grow, softness, type Tree } from './tree.ts'
 

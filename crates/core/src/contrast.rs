@@ -1,6 +1,7 @@
 //! The contrast between a text and what is behind it.
 
 use crate::{
+    accent,
     doc::Doc,
     drawing::{Drawing, Rect},
     node::{FrameNode, Node, TextNode},
@@ -79,10 +80,13 @@ impl<'doc> Layers<'doc> {
     }
 }
 
-pub(crate) enum Contrast {
+#[derive(Clone, Copy)]
+pub(crate) enum Contrast<'doc> {
     /// Easy to read, or without words.
     Fine,
     Low {
+        /// The words of an accent, or `None` for the rest of the text.
+        of: Option<&'doc str>,
         ratio: f64,
         needs: f64,
         text: Paint,
@@ -165,17 +169,80 @@ pub(crate) fn shows(hex: &HexColor) -> bool {
     Paint::new(hex).alpha > 0.0
 }
 
+/// Letters of a text that have the same color.
+struct Ink<'doc> {
+    /// The words of an accent, or `None` for the rest of the text.
+    of: Option<&'doc str>,
+    /// More than one for a gradient.
+    colors: Vec<&'doc HexColor>,
+    /// The least contrast that is easy to read.
+    needs: f64,
+}
+
+/// What of a text can be harder or easier to read than the rest.
+fn inks<'doc>(doc: &'doc Doc, text: &'doc TextNode) -> Vec<Ink<'doc>> {
+    let letters = doc.letters(text);
+    let size = doc.measure(&letters.size);
+    let rest = accent::leave_words(&text.accents, &text.text) || text.accents.is_empty();
+    let rest = rest.then(|| Ink {
+        of: None,
+        colors: doc.colors(&text.color).collect(),
+        needs: needs(size, letters.weight),
+    });
+    let others = text.accents.iter().filter(|accent| accent.can_be_harder_to_read());
+    let accents = others.map(|accent| Ink {
+        of: Some(&accent.words),
+        colors: match &accent.color {
+            Some(color) => vec![doc.color(color)],
+            None => doc.colors(&text.color).collect(),
+        },
+        needs: needs(size, accent.weight.unwrap_or(letters.weight)),
+    });
+    rest.into_iter().chain(accents).collect()
+}
+
+/// The worst of the text and its accents.
+pub(crate) fn contrast<'doc>(
+    doc: &'doc Doc,
+    text: &'doc TextNode,
+    words: Rect,
+    layers: &Layers<'doc>,
+    drawing: &Drawing,
+) -> Contrast<'doc> {
+    let mut worst = Contrast::Fine;
+    for ink in inks(doc, text) {
+        let next = contrast_of(&ink, doc, text, words, layers, drawing);
+        worst = match (worst, next) {
+            (
+                Contrast::Low { ratio, needs, .. },
+                Contrast::Low {
+                    ratio: other,
+                    needs: wanted,
+                    ..
+                },
+            ) if other / wanted < ratio / needs => next,
+            (Contrast::Low { .. }, _) => worst,
+            (_, Contrast::Low { .. }) => next,
+            (Contrast::Unclear, _) => worst,
+            (Contrast::Fine, _) => next,
+        };
+    }
+    worst
+}
+
 /// Goes outward from the text. Each fill is put under both the text and what is behind it so far, and the opacity
 /// of a frame applies to both, because it applies to everything in the frame together.
-pub(crate) fn contrast<'doc>(
+fn contrast_of<'doc>(
+    ink: &Ink<'doc>,
     doc: &'doc Doc,
     text: &'doc TextNode,
     mut words: Rect,
     layers: &Layers<'doc>,
     drawing: &Drawing,
-) -> Contrast {
-    let mut pairs: Vec<Pair> = doc
-        .colors(&text.color)
+) -> Contrast<'doc> {
+    let mut pairs: Vec<Pair> = ink
+        .colors
+        .iter()
         .map(|color| Pair {
             front: Paint::new(color).faded(text.opacity.get()),
             behind: Paint::default(),
@@ -231,13 +298,14 @@ pub(crate) fn contrast<'doc>(
     if !are_opaque(&pairs) {
         return Contrast::Unclear;
     }
-    let needs = needs(doc, text);
+    let needs = ink.needs;
     let fine = pairs.iter().filter(|pair| pair.ratio() >= needs).count();
     // Between a lighter and a darker color there is one that is as light as the text.
     let lighter = pairs.iter().filter(|pair| pair.is_lighter()).count();
     let best = pairs.iter().max_by(|a, b| a.ratio().total_cmp(&b.ratio()));
     match best {
         Some(best) if fine == 0 => Contrast::Low {
+            of: ink.of,
             ratio: best.ratio(),
             needs,
             text: best.front,
@@ -249,19 +317,20 @@ pub(crate) fn contrast<'doc>(
 }
 
 /// Large words need less, as WCAG 2 says.
-fn needs(doc: &Doc, text: &TextNode) -> f64 {
-    let letters = doc.letters(text);
-    let size = doc.measure(&letters.size);
-    let large = size >= 24.0 || (size >= 18.66 && letters.weight >= 700);
+fn needs(size: f64, weight: u16) -> f64 {
+    let large = size >= 24.0 || (size >= 18.66 && weight >= 700);
     if large { 3.0 } else { 4.5 }
 }
 
 /// How much of what is behind a text may have too little contrast. A thin line or a few bright leaves are no trouble.
 const MAX_HARD: f64 = 0.2;
 
-pub(crate) enum OnPicture {
+#[derive(Clone, Copy)]
+pub(crate) enum OnPicture<'doc> {
     Fine,
     Hard {
+        /// The words of an accent, or `None` for the rest of the text.
+        of: Option<&'doc str>,
         /// The part of what is behind the text that has too little contrast, from 0 to 1.
         share: f64,
         needs: f64,
@@ -279,7 +348,7 @@ pub(crate) fn contrast_on_picture<'doc>(
     text: &'doc TextNode,
     layers: &Layers<'doc>,
     pixels: &[[u8; 3]],
-) -> OnPicture {
+) -> OnPicture<'doc> {
     let changed = |node: &Node| node.mixes_colors() || node.is_tilted();
     // A frame that can be seen through fades the words together with what is behind them in it. Only the result is in the
     // pixels, and not how much of it is the frame.
@@ -287,10 +356,25 @@ pub(crate) fn contrast_on_picture<'doc>(
     if pixels.is_empty() || changed(&doc.nodes[&text.id]) || layers.around(&text.id).any(unclear) {
         return OnPicture::Unclear;
     }
-    let needs = needs(doc, text);
+    let mut worst = OnPicture::Fine;
+    for ink in inks(doc, text) {
+        let next = on_pixels(&ink, text.opacity.get(), pixels);
+        worst = match (worst, next) {
+            (OnPicture::Hard { share, .. }, OnPicture::Hard { share: other, .. }) if other > share => next,
+            (OnPicture::Hard { .. }, _) => worst,
+            (_, OnPicture::Hard { .. }) => next,
+            (OnPicture::Unclear, _) => worst,
+            (OnPicture::Fine, _) => next,
+        };
+    }
+    worst
+}
+
+fn on_pixels<'doc>(ink: &Ink<'doc>, opacity: f64, pixels: &[[u8; 3]]) -> OnPicture<'doc> {
+    let needs = ink.needs;
     // For each color of the text, the pixels that it has too little contrast with.
-    let hard = doc.colors(&text.color).map(|color| {
-        let paint = Paint::new(color).faded(text.opacity.get());
+    let hard = ink.colors.iter().map(|color| {
+        let paint = Paint::new(color).faded(opacity);
         let pairs = pixels.iter().map(|pixel| {
             let behind = Paint::from_pixel(*pixel);
             Pair {
@@ -314,6 +398,7 @@ pub(crate) fn contrast_on_picture<'doc>(
             let mut behind: Vec<Paint> = pairs.iter().map(|pair| pair.behind).collect();
             behind.sort_by(|a, b| a.luminance().total_cmp(&b.luminance()));
             OnPicture::Hard {
+                of: ink.of,
                 share: share(pairs),
                 needs,
                 text: *text,

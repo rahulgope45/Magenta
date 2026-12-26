@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
+import type { Writing } from './accents.ts'
 import { CropBar } from './CropBar.tsx'
 import { around, dropIndex, dropLine, far, moved, resized, turned, type Box, type Handle, type Point } from './drag.ts'
 import type { Change } from './Editor.tsx'
@@ -69,6 +70,8 @@ type Props = {
   preview: Preview | null
   setPreview: (preview: Preview | null) => void
   change: Change
+  /** Follows what the user does in a text while it is edited. */
+  writing: (id: string) => Writing
   /** Puts a layer in another place in the frame it is in. */
   reorder: (id: string, parent: string, index: number) => void
   /** Shows a message about something that could not go on. */
@@ -350,7 +353,7 @@ export function Canvas(props: Props) {
   /** What was typed but could not be saved. */
   const [refused, setRefused] = useState<{ id: string; text: string }[]>([])
   const write = (id: string, typed: string | null = null) => setEditing({
-    id, typed,
+    id, typed, writing: now.current.writing(id),
     done: (text) => {
       setEditing(null)
       if (text === null) return
@@ -421,12 +424,13 @@ export function Canvas(props: Props) {
     // The outline is placed by hand, so it also has to follow the window's size and late fonts.
     const resized = new ResizeObserver(place)
     resized.observe(el)
-    void document.fonts.ready.then(() => { if (outline.current) place() })
+    document.fonts.addEventListener('loadingdone', place)
     el.addEventListener('wheel', wheel, { passive: false })
     return () => {
       cancelAnimationFrame(frame.current)
       frame.current = 0
       resized.disconnect()
+      document.fonts.removeEventListener('loadingdone', place)
       el.removeEventListener('wheel', wheel)
     }
   }, [move, place])

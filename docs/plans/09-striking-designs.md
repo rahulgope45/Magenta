@@ -22,7 +22,7 @@ Artwork has many layers, so it needs a list that folds. Icons, folding, the fron
 - Each is stored once in `pictures` in the designs folder. The original stays untouched. The canvas shows a copy of at most 2,000 px, made with `gdk-pixbuf`, which Tauri already uses.
 - `look` measures the real colors behind each text, also over a gradient or glass.
 
-### D. Type
+### D. Type ([plan](09d-type.md))
 Letter spacing, italics, two styles in one headline, and a few free fonts that come with the app. Show the user the list of fonts before adding any.
 
 ### E. The agent as a designer
