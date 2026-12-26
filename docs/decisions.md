@@ -178,7 +178,7 @@ Stage 9E was to teach the agent to design. Before writing anything, Claude Code 
 - **The checks were the weak part.** The finished calm page had 20 findings and the dashboard 19, all about hills, glows, chart lines and radius tokens. A real mistake is lost among them. They now have none, and four planted mistakes are all found.
 - **Words decide.** Layers without words may lie over each other, and over the edge of anything. Words may lie on the edge of a drawing, but not of a box, because a label that is too long for its button looks like that. A card that brings its own surface may lie over a box without words.
 - **A token is named only for what it is used for.** A gap of 8 is not a radius of 8.
-- **What is missed now:** two photos or empty boxes that partly cover each other by mistake. The picture shows them.
+- **What is missed now:** two photos or empty boxes that partly cover each other by mistake, and a line without a fill that runs through words. Only the box around a line is known, and the box of a chart line lies over its labels in most charts. The picture shows both.
 
 Then the things that had not been tried. Opus needed no help to follow the style of a picture, to copy a design closely or to draw three versions side by side. The smaller Sonnet 5.6 made the same three pages tidy but ordinary, without an idea of their own, and judged long pages mostly in one small picture. So there are two new instructions: **choose one idea that comes from the subject**, and **look at each part of a long page up close**. All three pages were drawn again with both models, one run each, and compared by eye:
 
