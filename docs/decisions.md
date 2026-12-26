@@ -176,7 +176,7 @@ One run with the real Claude Code (2.1.358), asked for the top of a calm wellnes
 Stage 9E was to teach the agent to design. Before writing anything, Claude Code 2.1.358 with Opus 5.6 drew the three pages of the plan with the instructions of stage 9D, one short request each, in two to three minutes. The user found them superb. So instructions are only added for what a test shows to go wrong.
 
 - **The checks were the weak part.** The finished calm page had 20 findings and the dashboard 19, all about hills, glows, chart lines and radius tokens. A real mistake is lost among them. They now have none, and four planted mistakes are all found.
-- **Words decide.** Layers without words may lie over each other, and over the edge of anything. Words may lie on the edge of a drawing, but not of a box, because a label that is too long for its button looks like that.
+- **Words decide.** Layers without words may lie over each other, and over the edge of anything. Words may lie on the edge of a drawing, but not of a box, because a label that is too long for its button looks like that. A card that brings its own surface may lie over a box without words.
 - **A token is named only for what it is used for.** A gap of 8 is not a radius of 8.
 - **What is missed now:** two photos or empty boxes that partly cover each other by mistake. The picture shows them.
 
