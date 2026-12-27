@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
+import type { Node } from './generated/Node.ts'
 import { icon, around, rows } from './layers.ts'
 import { grow } from './tree.ts'
 
@@ -38,4 +39,7 @@ test('finds the frames around a layer, which have to be open to show it', () => 
 })
 test('an icon says what a layer is, and how a frame lays out what is in it', () => {
   assert.deepEqual(['home', 'about', 'card', 'title', 'icon'].map((id) => icon(tree.branches.get(id)!.node)), ['frame', 'row', 'column', 'text', 'vector'])
+  const of = (props: object) => icon({ id: 'a', name: 'A', ...props } as unknown as Node)
+  assert.deepEqual([of({ type: 'shape', kind: 'rectangle' }), of({ type: 'shape', kind: 'ellipse' })], ['rectangle', 'ellipse'])
+  assert.deepEqual([['none', 'none'], ['none', 'arrow'], ['arrow', 'none']].map(([start, end]) => of({ type: 'line', start, end })), ['line', 'arrow', 'arrow'])
 })

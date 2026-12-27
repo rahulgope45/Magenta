@@ -6,7 +6,7 @@ use crate::{
     drawing::{Area, Drawing, Rect},
     error::EditError,
     fill::{Fill, Gradient, Radial},
-    node::{FrameNode, Layout, Node, TextNode, TextStyle, body_size, ink, one_px},
+    node::{FrameNode, Layout, Node, Surface, TextNode, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::{Serialize, Serializer};
@@ -291,7 +291,7 @@ impl Doc {
                 .iter()
                 .filter_map(|id| {
                     let (node, asked_for) = (&*self.nodes[id], *asked_for.get(id)?);
-                    if matches!(node, Node::Frame(frame) if !self.is_visible(frame)) {
+                    if node.surface().is_some_and(|own| !self.has_paint(own)) && node.children().is_empty() {
                         return None;
                     }
                     let area = self.painted(node, drawing)?;
@@ -364,7 +364,7 @@ impl Doc {
                     painted.cards.extend(area);
                 }
             }
-            if matches!(node, Node::Frame(frame) if self.shows(&frame.stroke)) && !node.is_artwork() {
+            if node.surface().is_some_and(|own| self.shows(own.stroke)) && !node.is_artwork() {
                 painted.borders.extend(area);
             }
             let clip = match (node, area) {
@@ -382,14 +382,11 @@ impl Doc {
         if node.mixes_colors() {
             return false;
         }
-        let fill = match node {
-            Node::Frame(frame) if frame.glass.get() > 0.0 || frame.picture.is_some() => return opacity >= CARD_ALPHA,
-            Node::Frame(frame) => &frame.fill,
-            Node::Vector(vector) => &vector.fill,
-            Node::Text(_) => return false,
-        };
+        if node.surface().is_some_and(|own| own.covered) {
+            return opacity >= CARD_ALPHA;
+        }
         let hides = |fill: &Fill| self.colors(fill).all(|color| alpha(color) * opacity >= CARD_ALPHA);
-        fill.as_ref().is_some_and(hides)
+        fill_of(node).is_some_and(hides)
     }
 
     /// Nobody sees where its box ends: a path, artwork, a glow that fades out, or a frame with nothing but those. It can
@@ -398,29 +395,26 @@ impl Doc {
         if node.opacity() == 0.0 {
             return true;
         }
-        let frame = match node {
-            Node::Vector(_) => return true,
+        let own = match node {
+            Node::Vector(_) | Node::Line(_) => return true,
             Node::Text(_) => return false,
-            Node::Frame(frame) => frame,
+            Node::Frame(_) | Node::Shape(_) => node.surface(),
         };
         if node.is_artwork() {
             return self.painted_in(node, drawing).words.is_empty();
         }
-        (!self.has_paint(frame) || self.glow(frame).is_some())
-            && frame
-                .children
+        own.is_none_or(|own| !self.has_paint(own) || self.glow(own).is_some())
+            && node
+                .children()
                 .iter()
                 .all(|id| self.has_no_edge(&self.nodes[id], drawing))
     }
 
     /// How far a glow can be seen from the top left of its box, as parts of the width and the height: left, top, right and
-    /// bottom. That can be more than the box. `None` when it does not get clear, or the frame paints something else too.
-    fn glow(&self, frame: &FrameNode) -> Option<[f64; 4]> {
-        let only_fill = frame.glass.get() == 0.0
-            && frame.picture.is_none()
-            && !self.shows(&frame.stroke)
-            && frame.shadows.is_empty();
-        let Some(Fill::Gradient(Gradient::Radial(Radial { x, y, radius, stops }))) = &frame.fill else {
+    /// bottom. That can be more than the box. `None` when it does not get clear, or something else is painted too.
+    fn glow(&self, own: Surface<'_>) -> Option<[f64; 4]> {
+        let only_fill = !own.covered && !self.shows(own.stroke) && own.shadows.is_empty();
+        let Some(Fill::Gradient(Gradient::Radial(Radial { x, y, radius, stops }))) = own.fill else {
             return None;
         };
         let clear = stops.iter().rev().take_while(|stop| !shows(self.color(&stop.color)));
@@ -447,13 +441,13 @@ impl Doc {
                 room.intersection(area).map(|room| (room, limit))
             };
             // What is painted, and where that can be seen. A glow can be larger than its own box.
-            let painted = match node {
-                Node::Frame(frame) if !self.has_paint(frame) => None,
-                Node::Frame(frame) => match self.glow(frame) {
+            let painted = match node.surface() {
+                Some(surface) if !self.has_paint(surface) => None,
+                Some(surface) => match self.glow(surface) {
                     Some(parts) => own.map(|own| (area.part(parts), own)),
                     None => Some((area, around)),
                 },
-                Node::Text(_) | Node::Vector(_) => Some((area, around)),
+                None => Some((area, around)),
             };
             let cuts = painted.and_then(|(all, (room, limit))| Some(room.cuts(limit.intersection(all)?)));
             lines.extend(cuts.into_iter().flatten());
@@ -465,31 +459,17 @@ impl Doc {
         lines
     }
 
-    fn is_visible(&self, frame: &FrameNode) -> bool {
-        self.has_paint(frame) || !frame.children.is_empty()
-    }
-
     /// It paints something itself, and not only what is in it.
-    fn has_paint(&self, frame: &FrameNode) -> bool {
-        frame.glass.get() > 0.0
-            || self.shows(&frame.fill)
-            || frame.picture.is_some()
-            || self.shows(&frame.stroke)
-            || !frame.shadows.is_empty()
+    fn has_paint(&self, own: Surface<'_>) -> bool {
+        own.covered || self.shows(own.fill) || self.shows(own.stroke) || !own.shadows.is_empty()
     }
 
     fn has_fill(&self, node: &Node) -> bool {
-        let fill = match node {
-            Node::Frame(node) if node.picture.is_some() => return true,
-            Node::Frame(node) => &node.fill,
-            Node::Vector(node) => &node.fill,
-            Node::Text(_) => &None,
-        };
-        self.shows(fill)
+        matches!(node, Node::Frame(frame) if frame.picture.is_some()) || self.shows(fill_of(node))
     }
 
-    fn shows(&self, fill: &Option<Fill>) -> bool {
-        fill.as_ref().is_some_and(|fill| self.colors(fill).any(shows))
+    fn shows(&self, fill: Option<&Fill>) -> bool {
+        fill.is_some_and(|fill| self.colors(fill).any(shows))
     }
 
     /// A text that looks as a text style says, but does not follow it.
@@ -539,6 +519,16 @@ impl Doc {
                 format!("{name} has a contrast of {ratio}, but needs {needs}: {color} on {background}.")
             }),
         }
+    }
+}
+
+/// What it is filled with. A line and a text have a color, but cover nothing.
+fn fill_of(node: &Node) -> Option<&Fill> {
+    match node {
+        Node::Frame(frame) => frame.fill.as_ref(),
+        Node::Shape(shape) => shape.fill.as_ref(),
+        Node::Vector(vector) => vector.fill.as_ref(),
+        Node::Text(_) | Node::Line(_) => None,
     }
 }
 
@@ -601,7 +591,10 @@ impl<'doc> Tokens<'doc> {
         for Style { property, value } in styles(node) {
             // Nobody chose a default, and it is left out when an agent reads the design.
             let is_default = match value {
-                StyleValue::Color(color) => property == "color" && ink() == Fill::Color(color.clone()),
+                StyleValue::Color(color) => {
+                    (property == "color" || property == "stroke" && matches!(node, Node::Line(_)))
+                        && ink() == Fill::Color(color.clone())
+                }
                 StyleValue::Measure(size) if property == "size" => *size == body_size(),
                 StyleValue::Measure(width) if property == "strokeWidth" => *width == one_px(),
                 StyleValue::Measure(_) => false,

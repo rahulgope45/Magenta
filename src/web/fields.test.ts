@@ -11,6 +11,9 @@ const frame = (more: Partial<FrameNode> = {}): Node => ({
 })
 const text: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false, textAlign: 'left', accents: [] }
 const vector: Node = { ...base, type: 'vector', strokeWidth: 1, viewBox: [0, 0, 24, 24], path: 'M0 0', fillRule: 'nonzero' }
+const shape = (kind: 'rectangle' | 'ellipse'): Node => ({ ...base, type: 'shape', w: 100, h: 100, kind, strokeWidth: 1, radius: 0, shadows: [] })
+const { h: _, ...flat } = base
+const line: Node = { ...flat, type: 'line', w: 100, stroke: '#1A1A1A', strokeWidth: 1, start: 'none', end: 'none' }
 const keys = (node: Node, parent: 'none' | 'row' | 'column' = 'none') => fields(node, parent).map(([key]) => key)
 const field = (node: Node, key: string) => new Map(fields(node, 'none')).get(key)!
 const FLOW = ['gap', 'padding', 'align', 'justify']
@@ -40,6 +43,20 @@ test('each type of layer has its own properties', () => {
   assert.deepEqual(['text', 'color', 'size', 'weight'].filter((key) => !keys(text).includes(key)), [])
   assert.deepEqual(['path', 'viewBox'].map((key) => field(vector, key).kind), ['shown', 'shown'])
   for (const node of [frame(), text, vector]) assert.deepEqual(['id', 'type', 'children'].filter((key) => keys(node).includes(key)), [])
+})
+
+test('only a rectangle has corners to round', () => {
+  assert.ok(keys(shape('rectangle')).includes('radius'))
+  assert.ok(!keys(shape('ellipse')).includes('radius'))
+  for (const kind of ['rectangle', 'ellipse'] as const) assert.deepEqual(['kind', 'fill', 'stroke', 'shadows'].filter((key) => !keys(shape(kind)).includes(key)), [])
+})
+test('a line has a length and a thickness, and no height', () => {
+  assert.deepEqual(['w', 'strokeWidth', 'stroke'].map((key) => field(line, key).label), ['Length', 'Thickness', 'Color'])
+  assert.ok(!keys(line).includes('h'))
+})
+test('what holds nothing cannot hug', () => {
+  assert.deepEqual([field(shape('ellipse'), 'w').kind, field(shape('ellipse'), 'h').kind, field(line, 'w').kind], ['side', 'side', 'side'])
+  assert.deepEqual([of('side', '12'), of('side', 'fill'), of('side', '')], [12, 'fill', null])
 })
 
 test('a text with a style has no letters of its own to change', () => {

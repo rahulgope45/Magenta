@@ -5,12 +5,16 @@ import type { Branch, Tree } from './tree.ts'
 import { isUndo, undoTyping } from './typing.ts'
 
 /** Lines in a box of 14 by 14. */
-const ICONS: Record<Icon, string> = {
+export const ICONS: Record<Icon, string> = {
   frame: 'M2.5 2.5h9v9h-9z',
   row: 'M2.5 2.5h3v9h-3zM8.5 2.5h3v9h-3z',
   column: 'M2.5 2.5h9v3h-9zM2.5 8.5h9v3h-9z',
   text: 'M3 4.5v-2h8v2M7 2.5v9M5.5 11.5h3',
   vector: 'M2 9.5h2.5V12H2zM9.5 2H12v2.5H9.5zM3.25 9.5C3.25 5 5 3.25 9.5 3.25',
+  rectangle: 'M1.5 4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z',
+  ellipse: 'M12 7A5 5 0 1 1 2 7 5 5 0 1 1 12 7z',
+  line: 'M2.5 11.5l9-9',
+  arrow: 'M2.5 11.5l9-9M6 2.5h5.5V8',
 }
 /** Deeper layers are not moved further to the right, or no room would be left for their names. */
 const DEEPEST = 8

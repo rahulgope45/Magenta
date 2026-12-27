@@ -90,14 +90,14 @@ function Choices({ field, label, value, tokens, save }: Control) {
       </select>
     )
   }
-  const fit = fitting(field, tokens), size = field.kind === 'size'
+  const fit = fitting(field, tokens), size = field.kind === 'size' || field.kind === 'side', words = field.kind === 'side' ? ['fill'] : ['hug', 'fill']
   if (!size && !fit.length) return null
   const chosen = typeof value === 'string' && (size || value.startsWith('$')) ? value : ''
   return (
-    <select className="more" aria-label={size ? `${label}: hug or fill` : `${label}: token`} title={size ? 'Hug or fill' : 'Tokens'} value={chosen}
+    <select className="more" aria-label={size ? `${label}: ${words.join(' or ')}` : `${label}: token`} title={!size ? 'Tokens' : words.length > 1 ? 'Hug or fill' : 'Fill'} value={chosen}
       onChange={(e) => void save(e.currentTarget.value || resolve(tokens, chosen))}>
       {(!size || !chosen) && <option value="">{size ? 'Fixed' : 'No token'}</option>}
-      {size ? ['hug', 'fill'].map((word) => <option key={word}>{word}</option>)
+      {size ? words.map((word) => <option key={word}>{word}</option>)
         : fit.map(([name, held]) => <option key={name} value={name}>{`${name}  ${held}`}</option>)}
     </select>
   )

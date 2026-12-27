@@ -1,4 +1,4 @@
-//! The three kinds of node. Shared properties are written out in each kind on purpose:
+//! The five kinds of node. Shared properties are written out in each kind on purpose:
 //! serde's `flatten` would drop the list of valid names from its errors.
 
 use crate::accent::{self, Accent, accents, lines};
@@ -6,7 +6,7 @@ use crate::clip::Clip;
 use crate::fill::Fill;
 use crate::json::{Object, located, word};
 use crate::picture::Picture;
-use crate::value::{Color, HexColor, Id, Measure, Number, Size, StyleName, shown};
+use crate::value::{Color, HexColor, Id, Measure, Number, Size, SizeWord, StyleName, shown};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use serde_json::{Map, Value};
 
@@ -20,6 +20,8 @@ pub enum Node {
     Frame(FrameNode),
     Text(TextNode),
     Vector(VectorNode),
+    Shape(ShapeNode),
+    Line(LineNode),
 }
 
 /// A box that can hold other nodes and lay them out.
@@ -284,7 +286,87 @@ pub struct VectorNode {
     pub(crate) fill_rule: FillRule,
 }
 
-/// A shadow behind a frame.
+/// A rectangle or an ellipse. Nothing goes into it: that is what frames are for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShapeNode {
+    pub(crate) id: Id,
+    #[serde(deserialize_with = "name")]
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) x: Number,
+    #[serde(default)]
+    pub(crate) y: Number,
+    #[serde(default = "hundred", deserialize_with = "side")]
+    pub(crate) w: Size,
+    #[serde(default = "hundred", deserialize_with = "side")]
+    pub(crate) h: Size,
+    #[serde(default = "one", deserialize_with = "opacity")]
+    pub(crate) opacity: Number,
+    /// Makes the layer soft.
+    #[serde(default, deserialize_with = "layer_blur")]
+    pub(crate) blur: Number,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) blend: Blend,
+    /// Clockwise around the middle, in degrees. Does not change the layout.
+    #[serde(default)]
+    pub(crate) rotation: Number,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) kind: ShapeKind,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) fill: Option<Fill>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) stroke: Option<Fill>,
+    #[serde(default = "one_px")]
+    pub(crate) stroke_width: Measure,
+    /// Only for a rectangle.
+    #[serde(default)]
+    pub(crate) radius: Measure,
+    /// Drawn first to last, the first on top.
+    #[serde(default, deserialize_with = "shadows")]
+    pub(crate) shadows: Vec<Shadow>,
+}
+
+/// A straight line, or an arrow. It lies flat, and its rotation turns it. How high it is, is how thick it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LineNode {
+    pub(crate) id: Id,
+    #[serde(deserialize_with = "name")]
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) x: Number,
+    #[serde(default)]
+    pub(crate) y: Number,
+    /// How long it is.
+    #[serde(default = "hundred", deserialize_with = "side")]
+    pub(crate) w: Size,
+    #[serde(default = "one", deserialize_with = "opacity")]
+    pub(crate) opacity: Number,
+    /// Makes the layer soft.
+    #[serde(default, deserialize_with = "layer_blur")]
+    pub(crate) blur: Number,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) blend: Blend,
+    /// Clockwise around the middle, in degrees. Does not change the layout.
+    #[serde(default)]
+    pub(crate) rotation: Number,
+    #[serde(default = "ink")]
+    pub(crate) stroke: Fill,
+    #[serde(default = "one_px")]
+    pub(crate) stroke_width: Measure,
+    /// Its left end, before it is turned.
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) start: LineEnd,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) end: LineEnd,
+}
+
+/// A shadow behind a frame or a shape.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -311,6 +393,25 @@ pub enum Blend {
     Screen,
     Overlay,
     PlusLighter,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum ShapeKind {
+    #[default]
+    Rectangle,
+    Ellipse,
+}
+
+/// What is at an end of a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum LineEnd {
+    #[default]
+    None,
+    Arrow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -364,12 +465,43 @@ pub enum FillRule {
     Evenodd,
 }
 
+/// What a frame or a shape paints itself, and not what is in it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Surface<'a> {
+    pub(crate) fill: Option<&'a Fill>,
+    pub(crate) stroke: Option<&'a Fill>,
+    pub(crate) shadows: &'a [Shadow],
+    /// It has a picture or glass, which nobody knows the color of.
+    pub(crate) covered: bool,
+}
+
 impl Node {
+    /// `None` for what is not a box: texts, paths and lines.
+    pub(crate) fn surface(&self) -> Option<Surface<'_>> {
+        match self {
+            Self::Frame(frame) => Some(Surface {
+                fill: frame.fill.as_ref(),
+                stroke: frame.stroke.as_ref(),
+                shadows: &frame.shadows,
+                covered: frame.picture.is_some() || frame.glass.get() > 0.0,
+            }),
+            Self::Shape(shape) => Some(Surface {
+                fill: shape.fill.as_ref(),
+                stroke: shape.stroke.as_ref(),
+                shadows: &shape.shadows,
+                covered: false,
+            }),
+            Self::Text(_) | Self::Vector(_) | Self::Line(_) => None,
+        }
+    }
+
     pub fn id(&self) -> &Id {
         match self {
             Self::Frame(node) => &node.id,
             Self::Text(node) => &node.id,
             Self::Vector(node) => &node.id,
+            Self::Shape(node) => &node.id,
+            Self::Line(node) => &node.id,
         }
     }
 
@@ -378,6 +510,8 @@ impl Node {
             Self::Frame(node) => &node.name,
             Self::Text(node) => &node.name,
             Self::Vector(node) => &node.name,
+            Self::Shape(node) => &node.name,
+            Self::Line(node) => &node.name,
         }
     }
 
@@ -386,6 +520,8 @@ impl Node {
             Self::Frame(node) => node.opacity.get(),
             Self::Text(node) => node.opacity.get(),
             Self::Vector(node) => node.opacity.get(),
+            Self::Shape(node) => node.opacity.get(),
+            Self::Line(node) => node.opacity.get(),
         }
     }
 
@@ -394,6 +530,8 @@ impl Node {
             Self::Frame(node) => node.blur.get(),
             Self::Text(node) => node.blur.get(),
             Self::Vector(node) => node.blur.get(),
+            Self::Shape(node) => node.blur.get(),
+            Self::Line(node) => node.blur.get(),
         }
     }
 
@@ -402,6 +540,8 @@ impl Node {
             Self::Frame(node) => node.blend,
             Self::Text(node) => node.blend,
             Self::Vector(node) => node.blend,
+            Self::Shape(node) => node.blend,
+            Self::Line(node) => node.blend,
         }
     }
 
@@ -410,6 +550,8 @@ impl Node {
             Self::Frame(node) => node.rotation.get(),
             Self::Text(node) => node.rotation.get(),
             Self::Vector(node) => node.rotation.get(),
+            Self::Shape(node) => node.rotation.get(),
+            Self::Line(node) => node.rotation.get(),
         }
     }
 
@@ -442,7 +584,7 @@ impl Node {
     pub(crate) fn glass(&self) -> f64 {
         match self {
             Self::Frame(frame) => frame.glass.get(),
-            Self::Text(_) | Self::Vector(_) => 0.0,
+            Self::Text(_) | Self::Vector(_) | Self::Shape(_) | Self::Line(_) => 0.0,
         }
     }
 
@@ -452,6 +594,8 @@ impl Node {
             Self::Frame(_) => "frame",
             Self::Text(_) => "text",
             Self::Vector(_) => "vector",
+            Self::Shape(_) => "shape",
+            Self::Line(_) => "line",
         }
     }
 
@@ -459,7 +603,7 @@ impl Node {
     pub fn children(&self) -> &[Id] {
         match self {
             Self::Frame(node) => &node.children,
-            Self::Text(_) | Self::Vector(_) => &[],
+            Self::Text(_) | Self::Vector(_) | Self::Shape(_) | Self::Line(_) => &[],
         }
     }
 
@@ -479,6 +623,13 @@ impl Node {
                 "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "viewBox", "path",
                 "fillRule",
             ],
+            Self::Shape(_) => &[
+                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "kind", "fill", "stroke", "strokeWidth", "radius",
+                "shadows",
+            ],
+            Self::Line(_) => &[
+                "id", "name", "type", "x", "y", "w", "opacity", "blur", "blend", "rotation", "stroke", "strokeWidth", "start", "end",
+            ],
         }
     }
 }
@@ -495,8 +646,10 @@ impl<'de> Deserialize<'de> for Node {
                 text.settle().map(Self::Text).map_err(D::Error::custom)
             }
             Some("vector") => located(rest).map(Self::Vector),
+            Some("shape") => located(rest).map(Self::Shape),
+            Some("line") => located(rest).map(Self::Line),
             _ => Err(D::Error::custom(format!(
-                "{} is not a type of node; use frame, text or vector",
+                "{} is not a type of node; use frame, shape, line, text or vector",
                 shown(&kind)
             ))),
         }
@@ -514,6 +667,9 @@ fn picture<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Picture>
 
 fn one() -> Number {
     Number::new(1.0)
+}
+fn hundred() -> Size {
+    Size::Px(Number::new(100.0))
 }
 pub(crate) fn one_px() -> Measure {
     Measure::Px(one())
@@ -573,6 +729,21 @@ pub(crate) fn number_where<'de, D: Deserializer<'de>>(
             "{} is not allowed; use a number {allowed}",
             number.get()
         )))
+    }
+}
+
+/// A width or height of a layer that nothing goes into.
+fn side<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    match Size::deserialize(&value) {
+        Ok(Size::Word(SizeWord::Hug)) => Err(D::Error::custom(
+            "there is nothing in it to hug; use a number from 0 or \"fill\"",
+        )),
+        Ok(size) => Ok(size),
+        Err(_) => Err(D::Error::custom(format!(
+            "{} is not a size here; use a number from 0 or \"fill\"",
+            shown(&value)
+        ))),
     }
 }
 
@@ -641,7 +812,7 @@ fn shadows<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Shadow>, D:
         Ok(shadows.into_iter().map(|Object(shadow)| shadow).collect())
     } else {
         Err(D::Error::custom(format!(
-            "a frame can have at most {MAX_SHADOWS} shadows; got {}",
+            "a layer can have at most {MAX_SHADOWS} shadows; got {}",
             shadows.len()
         )))
     }
@@ -672,7 +843,7 @@ mod tests {
         node
     }
 
-    fn full_nodes() -> [Value; 3] {
+    fn full_nodes() -> [Value; 5] {
         let shape = json!({ "x": 1.5, "y": -2, "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
         let frame = json!({
             "radius": "$radius", "layout": "row", "gap": 8, "padding": 12, "align": "center", "justify": "between", "glass": 12,
@@ -691,7 +862,20 @@ mod tests {
         }
         let mut vector = with("vector", shape);
         vector["fillRule"] = json!("evenodd");
-        [full_frame, with("text", text), vector]
+        let ellipse = json!({
+            "x": 1, "y": 2, "w": "fill", "h": 80, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": 12.5, "kind": "ellipse", "fill": "$brand", "stroke": "#112233",
+            "strokeWidth": 2, "radius": "$radius", "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }],
+        });
+        let line = json!({
+            "x": 1, "y": 2, "w": 240.5, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30.25, "stroke": "$brand", "strokeWidth": "$thin", "start": "arrow", "end": "arrow",
+        });
+        [
+            full_frame,
+            with("text", text),
+            vector,
+            with("shape", ellipse),
+            with("line", line),
+        ]
     }
 
     #[test]
@@ -717,6 +901,28 @@ mod tests {
                 "rotation": 0, "strokeWidth": 1,
                 "radius": 0, "layout": "none", "gap": 0, "padding": 0, "align": "start", "justify": "start", "clip": false, "glass": 0,
                 "shadows": [{ "x": 0, "y": 0, "blur": 0, "spread": 0, "color": "$brand" }], "children": [],
+            })
+        );
+    }
+
+    #[test]
+    fn shapes_and_lines_get_their_defaults() {
+        let written = |kind| {
+            let node = parse(with(kind, json!({}))).expect("needs nothing else");
+            serde_json::to_value(node).expect("serializes")
+        };
+        assert_eq!(
+            written("shape"),
+            json!({
+                "id": "n", "name": "N", "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "opacity": 1, "blur": 0, "blend": "normal",
+                "rotation": 0, "kind": "rectangle", "strokeWidth": 1, "radius": 0, "shadows": [],
+            })
+        );
+        assert_eq!(
+            written("line"),
+            json!({
+                "id": "n", "name": "N", "type": "line", "x": 0, "y": 0, "w": 100, "opacity": 1, "blur": 0, "blend": "normal",
+                "rotation": 0, "stroke": "#1A1A1A", "strokeWidth": 1, "start": "none", "end": "none",
             })
         );
     }
@@ -762,7 +968,22 @@ mod tests {
                 vec!["blurr", "blur"],
             ),
             ("text", json!({ "lineheight": 1.2 }), vec!["lineheight", "lineHeight"]),
-            ("rect", json!({}), vec!["rect", "use frame, text or vector"]),
+            (
+                "rect",
+                json!({}),
+                vec!["rect", "use frame, shape, line, text or vector"],
+            ),
+            ("shape", json!({ "kind": "circle" }), vec!["kind", "circle", "ellipse"]),
+            (
+                "shape",
+                json!({ "h": "hug" }),
+                vec![r#"h: there is nothing in it to hug; use a number from 0 or "fill""#],
+            ),
+            ("line", json!({ "w": "hug" }), vec!["w", "nothing in it to hug"]),
+            ("shape", json!({ "w": -1 }), vec!["w", "number from 0"]),
+            ("shape", json!({ "children": [] }), vec!["children", "radius"]),
+            ("line", json!({ "h": 2 }), vec!["`h`", "strokeWidth"]),
+            ("line", json!({ "end": "dot" }), vec!["end", "dot", "arrow"]),
             ("frame", json!({ "fill": "red" }), vec!["fill", "#RRGGBB"]),
             ("frame", json!({ "opacity": 1.5 }), vec!["opacity", "0 to 1"]),
             ("text", json!({ "weight": 950 }), vec!["weight", "100 to 900"]),
@@ -837,6 +1058,8 @@ mod tests {
             ("frame", "justify", "end"),
             ("text", "textAlign", "right"),
             ("vector", "fillRule", "evenodd"),
+            ("shape", "kind", "ellipse"),
+            ("line", "end", "arrow"),
         ];
         for (kind, property, word) in words {
             let mut props = json!({});
@@ -858,7 +1081,7 @@ mod tests {
         assert!(
             parse(json!({ "id": "n", "name": "N" }))
                 .expect_err("no type")
-                .contains("frame, text or vector")
+                .contains("frame, shape, line, text or vector")
         );
     }
 }

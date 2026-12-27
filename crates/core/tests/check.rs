@@ -1182,3 +1182,97 @@ fn large_designs_are_checked_quickly() {
         "the parts are next to the texts"
     );
 }
+
+fn shape(id: &str, parent: Option<&str>, more: Value) -> Value {
+    node("shape", id, parent, more)
+}
+
+/// A white page of 400 x 300 with what is given on it.
+fn on_a_page(mut ops: Vec<Value>) -> Doc {
+    ops.insert(0, frame("page", None, json!({ "w": 400, "h": 300, "fill": "#FFFFFF" })));
+    build(&json!({}), ops)
+}
+
+#[test]
+fn a_label_on_a_rectangle_is_compared_with_its_color() {
+    let label = |color| {
+        on_a_page(vec![
+            shape("button", Some("page"), json!({ "fill": "#D6006C" })),
+            text("label", Some("page"), json!({ "color": color })),
+        ])
+    };
+    let drawing = drawn(
+        json!({ "page": [0, 0, 400, 300], "button": [20, 20, 160, 48], "label": [40, 32, 100, 22] }),
+        json!({ "label": [40, 100, 1, false] }),
+    );
+    assert_eq!(found(&check(&label("#FFFFFF"), None, &drawing)), [""; 0]);
+    let wrong = found(&check(&label("#1A1A1A"), None, &drawing));
+    assert!(
+        matches!(&wrong[..], [one] if one.starts_with("contrast label") && one.contains("#D6006C")),
+        "{wrong:?}"
+    );
+}
+
+#[test]
+fn a_label_that_is_too_long_for_its_rectangle_is_found_and_so_is_a_hidden_one() {
+    let boxes = json!({ "page": [0, 0, 400, 300], "button": [20, 20, 80, 48], "label": [40, 32, 100, 22] });
+    let drawing = drawn(boxes, json!({ "label": [40, 100, 1, false] }));
+    let button = shape("button", Some("page"), json!({ "fill": "#FFFFFF" }));
+    let label = text("label", Some("page"), json!({}));
+    let long = found(&check(&on_a_page(vec![button.clone(), label.clone()]), None, &drawing));
+    assert!(
+        matches!(&long[..], [one] if one.starts_with("overlap label")),
+        "{long:?}"
+    );
+    let hidden = found(&check(&on_a_page(vec![label, button]), None, &drawing));
+    assert!(
+        matches!(&hidden[..], [one] if one.starts_with("overlap button")),
+        "{hidden:?}"
+    );
+}
+
+/// The corners of its box are not part of an ellipse.
+#[test]
+fn words_are_only_on_an_ellipse_where_it_is() {
+    let doc = on_a_page(vec![
+        shape("sun", Some("page"), json!({ "kind": "ellipse", "fill": "#1A1A1A" })),
+        text("label", Some("page"), json!({ "color": "#FFFFFF" })),
+    ]);
+    let boxes = |x: i32, y: i32| json!({ "page": [0, 0, 400, 300], "sun": [0, 0, 200, 200], "label": [x, y, 60, 22] });
+    let at = |x: i32, y: i32| check(&doc, None, &drawn(boxes(x, y), json!({ "label": [x, 60, 1, false] })));
+    assert!(at(70, 89).contrast_not_checked.is_empty(), "in the middle");
+    assert_eq!(at(2, 2).contrast_not_checked.len(), 1, "in a corner");
+}
+
+/// As a path that only has a stroke, such as a line under a word.
+#[test]
+fn a_line_over_a_text_is_no_mistake() {
+    let doc = on_a_page(vec![
+        text("title", Some("page"), json!({})),
+        node("line", "under", Some("page"), json!({ "strokeWidth": 4 })),
+    ]);
+    let boxes = json!({ "page": [0, 0, 400, 300], "title": [20, 20, 100, 22], "under": [10, 36, 140, 4] });
+    assert_eq!(
+        found(&check(
+            &doc,
+            None,
+            &drawn(boxes, json!({ "title": [20, 100, 1, false] }))
+        )),
+        [""; 0]
+    );
+}
+
+/// Nobody chose the color of a line that has none of its own.
+#[test]
+fn only_a_chosen_color_of_a_line_should_be_a_token() {
+    let line = |more| {
+        build(
+            &json!({ "ink": "#1A1A1A", "brand": "#D6006C" }),
+            vec![node("line", "a", None, more)],
+        )
+    };
+    let drawing = drawn(json!({ "a": [0, 0, 100, 1] }), json!({}));
+    assert_eq!(found(&check(&line(json!({})), None, &drawing)), [""; 0]);
+    let fixed = found(&check(&line(json!({ "stroke": "#D6006C" })), None, &drawing));
+    assert!(matches!(&fixed[..], [one] if one.contains("$brand")), "{fixed:?}");
+}

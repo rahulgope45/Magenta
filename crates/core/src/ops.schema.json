@@ -12,7 +12,13 @@
           "parent": { "$ref": "#/$defs/parent" },
           "index": { "$ref": "#/$defs/index" },
           "node": {
-            "anyOf": [{ "$ref": "#/$defs/frame" }, { "$ref": "#/$defs/text" }, { "$ref": "#/$defs/vector" }]
+            "anyOf": [
+              { "$ref": "#/$defs/frame" },
+              { "$ref": "#/$defs/shape" },
+              { "$ref": "#/$defs/line" },
+              { "$ref": "#/$defs/text" },
+              { "$ref": "#/$defs/vector" }
+            ]
           }
         },
         "required": ["op", "node"],
@@ -93,6 +99,7 @@
       "description": "Pixels, \"hug\" to fit the content, or \"fill\" to take the space its parent has left.",
       "anyOf": [{ "type": "number", "minimum": 0 }, { "enum": ["hug", "fill"] }]
     },
+    "side": { "description": "Pixels or \"fill\".", "anyOf": [{ "type": "number", "minimum": 0 }, { "const": "fill" }] },
     "color": { "type": "string", "description": "#RRGGBB, #RRGGBBAA or a token such as $primary." },
     "fill": { "anyOf": [{ "$ref": "#/$defs/color" }, { "$ref": "#/$defs/gradient" }] },
     "gradient": {
@@ -251,6 +258,53 @@
           "description": "Blurs what is behind the frame, in pixels. Needs a fill that is partly transparent, or none. Does nothing with a blend, its own or of a frame around it."
         },
         "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] }
+      },
+      "required": ["id", "type", "name"],
+      "additionalProperties": false
+    },
+    "shape": {
+      "type": "object",
+      "description": "Holds no other nodes. For a button or card, use a frame.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "shape" },
+        "name": { "type": "string", "minLength": 1 },
+        "x": { "type": "number", "default": 0 },
+        "y": { "type": "number", "default": 0 },
+        "w": { "$ref": "#/$defs/side", "default": 100 },
+        "h": { "$ref": "#/$defs/side", "default": 100 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "blur": { "$ref": "#/$defs/blur", "default": 0 },
+        "blend": { "$ref": "#/$defs/blend", "default": "normal" },
+        "rotation": { "type": "number", "default": 0 },
+        "kind": { "enum": ["rectangle", "ellipse"], "default": "rectangle" },
+        "fill": { "$ref": "#/$defs/fill" },
+        "stroke": { "$ref": "#/$defs/fill" },
+        "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
+        "radius": { "$ref": "#/$defs/measure", "default": 0 },
+        "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] }
+      },
+      "required": ["id", "type", "name"],
+      "additionalProperties": false
+    },
+    "line": {
+      "type": "object",
+      "description": "Lies flat until rotation turns it around its middle. With w fill, a divider in a column.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "line" },
+        "name": { "type": "string", "minLength": 1 },
+        "x": { "type": "number", "default": 0 },
+        "y": { "type": "number", "default": 0 },
+        "w": { "$ref": "#/$defs/side", "default": 100, "description": "Its length." },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "blur": { "$ref": "#/$defs/blur", "default": 0 },
+        "blend": { "$ref": "#/$defs/blend", "default": "normal" },
+        "rotation": { "type": "number", "default": 0 },
+        "stroke": { "$ref": "#/$defs/fill", "default": "#1A1A1A" },
+        "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
+        "start": { "enum": ["none", "arrow"], "default": "none" },
+        "end": { "enum": ["none", "arrow"], "default": "none" }
       },
       "required": ["id", "type", "name"],
       "additionalProperties": false

@@ -136,13 +136,15 @@ impl Doc {
 }
 
 /// The value of every property that can be left out, for each type of node.
-struct Defaults([(&'static str, Map<String, Value>); 3]);
+struct Defaults([(&'static str, Map<String, Value>); 5]);
 
 impl Defaults {
     /// Taken from the smallest node of each type, so that they are defined in one place.
     fn new() -> Self {
         let required = [
             ("frame", json!({})),
+            ("shape", json!({})),
+            ("line", json!({})),
             ("text", json!({ "text": "" })),
             ("vector", json!({ "viewBox": [0, 0, 1, 1], "path": "" })),
         ];

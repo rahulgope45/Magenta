@@ -1,7 +1,9 @@
 import type { FrameNode } from './generated/FrameNode.ts'
+import type { LineNode } from './generated/LineNode.ts'
 import type { Layout } from './generated/Layout.ts'
 import type { Node } from './generated/Node.ts'
 import type { Shadow } from './generated/Shadow.ts'
+import type { ShapeNode } from './generated/ShapeNode.ts'
 import type { TextNode } from './generated/TextNode.ts'
 import type { TextStyle } from './generated/TextStyle.ts'
 import type { VectorNode } from './generated/VectorNode.ts'
@@ -9,10 +11,10 @@ import type { Tokens } from './token.ts'
 
 /**
  * How a property is edited. `text` and `lines` may be empty, and a `word` or `font` then goes back to the default.
- * A `size` is a number, hug or fill. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
+ * A `size` is a number, hug or fill, and a `side` a number or fill. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -78,6 +80,26 @@ const VECTOR: Table<VectorNode> = {
   viewBox: { kind: 'shown', label: 'View box' },
   path: { kind: 'shown', label: 'Path' },
 }
+const SHAPE: Table<ShapeNode> = {
+  ...ALL,
+  w: { kind: 'side', label: 'Width' },
+  h: { kind: 'side', label: 'Height' },
+  kind: { kind: 'choice', label: 'Kind', options: ['rectangle', 'ellipse'] },
+  ...PAINT,
+  radius: { kind: 'measure', label: 'Radius' },
+  shadows: { kind: 'shadows', label: 'Shadows' },
+}
+const { h: _, ...FLAT } = ALL
+const ENDS = ['none', 'arrow'] as const
+const LINE: Table<LineNode> = {
+  ...FLAT,
+  w: { kind: 'side', label: 'Length' },
+  stroke: { kind: 'fill', label: 'Color' },
+  strokeWidth: { kind: 'measure', label: 'Thickness' },
+  start: { kind: 'choice', label: 'Start', options: ENDS },
+  end: { kind: 'choice', label: 'End', options: ENDS },
+}
+const TABLES: Record<Node['type'], Record<string, Field>> = { frame: FRAME, text: TEXT, vector: VECTOR, shape: SHAPE, line: LINE }
 export const SHADOW: Record<keyof Shadow, Field> = {
   x: { kind: 'number', label: 'X' },
   y: { kind: 'number', label: 'Y' },
@@ -88,12 +110,12 @@ export const SHADOW: Record<keyof Shadow, Field> = {
 
 /** The fields of a node in the order they are shown, without those that do nothing. `parent` is its frame's layout. */
 export function fields(node: Node, parent: Layout): [string, Field][] {
-  const table = node.type === 'frame' ? FRAME : node.type === 'text' ? TEXT : VECTOR
   const idle = parent === 'none' ? [] : ['x', 'y']
   if (node.type === 'frame' && node.layout === 'none') idle.push('gap', 'padding', 'align', 'justify')
   if (node.type === 'frame' && !node.picture) idle.push('picture')
+  if (node.type === 'shape' && node.kind === 'ellipse') idle.push('radius')
   if (node.type === 'text' && node.style !== undefined) idle.push(...Object.keys(LETTERS))
-  return Object.entries(table).filter(([key]) => !idle.includes(key))
+  return Object.entries(TABLES[node.type]).filter(([key]) => !idle.includes(key))
 }
 
 /** What was typed, as the format spells it. What makes no sense is passed on, so that Rust can say why. */
@@ -102,7 +124,7 @@ export function typed({ kind }: Field, draft: string): unknown {
   const word = draft.trim()
   if (!word) return null
   const number = Number(word)
-  return (kind === 'number' || kind === 'size' || kind === 'measure') && Number.isFinite(number) ? number : word
+  return (kind === 'number' || kind === 'size' || kind === 'side' || kind === 'measure') && Number.isFinite(number) ? number : word
 }
 
 /** Tokens that fit the field, as `$name` and value. */

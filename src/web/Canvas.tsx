@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, use
 import { flushSync } from 'react-dom'
 import type { Writing } from './accents.ts'
 import { CropBar } from './CropBar.tsx'
-import { around, dropIndex, dropLine, far, moved, resized, turned, type Box, type Handle, type Point } from './drag.ts'
+import { around, between, dropIndex, dropLine, far, moved, resized, tips, turned, type Box, type Handle, type Point } from './drag.ts'
 import type { Change } from './Editor.tsx'
 import type { Gradient } from './generated/Gradient.ts'
 import type { Layout } from './generated/Layout.ts'
@@ -40,11 +40,15 @@ type Press = {
   view: typeof START
   /** The layer under the pointer, which a click selects. */
   under: string | null
-  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null; end: End | null; /** Where it was turned to, when that is what is dragged. */ turned: number | null; /** The picture in it, when that is. */ crop: Picture | null } | null
+  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null; end: End | null; /** Where it was turned to, when that is what is dragged. */ turned: number | null; /** The picture in it, when that is. */ crop: Picture | null; /** The end of a line that is dragged. */ tip: -1 | 1 | null; /** How it was turned before. */ angle: number } | null
   dragging: boolean
+  /** Whether Shift is down, which keeps things straight or square. */
+  even: boolean
 }
 
 const idOf = (el: Element | null | undefined) => el?.closest('[data-id]')?.getAttribute('data-id') ?? null
+/** What is dragged and belongs to the selected layer, though it is not in it. */
+const KNOBS = '[data-handle], [data-end], [data-turn], [data-tip]'
 const HANDLES = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const
 
 /** Where a gradient is drawn: the whole box, or what a vector fills of it. */
@@ -177,7 +181,7 @@ export function Canvas(props: Props) {
     const point = at ?? middle({ x: box.x, y: box.y, w: box.width, h: box.height }), under = document.elementFromPoint(point.x, point.y)
     if (!canvas.current!.contains(under)) return null
     const frame = (id: string | null): string | null => (!id || shown.branches.get(id)?.node.type === 'frame' ? id : frame(shown.parents.get(id) ?? null))
-    let id = frame(!at || under!.closest('[data-handle], [data-end], [data-turn]') ? selected ?? idOf(under) : idOf(under))
+    let id = frame(!at || under!.closest(KNOBS) ? selected ?? idOf(under) : idOf(under))
     const { node, children } = shown.branches.get(id ?? '') ?? {}, outer = id ? shown.parents.get(id) ?? null : null
     if (id && node?.type === 'frame') {
       // Pasting twice gives two photos, but one that is dropped on another takes its place.
@@ -197,7 +201,7 @@ export function Canvas(props: Props) {
     return layout === 'none' ? place : { ...place, index: slot(id, layout, point).index }
   }
   /** What a drag has changed so far: a place in a row or column, or properties. */
-  const result = (p: Press, { id, parent, layout, box, handle, end, turned: start, crop }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
+  const result = (p: Press, { id, parent, layout, box, handle, end, turned: start, crop, tip }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
     const { shown } = now.current, { node } = shown.branches.get(id)!
     if (end) {
       const whole = upright(element(id)!, id), at = area(node, whole), to = around(p.at, middle(whole), -whole.angle)
@@ -206,6 +210,11 @@ export function Canvas(props: Props) {
     if (crop) {
       const found = cropped(id)
       return { props: { picture: found ? panned(crop, found.photo, found.frame, around(distance(p), ZERO, -turn(shown, id))) : crop } }
+    }
+    if (tip) {
+      const outside = parent ? turn(shown, parent) : 0, [left, right] = tips(box, node.type === 'line' ? p.drag!.angle : 0), by = around(distance(p), ZERO, -outside)
+      const [stays, goes] = tip === 1 ? [left, right] : [right, left]
+      return { props: between(stays, { x: Math.round(goes.x + by.x), y: Math.round(goes.y + by.y) }, box.h, tip, p.even) }
     }
     if (start !== null) {
       const { x, y } = canvas.current!.getBoundingClientRect(), v = view.current, went = distance(p)
@@ -281,7 +290,7 @@ export function Canvas(props: Props) {
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || press.current) return
     const target = e.target as Element, under = idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
-    const which = target.getAttribute('data-end'), turning = target.closest('[data-turn]') !== null, held = turning || (grip ?? which)
+    const which = target.getAttribute('data-end'), tip = target.getAttribute('data-tip'), turning = target.closest('[data-turn]') !== null, held = turning || (grip ?? which ?? tip)
     // A color that is still being typed belongs to the gradient that is dragged.
     if (which) leaveField()
     const { shown } = now.current
@@ -297,12 +306,12 @@ export function Canvas(props: Props) {
         x: node.x, y: node.y,
         // Rounded, because a zoomed box has a few thousandths too much.
         w: typeof node.w === 'number' ? node.w : Math.round(r.w / zoom * 100) / 100,
-        h: typeof node.h === 'number' ? node.h : Math.round(r.h / zoom * 100) / 100,
+        h: 'h' in node && typeof node.h === 'number' ? node.h : Math.round(r.h / zoom * 100) / 100,
       }
       dragged = { id, parent: tree.parents.get(id) ?? null, layout: layoutAround(tree, id), box, handle: grip ? { x, y } as Handle : null,
-        end: which && painted ? { which: Number(which) as 0 | 1, painted, fill: gradientOf(node, painted)! } : null, turned: turning ? node.rotation : null, crop }
+        end: which && painted ? { which: Number(which) as 0 | 1, painted, fill: gradientOf(node, painted)! } : null, turned: turning ? node.rotation : null, crop, tip: tip ? Number(tip) as -1 | 1 : null, angle: node.rotation }
     }
-    press.current = { pointer: e.pointerId, from: at, at, view: view.current, under: held ? selected : under, drag: dragged, dragging: false }
+    press.current = { pointer: e.pointerId, from: at, at, view: view.current, under: held ? selected : under, drag: dragged, dragging: false, even: e.shiftKey }
     canvas.current!.setPointerCapture(e.pointerId)
   }
   const go = (e: PointerEvent) => {
@@ -311,12 +320,14 @@ export function Canvas(props: Props) {
     // The button was let go where nobody could tell, such as in another window.
     if (!e.buttons) return cancel()
     p.at = { x: e.clientX, y: e.clientY }
+    p.even = e.shiftKey
     soon()
   }
   const up = (e: PointerEvent) => {
     const p = press.current
     if (p?.pointer !== e.pointerId || e.button !== 0) return
     p.at = { x: e.clientX, y: e.clientY }
+    p.even = e.shiftKey
     if (!p.dragging && !far(p.from, p.at)) { release(); return p.drag?.crop ? undefined : pick(p.under) }
     const found = p.drag && (p.drag.handle || p.drag.crop ? follow : result)(p, p.drag)
     release()
@@ -336,9 +347,17 @@ export function Canvas(props: Props) {
       // A layer is not deleted while it is dragged.
       if (e.key === 'Escape') cancel()
     }
+    // Also while the pointer rests.
+    const shift = (e: KeyboardEvent) => {
+      if (!press.current || e.key !== 'Shift') return
+      press.current.even = e.type === 'keydown'
+      soon()
+    }
     addEventListener('keydown', escape, true)
-    return () => removeEventListener('keydown', escape, true)
-  }, [])
+    addEventListener('keydown', shift)
+    addEventListener('keyup', shift)
+    return () => { removeEventListener('keydown', escape, true); removeEventListener('keydown', shift); removeEventListener('keyup', shift) }
+  }, [soon])
   useEffect(() => {
     const p = press.current
     if (!p?.drag) return
@@ -373,7 +392,7 @@ export function Canvas(props: Props) {
     // The press has just tried to save this one. It could not be, so it is open again.
     if (typeof editing?.typed === 'string') return
     // Not the target of the event, which is the canvas itself while it has the pointer.
-    const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest('[data-handle], [data-end], [data-turn]') ? selected : idOf(at)
+    const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest(KNOBS) ? selected : idOf(at)
     if (id && tree.branches.get(id)?.node.type === 'text') write(id)
     else if (id && !cropping && cropped(id)) { pick(id); setCropping(id) }
   }
@@ -439,6 +458,8 @@ export function Canvas(props: Props) {
   const aiming = !editing && gradientOf(shown.branches.get(selected ?? '')?.node, painted)
   const photo = cropping ? shown.branches.get(cropping)?.node : undefined, plain = !editing && !aiming && !cropping
   const free = !!selected && layoutAround(tree, selected) === 'none'
+  // Its ends also turn it. Where a frame lays it out, only its length can be dragged.
+  const lined = shown.branches.get(selected ?? '')?.node.type === 'line', handles = HANDLES.filter(([x, y]) => (lined ? !free && x === 1 && !y : free || (x >= 0 && y >= 0)))
   return (
     <main ref={canvas} onPointerDown={down} onPointerMove={go} onPointerUp={up} onPointerCancel={cancel} onDoubleClick={open} onInput={place}
       data-cropping={cropping ? '' : undefined}
@@ -446,9 +467,10 @@ export function Canvas(props: Props) {
       onMouseDown={(e) => { if (cropping && element(cropping)?.contains(document.elementFromPoint(e.clientX, e.clientY))) e.preventDefault() }}>
       {!tree.roots.length && <p className="empty">This design is empty.</p>}
       <div ref={world} className="world"><Editing value={editing}><World tree={shown} /></Editing></div>
-      <div ref={outline} className="outline" data-for={selected ?? ''} hidden>
-        {plain && HANDLES.filter(([x, y]) => free || (x >= 0 && y >= 0)).map(([x, y]) => <i key={`${x} ${y}`} data-handle={`${x} ${y}`} />)}
-        {plain && <i data-turn title="Turn" />}
+      <div ref={outline} className="outline" data-for={selected ?? ''} data-line={lined || undefined} hidden>
+        {plain && lined && free && [-1, 1].map((end) => <i key={end} data-tip={end} title="Drag to change the length and the angle" />)}
+        {plain && handles.map(([x, y]) => <i key={`${x} ${y}`} data-handle={`${x} ${y}`} />)}
+        {plain && !lined && <i data-turn title="Turn" />}
       </div>
       {aiming && <div ref={aimed} className="aim"><b /><i data-end="0" style={{ background: css(shown.tokens, aiming.stops[0]!.color) }} /><i data-end="1" style={{ background: css(shown.tokens, aiming.stops.at(-1)!.color) }} /></div>}
       <div ref={hint} className="hint" hidden />

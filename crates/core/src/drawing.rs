@@ -224,6 +224,14 @@ impl Rect {
         }
     }
 
+    /// All of `inner` is in the ellipse that fits in this one, which is not in its corners.
+    pub(crate) fn ellipse_contains(self, inner: Self) -> bool {
+        let part = |at: f64, from: f64, to: f64| (2.0 * at - from - to) / (to - from);
+        let across = [inner.left, inner.right].map(|x| part(x, self.left, self.right).powi(2));
+        let down = [inner.top, inner.bottom].map(|y| part(y, self.top, self.bottom).powi(2));
+        across[0].max(across[1]) + down[0].max(down[1]) <= 1.0
+    }
+
     pub(crate) fn contains(self, inner: Self) -> bool {
         self.beyond(inner) == [None; 4]
     }
@@ -257,7 +265,7 @@ impl Doc {
     pub(crate) fn painted(&self, node: &Node, drawing: &Drawing) -> Option<Rect> {
         match node {
             Node::Text(_) => self.words(node, drawing),
-            Node::Frame(_) | Node::Vector(_) => self.area(node.id(), drawing),
+            Node::Frame(_) | Node::Vector(_) | Node::Shape(_) | Node::Line(_) => self.area(node.id(), drawing),
         }
     }
 

@@ -365,7 +365,9 @@ fn siblings<'a>(doc: &'a mut Doc, parent: Option<&Id>) -> Result<&'a mut Vec<Id>
     let kind = node.kind();
     match Arc::make_mut(node) {
         Node::Frame(frame) => Ok(&mut frame.children),
-        Node::Text(_) | Node::Vector(_) => Err(format!("\"{parent}\" is a {kind}; only frames have children")),
+        Node::Text(_) | Node::Vector(_) | Node::Shape(_) | Node::Line(_) => {
+            Err(format!("\"{parent}\" is a {kind}; only frames have children"))
+        }
     }
 }
 
