@@ -4,7 +4,7 @@ import { moved, typist, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
 import { Canvas, type Painted, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
-import { beside, frame, freeId, toolFor, type New, type READY, type Tool } from './draw.ts'
+import { beside, frame, freeId, next as another, toolFor, type New, type Tool } from './draw.ts'
 import type { Accent } from './generated/Accent.ts'
 import type { Node } from './generated/Node.ts'
 import type { GroupNode } from './generated/GroupNode.ts'
@@ -14,6 +14,7 @@ import { affects, fitted, grouped, snug, stretched, ungrouped } from './group.ts
 import { PHOTOS, usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
 import { Layers } from './Layers.tsx'
+import { around } from './layers.ts'
 import { Panel } from './Panel.tsx'
 import { Toolbar } from './Toolbar.tsx'
 import { outermost, toggled } from './several.ts'
@@ -154,6 +155,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const node = selected ? settled.branches.get(selected)?.node as { [key in Painted]?: unknown } | undefined : undefined
   const aimed = painted.findLast((key) => typeof node?.[key] === 'object') ?? null
   const reorder = useCallback((moves: Move[]) => void send(moves.map((move) => ({ op: 'move', ...move }))), [send])
+  const drop: Save = useCallback((ops) => save(fit(ops)), [save, fit])
   /** Deletes layers. They are selected again if that was refused. */
   const remove = useCallback(async (ids: string[]) => {
     setChosen((now) => (now.some((id) => ids.includes(id)) ? now.filter((id) => !ids.includes(id)) : now))
@@ -184,11 +186,19 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     const { ops, ids } = ungrouped(settled, outermost(settled, selection), view.current!.where)
     if (ops.length && await save(fit(ops))) pick(ids)
   }, [settled, selection, save, fit, pick])
-  /** Adds a page of a usual size next to the others, and shows it. */
-  const ready = async ({ name, w, h }: (typeof READY)[number]) => {
-    const id = freeId(settled.branches, name.toLowerCase().replaceAll(' ', '-')), number = id.match(/-(\d+)$/)?.[1]
+  /** Adds a frame of this size next to the others, and shows it. */
+  const ready = async ({ name, w, h }: { name: string; w: number; h: number }) => {
+    const { id, name: free } = another(settled.branches, name)
     setTool('select')
-    if (await create({ node: frame(id, number ? `${name} ${number}` : name, { ...beside(view.current!.pages()), w, h }), place: { parent: null } })) view.current?.show(id)
+    if (await create({ node: frame(id, free, { ...beside(view.current!.frames()), w, h }), place: { parent: null } })) view.current?.show(id)
+  }
+  /** Adds one like the frame that the user works in, or else the last one. Without any, the user picks a size. */
+  const again = () => {
+    const at = selection[0], top = at && (around(settled, at).at(-1) ?? at)
+    const node = [settled.roots.find((branch) => branch.node.id === top), ...settled.roots.toReversed()].find((branch) => branch?.node.type === 'frame')?.node
+    if (!node) return
+    const { w, h } = view.current!.where(node.id)
+    void ready({ name: node.name, w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) })
   }
   const chooser = useRef<HTMLInputElement>(null)
   const choose = useCallback((next: Tool | 'image') => { setTool(next === 'image' ? 'select' : next); if (next === 'image') chooser.current!.click() }, [])
@@ -258,10 +268,10 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <button ref={percent} title="Back to 100%" onClick={() => view.current?.reset()} />
       </header>
       <Layers tree={settled} selection={selection} picked={picked} select={list} change={change} fail={fail} point={point} />
-      <Canvas ref={view} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} fail={fail}
+      <Canvas ref={view} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail}
         selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} percent={percent}
         create={create} tool={tool} done={() => setTool('select')}>
-        <Toolbar tool={tool} choose={choose} ready={(size) => void ready(size)} />
+        <Toolbar tool={tool} choose={choose} ready={(size) => void ready(size)} again={again} />
         <input ref={chooser} type="file" hidden multiple accept={PHOTOS} aria-label="Choose images"
           // Emptied, so that the same file can be chosen again.
           onChange={(e) => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; if (files.length) addPhotos(files) }} />

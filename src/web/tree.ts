@@ -118,6 +118,14 @@ function added(tree: Tree, branches: Tree['branches'], id: string, node: Node, {
   return replaced({ ...tree, parents }, branches, frame, { ...frame, children: list(frame.children) })
 }
 
+/** These layers from back to front, as they are painted. */
+export function inOrder(tree: Tree, ids: readonly string[]): string[] {
+  const wanted = new Set(ids), order: string[] = []
+  const walk = (list: Branch[]) => { for (const { node, children } of list) { if (wanted.has(node.id)) order.push(node.id); walk(children) } }
+  walk(tree.roots)
+  return order
+}
+
 /** The layout of the frame a node is in. At the top level there is none. */
 export const layoutAround = (tree: Tree, id: string): Layout => {
   const frame = tree.branches.get(tree.parents.get(id) ?? '')?.node

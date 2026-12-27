@@ -39,12 +39,14 @@ type Props = {
   choose: (tool: Tool | 'image') => void
   /** Adds a frame of a usual size. */
   ready: (size: (typeof READY)[number]) => void
+  /** Adds a frame next to the one that the user works in. */
+  again: () => void
 }
 
 /** The tools at the bottom of the canvas. */
-export function Toolbar({ tool, choose, ready }: Props) {
+export function Toolbar({ tool, choose, ready, again }: Props) {
   const one = (which: Tool | 'image') => (
-    <button aria-label={NAMES[which]} title={`${NAMES[which]} (${keyOf(which)})`} aria-pressed={which === 'image' ? undefined : tool === which} data-on={tool === which || undefined} onClick={() => choose(which)}>
+    <button aria-label={NAMES[which]} title={`${NAMES[which]} (${keyOf(which)})${which === 'frame' ? '. Double-click for another one next to yours' : ''}`} aria-pressed={which === 'image' ? undefined : tool === which} data-on={tool === which || undefined} onClick={() => choose(which)}>
       <Icon of={which} /><span>{NAMES[which]}</span>
     </button>
   )
@@ -53,7 +55,7 @@ export function Toolbar({ tool, choose, ready }: Props) {
     <div className="tools" role="toolbar" aria-label="Tools" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       {one('select')}
       <div className="pair">
-        {one('frame')}
+        <div className="twice" onDoubleClick={again}>{one('frame')}</div>
         <Menu label="Ready frames" button={null}>
           {READY.map((size) => <button key={size.name} onClick={() => ready(size)}><span>{size.name}</span><small>{size.w} × {size.h}</small></button>)}
         </Menu>

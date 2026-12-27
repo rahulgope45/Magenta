@@ -1,7 +1,8 @@
 import { around, type Box, type Point } from './drag.ts'
 import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
-import { applied, layoutAround, type Branch, type Preview, type Tree } from './tree.ts'
+import type { Update } from './generated/Update.ts'
+import { applied, inOrder, layoutAround, type Branch, type Preview, type Tree } from './tree.ts'
 
 /** The groups and frames around a layer, from the inside out. */
 function* outside(tree: Tree, id: string | null): Generator<string> {
@@ -39,7 +40,7 @@ const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
 /** Rounded, because what is measured has a few thousandths too much. */
 const rounded = ({ x, y, w, h }: Box): Box => ({ x: hundredth(x), y: hundredth(y), w: hundredth(w), h: hundredth(h) })
 /** What a layer needs in another frame, or on the canvas, to stay where it is. */
-function moved(where: Where, id: string, parent: string | null): Box & { rotation: number } {
+export function moved(where: Where, id: string, parent: string | null): Box & { rotation: number } {
   const at = where(id), home = parent ? where(parent) : { x: 0, y: 0, w: 0, h: 0, angle: 0 }, { x, y } = around(middle(at), middle(home), -home.angle)
   // From -179 to 180.
   const turn = hundredth(at.angle - home.angle), rotation = 180 - (((180 - turn) % 360) + 360) % 360
@@ -52,17 +53,14 @@ const numbers = (node: Node, { w, h }: { w: number; h: number }) => ({ ...(node.
  * Gives a layer these properties, also when it seems to have them: a change that is seen already can still be on its way.
  * In a group nothing fills what is around it.
  */
-const changed = (node: Node, { x, y, w, h, rotation }: Box & { rotation: number }): Op => ({
+export const changed = (node: Node, { x, y, w, h, rotation }: Box & { rotation: number }): Update & { op: 'update' } => ({
   op: 'update', id: node.id,
   props: { x: hundredth(x), y: hundredth(y), rotation, ...numbers(node, { w, h }) },
 })
 
 /** Puts layers in a new group, in the frame and at the place of the front one. */
 export function grouped(tree: Tree, ids: readonly string[], id: string, where: Where): Op[] {
-  const wanted = new Set(ids), order: string[] = []
-  const walk = (list: Branch[]) => { for (const { node, children } of list) { if (wanted.has(node.id)) order.push(node.id); walk(children) } }
-  walk(tree.roots)
-  const front = order.at(-1)
+  const order = inOrder(tree, ids), front = order.at(-1)
   if (!front) return []
   const parent = tree.parents.get(front) ?? null, list = parent ? tree.branches.get(parent)!.children : tree.roots
   const at = order.map((one) => ({ id: one, ...moved(where, one, parent) })), { x, y, w, h } = rounded(bounds(at.map((one) => ({ ...one, middle: middle(one) })))!)

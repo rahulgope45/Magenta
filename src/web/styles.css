@@ -53,13 +53,14 @@ main[data-dragging] { cursor: grabbing; }
 .tools [data-on] svg { stroke: var(--accent); }
 .tools svg.more { width: 8px; height: 8px; }
 .tools .pair, .tools .opens { position: relative; display: flex; }
+.tools .twice { display: contents; }
 .tools .pair .opens button { padding: 0 6px; }
 .tools .menu { position: absolute; left: 0; bottom: calc(100% + 8px); display: grid; min-width: 170px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px #0002; }
 .tools .opens .menu button { padding: 0 10px; }
 .tools .menu small { margin-left: auto; padding-left: 16px; color: var(--quiet); font-size: 12px; }
 /* Next to the two panels there is no room for the words. */
 @media (max-width: 980px) {
-  .tools > button span, .tools .pair > button span, .tools .opens > button span { display: none; }
+  .tools > button span, .tools .twice span, .tools .opens > button span { display: none; }
   /* The lists start at the edge of the bar, because from their button they would not fit either. */
   .tools .pair, .tools .opens { position: static; }
 }
@@ -69,6 +70,11 @@ main[data-tool='text'] { cursor: text; }
 main[data-tool] .outline *, main[data-tool] .aim * { visibility: hidden; pointer-events: none; }
 .crop input { width: 140px; margin: 0; accent-color: var(--accent); }
 [data-dragged] { opacity: .5 !important; }
+/* The layers that are dragged over another frame are copies, and these are where they come from. */
+[data-away], [data-away] *, main[data-carrying] :is(.outline, .outline *, .others > *, .aim, .aim *) { visibility: hidden !important; }
+.carrier { position: absolute; top: 0; left: 0; pointer-events: none; }
+.carrier * { pointer-events: none !important; }
+.carrier > div { position: absolute; }
 .drop { position: absolute; background: var(--accent); pointer-events: none; }
 [data-handle] { position: absolute; width: 8px; height: 8px; border: 1px solid var(--accent); background: #fff; pointer-events: auto; }
 [data-handle^='-1 '] { left: -5px; }
