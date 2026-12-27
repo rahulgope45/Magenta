@@ -8,6 +8,7 @@ export const far = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - 
 
 /** Whole pixels. Adding 0 turns -0 into 0. */
 const whole = (n: number) => Math.round(n) + 0
+const hundredth = (n: number) => Math.round(n * 100) / 100 + 0
 const still = (by: number) => whole(by) === 0
 
 /** The new position. An axis that did not change is left out, so that it is not saved. */
@@ -43,7 +44,7 @@ export function resized(start: Box, by: Point, handle: Handle, degrees = 0, draw
   if (!degrees || !Object.keys(changed).length) return changed
   // It turns around its middle, which has moved. So the other corner would move too, unless the layer goes back by that much.
   const next = { ...from, ...drawn, ...changed }, off = { x: start.w / 2 - next.x - next.w / 2, y: start.h / 2 - next.y - next.h / 2 }
-  const back = around(off, { x: 0, y: 0 }, degrees), hundredth = (n: number) => Math.round(n * 100) / 100 + 0
+  const back = around(off, { x: 0, y: 0 }, degrees)
   return { ...changed, x: hundredth(start.x + next.x + off.x - back.x), y: hundredth(start.y + next.y + off.y - back.y) }
 }
 
@@ -57,6 +58,25 @@ export function turned(start: number, middle: Point, from: Point, to: Point): nu
   const whole = Math.abs(exact - straight) <= NEAR ? straight : Math.round(exact)
   // From -179 to 180.
   return 180 - (((180 - whole) % 360) + 360) % 360
+}
+
+/** Where the two ends of a line are, the left one of a line that lies flat first. */
+export const tips = ({ x, y, w, h }: Box, degrees: number): [Point, Point] => {
+  const middle = { x: x + w / 2, y: y + h / 2 }
+  return [around({ x, y: middle.y }, middle, degrees), around({ x: x + w, y: middle.y }, middle, degrees)]
+}
+
+/**
+ * The line between an end that stays and one that is dragged: `end` is -1 for the left one of a line that lies flat, and
+ * 1 for the right one. `straight` turns it to the nearest straight or diagonal line. A line turns around its middle.
+ */
+export function between(from: Point, to: Point, thick: number, end: -1 | 1, straight = false): { x: number; y: number; w: number; rotation: number } {
+  const dx = to.x - from.x, dy = to.y - from.y, exact = Math.atan2(dy, dx) * 180 / Math.PI
+  const angle = straight ? Math.round(exact / 45) * 45 : exact, turn = angle * Math.PI / 180
+  // As far along that line as the pointer went.
+  const w = Math.max(1, hundredth(dx * Math.cos(turn) + dy * Math.sin(turn)))
+  const middle = { x: from.x + Math.cos(turn) * w / 2, y: from.y + Math.sin(turn) * w / 2 }, rotation = hundredth(end === 1 ? angle : angle > 0 ? angle - 180 : angle + 180)
+  return { x: hundredth(middle.x - w / 2), y: hundredth(middle.y - thick / 2), w, rotation: rotation === -180 ? 180 : rotation }
 }
 
 /** The place among the siblings, without the dragged one, as the operation `move` counts it. */

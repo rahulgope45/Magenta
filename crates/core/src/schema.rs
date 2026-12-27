@@ -58,7 +58,7 @@ mod tests {
     #[test]
     fn nodes_have_the_properties_defaults_and_words_of_the_format() {
         let schema = schema();
-        for kind in ["frame", "text", "vector"] {
+        for kind in ["frame", "shape", "line", "text", "vector"] {
             let described = &schema["$defs"][kind];
             let node: Node = serde_json::from_value(Value::Object(smallest(kind))).expect("valid");
             // A new node has no children yet: they come in operations of their own.
@@ -166,6 +166,15 @@ mod tests {
             (&schema["type"], &schema["minItems"], &schema["maxItems"]),
             (&json!("array"), &json!(1), &json!(500))
         );
+        let kinds = schema["$defs"].as_object().expect("an object").iter();
+        let kinds = kinds.filter(|(_, described)| described["properties"]["type"].get("const").is_some());
+        let created: BTreeSet<_> = schema["items"]["anyOf"][0]["properties"]["node"]["anyOf"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|one| one["$ref"].as_str().expect("a reference").to_owned())
+            .collect();
+        assert_eq!(created, kinds.map(|(kind, _)| format!("#/$defs/{kind}")).collect());
         let mut seen = BTreeSet::new();
         for op in schema["items"]["anyOf"].as_array().expect("a list") {
             let name = op["properties"]["op"]["const"].as_str().expect("a name");
@@ -215,6 +224,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 10_500, "{length} characters");
+        assert!(length < 12_500, "{length} characters");
     }
 }

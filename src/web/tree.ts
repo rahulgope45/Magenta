@@ -1,3 +1,4 @@
+import type { Place } from './draw.ts'
 import type { Layout } from './generated/Layout.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
@@ -29,25 +30,44 @@ export function grow(doc: Doc, old?: Tree): Tree {
   return { roots, tokens: same(doc.tokens, old?.tokens), styles: same(doc.textStyles, old?.styles), branches, parents }
 }
 
-/** One node with other properties, before they are saved. */
-export type Preview = { id: string; props: Record<string, unknown> }
+/** One node with other properties, before they are saved. With a `place` it is a new one, and these are all it has. */
+export type Preview = { id: string; props: Record<string, unknown>; place?: Place }
 
 /** The tree with one node changed. Only that branch and the ones around it are new objects. */
 export function overlay(tree: Tree, preview: Preview | null): Tree {
-  let old = preview ? tree.branches.get(preview.id) : undefined
-  if (!preview || !old) return tree
+  const old = preview ? tree.branches.get(preview.id) : undefined
+  if (!preview || (!old && !preview.place)) return tree
   const branches = new Map(tree.branches)
+  if (!old) return added(tree, branches, preview.id, preview.props as Node, preview.place!)
   // Rust checks what is saved. A preview only has what the window itself made up.
-  let now: Branch = { ...old, node: { ...old.node, ...preview.props } as Node }
+  const now: Branch = { ...old, node: { ...old.node, ...preview.props } as Node }
+  return replaced(tree, branches, old, now)
+}
+
+/** The tree with the layers that are still being saved. What the design has already is drawn as it is there. */
+export const withNew = (tree: Tree, made: Preview[]): Tree => made.reduce((all, one) => (all.branches.has(one.id) ? all : overlay(all, one)), tree)
+
+/** Puts a branch in the place of an old one, and renews the frames around it. `branches` is a copy, which it changes. */
+function replaced(tree: Tree, branches: Tree['branches'], old: Branch, now: Branch): Tree {
   const swap = (list: Branch[]) => list.map((branch) => (branch === old ? now : branch))
-  branches.set(preview.id, now)
-  for (let id = tree.parents.get(preview.id); id; id = tree.parents.get(id)) {
+  branches.set(now.node.id, now)
+  for (let id = tree.parents.get(now.node.id); id; id = tree.parents.get(id)) {
     const frame = tree.branches.get(id)!, next = { ...frame, children: swap(frame.children) }
     branches.set(id, next)
     old = frame
     now = next
   }
   return { ...tree, branches, roots: swap(tree.roots) }
+}
+
+function added(tree: Tree, branches: Tree['branches'], id: string, node: Node, { parent, index }: Place): Tree {
+  const frame = parent === null ? null : branches.get(parent), branch: Branch = { node, children: [], text: '' }
+  // An agent can delete it meanwhile.
+  if (frame === undefined) return tree
+  const list = (old: Branch[]) => old.toSpliced(index ?? old.length, 0, branch), parents = new Map(tree.parents).set(id, parent)
+  branches.set(id, branch)
+  if (!frame) return { ...tree, branches, parents, roots: list(tree.roots) }
+  return replaced({ ...tree, parents }, branches, frame, { ...frame, children: list(frame.children) })
 }
 
 /** The layout of the frame a node is in. At the top level there is none. */

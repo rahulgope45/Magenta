@@ -4,8 +4,10 @@ import type { Node } from './generated/Node.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shape } from './generated/Shape.ts'
 import type { TextNode } from './generated/TextNode.ts'
+import { head, silhouette } from './arrow.ts'
 import { pieces, type Writing } from './accents.ts'
 import { css, even, line } from './gradient.ts'
+import type { New } from './draw.ts'
 import { address } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
 import { letters, resolve, type Styles, type Tokens } from './token.ts'
@@ -13,12 +15,14 @@ import { isHistory, isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
 
 type Layout = 'none' | 'row' | 'column'
+type Size = number | 'hug' | 'fill'
 const FLEX = { start: 'flex-start', center: 'center', end: 'flex-end', stretch: 'stretch', between: 'space-between' }
 
-function size(node: Node, parent: Layout): CSSProperties {
+function size(node: Node, parent: Layout, tokens: Tokens): CSSProperties {
   const css: CSSProperties = { flexShrink: 0 }
   for (const [prop, axis] of [['w', 'row'], ['h', 'column']] as const) {
-    const key = prop === 'w' ? 'width' : 'height', value = node[prop]
+    // A line is as high as it is thick.
+    const key = prop === 'w' ? 'width' : 'height', value = prop === 'h' && node.type === 'line' ? resolve(tokens, node.strokeWidth) as number : (node as { w: Size; h: Size })[prop]
     if (value === 'hug') css[key] = 'max-content'
     else if (value !== 'fill') css[key] = value
     else if (parent === axis) { css.flex = '1 1 0'; css[prop === 'w' ? 'minWidth' : 'minHeight'] = 0 }
@@ -35,6 +39,8 @@ const effects = ({ blur, rotation }: Node): CSSProperties => ({
 
 export type TextEdit = {
   id: string
+  /** Where it goes if it is new, and not in the design before something is typed. */
+  fresh?: New
   /** What was typed so far, kept here in case the field has to be made again. Null as long as nothing was. */
   typed: string | null
   writing: Writing
@@ -122,7 +128,7 @@ function Photo({ picture: { file, x, y, zoom } }: { picture: Picture }) {
 /** Draws a node and what is inside it. Skipped when none of that changed: see tree.ts. */
 export const NodeView = memo(function NodeView({ branch, tokens, styles, parent = 'none' }: { branch: Branch; tokens: Tokens; styles: Styles; parent?: Layout }) {
   const { node, children } = branch, blend = node.blend === 'normal' ? undefined : node.blend
-  const place: CSSProperties = { ...size(node, parent), ...(parent === 'none' ? { position: 'absolute', left: node.x, top: node.y } : { position: 'relative' }) }
+  const place: CSSProperties = { ...size(node, parent, tokens), ...(parent === 'none' ? { position: 'absolute', left: node.x, top: node.y } : { position: 'relative' }) }
   const own = { 'data-id': node.id, 'data-turned': node.rotation ? '' : undefined }
   const style: CSSProperties = { ...(!blend && place), opacity: node.opacity, boxSizing: 'border-box', ...effects(node), ...(blend && { position: 'relative', minWidth: 0, minHeight: 0, pointerEvents: 'auto' }) }
   // A box around the layer that only blends. On the layer itself, WebKit forgets to blend over glass when it is also blurred or turned.
@@ -162,6 +168,15 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       </svg>, hug,
     )
   }
+  const stroke = (node.type === 'frame' || node.type === 'shape') && needsBox(node) && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>
+  if (node.type === 'shape') {
+    const radius = node.kind === 'ellipse' ? '50%' : resolve(tokens, node.radius)
+    return mixed(<div {...own} style={{ ...style, background: css(tokens, node.fill), borderRadius: radius, boxShadow: boxShadow(node, tokens) }}>{stroke}</div>)
+  }
+  if (node.type === 'line') {
+    const thick = resolve(tokens, node.strokeWidth) as number, cut = silhouette(thick, node.start === 'arrow', node.end === 'arrow'), high = cut ? head(thick).h : thick
+    return mixed(<div {...own} className="line" style={style}><b style={{ top: (thick - high) / 2, height: high, background: css(tokens, node.stroke), clipPath: cut }} /></div>)
+  }
   const shape = typeof node.clip === 'object' ? node.clip : null
   const inside: CSSProperties = {
     background: css(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: resolve(tokens, node.padding),
@@ -177,7 +192,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     <>
       {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
       {node.picture && <Photo key={node.picture.file} picture={node.picture} />}
-      {needsBox(node) && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>}
+      {stroke}
       {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}
     </>
   )

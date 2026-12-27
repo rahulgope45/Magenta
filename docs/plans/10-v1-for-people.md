@@ -15,21 +15,24 @@ Agreed with the user on 2026-12-27.
    - Shapes: rectangle, ellipse, line, arrow. Shift keeps a square, a circle or a straight line.
    - Text: click and type. Image: choose a file; dropping and pasting stay as they are.
    - What you draw lands in the frame under the pointer. Rows and columns keep their own order.
-3. **Export** the page, or only the selected layer: PNG and JPEG at 1x to 4x, and SVG. The user chooses where to save.
+   - Shapes hold nothing (decided 2026-12-27): see the [plan](10b-toolbar.md).
+3. **Select several and group them** (moved up on 2026-12-27, because a label on a rectangle has to move with it).
+   - Ctrl+G groups, Ctrl+Shift+G takes a group apart, and a double-click reaches one layer in it.
+4. **Export** the page, or only the selected layer: PNG and JPEG at 1x to 4x, and SVG. The user chooses where to save.
    - PNG and SVG icons get a transparent background.
    - Limits of SVG: text needs the same font on the other computer, and glass cannot be kept. Magenta says so when it matters.
-4. **Pencil and brush.** The pencil draws an even, smoothed line; the brush gets thicker and thinner with speed. Each line is a normal layer with color and size.
-5. **Pages.** A list above the layers: add, rename, reorder, delete. Older designs open as "Page 1".
+5. **Pencil and brush.** The pencil draws an even, smoothed line; the brush gets thicker and thinner with speed. Each line is a normal layer with color and size.
+6. **Pages.** A list above the layers: add, rename, reorder, delete. Older designs open as "Page 1".
    - Agents see the pages too and draw on the one that is open, with the same four tools as now.
-6. **Smooth handling.** Select several, copy, paste, duplicate, drag into another frame, snap to edges, move with the arrow keys. People will try these in the first minute.
-7. **Dockerfile for contributors** (decided 2026-12-27): Ubuntu 22.04 with Node, Rust and WebKitGTK ready, to build Magenta and run all checks.
-   - Step 8 builds the `.deb` in the same image, so there is only one setup to maintain.
+7. **Smooth handling.** Copy, paste, duplicate, drag into another frame, snap to edges, move with the arrow keys. People will try these in the first minute.
+8. **Dockerfile for contributors** (decided 2026-12-27): Ubuntu 22.04 with Node, Rust and WebKitGTK ready, to build Magenta and run all checks.
+   - Step 9 builds the `.deb` in the same image, so there is only one setup to maintain.
    - The window itself is easier to try outside Docker, so the README keeps the normal steps too.
-8. **Packages**, so that anyone can install Magenta without Node, Rust or this project folder (decided 2026-12-27).
+9. **Packages**, so that anyone can install Magenta without Node, Rust or this project folder (decided 2026-12-27).
    - A `.deb` for Ubuntu 22.04 and Mint 21 or newer, and a package for Arch and CachyOS. Both bring in WebKitGTK by themselves.
    - GitHub builds them for each version and puts them on the Releases page. Tried on a real Ubuntu or Mint before the user presents it.
 
-V1 is ready to show after step 8.
+V1 is ready to show after step 9.
 
 ## How it is built
 - Everything drawn by hand is the same kind of operation agents use, so undo, autosave and agents work with all of it.

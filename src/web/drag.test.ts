@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { around, dropIndex, dropLine, far, moved, resized, turned, type Box, type Point } from './drag.ts'
+import { between, around, dropIndex, dropLine, far, moved, resized, tips, turned, type Box, type Point } from './drag.ts'
 
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h })
 const right = { x: 1, y: 0 } as const, topLeft = { x: -1, y: -1 } as const, bottomRight = { x: 1, y: 1 } as const
@@ -83,4 +83,31 @@ test('near a straight or diagonal line, it turns to it', () => {
   const at = (degrees: number) => turned(0, { x: 0, y: 0 }, { x: 0, y: -100 }, around({ x: 0, y: -100 }, { x: 0, y: 0 }, degrees))
   assert.deepEqual([2, 43, 88, 182, -46, 20].map(at), [0, 45, 90, 180, -45, 20])
   assert.ok(Object.is(at(-1), 0))
+})
+
+test('a line goes from the end that stays to the pointer', () => {
+  assert.deepEqual(between({ x: 10, y: 20 }, { x: 110, y: 20 }, 4, 1), { x: 10, y: 18, w: 100, rotation: 0 })
+  assert.deepEqual(between({ x: 0, y: 0 }, { x: 0, y: 100 }, 2, 1), { x: -50, y: 49, w: 100, rotation: 90 })
+  // 3, 4, 5: its middle is at 15, 20.
+  const { rotation, ...box } = between({ x: 0, y: 0 }, { x: 30, y: 40 }, 2, 1)
+  assert.deepEqual(box, { x: -10, y: 19, w: 50 })
+  assert.equal(rotation, 53.13)
+})
+test('the left end can be dragged too, and then the right one stays', () => {
+  assert.deepEqual(between({ x: 110, y: 20 }, { x: 10, y: 20 }, 4, -1), { x: 10, y: 18, w: 100, rotation: 0 })
+  assert.deepEqual(between({ x: 0, y: 0 }, { x: 100, y: 0 }, 2, -1), { x: 0, y: -1, w: 100, rotation: 180 })
+})
+test('Shift keeps a line straight or diagonal, without moving the other end', () => {
+  assert.deepEqual(between({ x: 0, y: 0 }, { x: 100, y: 12 }, 2, 1, true), { x: 0, y: -1, w: 100, rotation: 0 })
+  const { w, rotation } = between({ x: 0, y: 0 }, { x: 100, y: 90 }, 2, 1, true)
+  assert.deepEqual([w, rotation], [134.35, 45])
+})
+test('a line is never shorter than a pixel', () => {
+  assert.deepEqual(between({ x: 5, y: 5 }, { x: 5, y: 5 }, 2, 1), { x: 5, y: 4, w: 1, rotation: 0 })
+})
+test('the ends of a line are where it was drawn', () => {
+  for (const [from, to] of [[{ x: 3, y: 4 }, { x: 87, y: -40 }], [{ x: 90, y: 10 }, { x: -7, y: 200 }]] as const) {
+    const { x, y, w, rotation } = between(from, to, 6, 1), found = tips({ x, y, w, h: 6 }, rotation)
+    for (const [is, was] of [[found[0], from], [found[1], to]] as const) assert.ok(Math.hypot(is.x - was.x, is.y - was.y) < 0.05, JSON.stringify([is, was]))
+  }
 })

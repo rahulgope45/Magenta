@@ -4,7 +4,7 @@ use crate::{
     accent,
     doc::Doc,
     drawing::{Drawing, Rect},
-    node::{FrameNode, Node, TextNode},
+    node::{FrameNode, Node, ShapeKind, TextNode},
     value::{HexColor, Id},
 };
 use std::{collections::HashMap, fmt, iter};
@@ -464,7 +464,7 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     let node = &*doc.nodes[id];
     let area = doc.painted(node, drawing).map(|area| area.blurred(node.blur()));
     let touches = area.is_some_and(|area| area.overlap(words).is_some());
-    let Node::Frame(frame) = node else {
+    let Some(own) = node.surface() else {
         return if touches { Behind::Unclear } else { Behind::Nothing };
     };
     // Its own fill is the background only when nothing in it is behind the words too.
@@ -474,21 +474,24 @@ fn background<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'
     if layers.touching(Some(id), usize::MAX, near).any(inside) {
         return Behind::Unclear;
     }
-    if touches && (node.glass() > 0.0 || frame.picture.is_some()) {
+    if touches && own.covered {
         // Also without a fill, glass spreads what is next to the words under them.
         return Behind::Unclear;
     }
-    let Some(fill) = frame.fill.as_ref().filter(|_| touches) else {
+    let Some(fill) = own.fill.filter(|_| touches) else {
         return Behind::Nothing;
     };
-    let faded = |color| Paint::new(color).faded(frame.opacity.get());
+    let faded = |color| Paint::new(color).faded(node.opacity());
     let paints: Vec<Paint> = doc.colors(fill).map(faded).collect();
     if paints.iter().all(|paint| paint.alpha == 0.0) {
         Behind::Nothing
     } else if node.is_artwork() {
         // Mixed with other colors, or its box says too little about where it is.
         Behind::Unclear
-    } else if area.is_some_and(|area| area.contains(words)) {
+    } else if area.is_some_and(|area| match node {
+        Node::Shape(shape) if shape.kind == ShapeKind::Ellipse => area.ellipse_contains(words),
+        _ => area.contains(words),
+    }) {
         Behind::Fill(paints)
     } else {
         Behind::Unclear

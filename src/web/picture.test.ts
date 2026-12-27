@@ -11,7 +11,7 @@ test('the address of a picture holds any name it can have', () => {
 })
 
 const node = (id: string, children: string[] = []) => ({ id, name: id, type: 'frame', children }) as unknown as Node
-const tree = (...nodes: Node[]) => grow({ version: 6, name: 'T', tokens: {}, textStyles: {}, roots: [nodes[0]!.id], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
+const tree = (...nodes: Node[]) => grow({ version: 7, name: 'T', tokens: {}, textStyles: {}, roots: [nodes[0]!.id], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
 const page = tree(node('page', ['photo', 'photo-3']), node('photo'), node('photo-3'))
 const beach = { file: 'My beach.jpg', w: 2000, h: 1000 }
 
@@ -51,7 +51,7 @@ test('on the empty canvas there are no edges to stay within', () => {
 })
 test('in a row or column a photo gets a place and no position', () => {
   const { ops } = photoOps(page, { parent: 'page', index: 1, room: { w: 300, h: 50 }, x: 0, y: 0 }, [beach, beach])
-  assert.deepEqual(ops.map((op) => op.op === 'create' && [op.index, op.node.id, 'x' in op.node, op.node.w, op.node.h]), [[1, 'photo-2', false, 300, 150], [2, 'photo-4', false, 300, 150]])
+  assert.deepEqual(ops.map((op) => op.op === 'create' && op.node.type === 'frame' && [op.index, op.node.id, 'x' in op.node, op.node.w, op.node.h]), [[1, 'photo-2', false, 300, 150], [2, 'photo-4', false, 300, 150]])
 })
 test('photos that are dropped together do not hide each other', () => {
   const { ops, id } = photoOps(page, { parent: null, x: 0, y: 0, room: null }, [beach, beach])
@@ -81,4 +81,10 @@ test('zooming stays between all of the photo and ten times that', () => {
   assert.equal(zoomed(whole, wide, square, at, 50).zoom, 10)
   const back = zoomed({ ...whole, y: 0.9, zoom: 2 }, wide, square, at, 1)
   assert.ok(back.x >= 0 && back.x <= 1 && back.y >= 0 && back.y <= 1)
+})
+test('a photo that was chosen is called what its file was, though it is kept under another name', () => {
+  const { ops } = photoOps(page, { parent: null, x: 0, y: 0, room: null }, [{ ...beach, file: 'image-3.jpg', name: 'Our dog.JPG' }])
+  assert.deepEqual(ops.map((op) => op.op === 'create' && op.node.name), ['Our dog'])
+  const hidden = photoOps(page, { parent: null, x: 0, y: 0, room: null }, [{ ...beach, file: 'image-3.jpg', name: '.png' }])
+  assert.deepEqual(hidden.ops.map((op) => op.op === 'create' && op.node.name), ['image-3'])
 })

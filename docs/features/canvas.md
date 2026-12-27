@@ -1,9 +1,10 @@
 # Canvas
 
-**Goal:** See the design live and make small fixes by hand.
+**Goal:** See the design live, draw in it, and change it by hand.
 
 ## Works now
-- Frames, text and vectors, with row and column auto-layout
+- Frames, text, shapes, lines and vectors, with row and column auto-layout
+- A toolbar to draw with, as follows
 - Shadows, and six fonts included: see `src/web/fonts.css`
 - Frames can be glass, which blurs what is behind them, and can be cut to a shape that stretches with them. A shape comes from an agent; the side panel can only take it away
 - Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is a page, or has opacity, blur, blending or rotation itself
@@ -12,6 +13,25 @@
 - Photos in frames, as follows
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z)
 - Editing by hand, as follows
+
+## Drawing
+The bar at the bottom of the canvas has the tools. After each use Magenta goes back to Select, with the new layer selected.
+
+| Tool | Key | What it does |
+|---|---|---|
+| Select | V | As described under editing by hand |
+| Frame | F | Drag a page, or a box that holds other layers. The arrow next to it has ready sizes: a new page lands to the right of the others, and the canvas moves to show it |
+| Rectangle, ellipse | R, O | Drag. Shift keeps a square or a circle |
+| Line, arrow | L, A | Drag. Shift keeps it straight or diagonal |
+| Text | T | Click and type. A click on a text that is there edits that one |
+| Image | I | Opens the file chooser. The photo goes where a pasted one would |
+
+- **Where it goes:** into the frame where the drag began, or onto the canvas. In a row or column it gets the place in the order that is nearest, and only its size counts.
+- **Shapes and lines hold nothing,** so what is drawn over one stays a layer of its own. They have no photo and no glass; frames have.
+- A click instead of a drag makes something of 100 px. Escape during a drag cancels it, and another Escape puts the tool away.
+- **A line** has a length, a thickness, a color and what is at its ends. Drag either end on the canvas to change the length and the angle; Shift keeps it straight. In a row or column only its length can be dragged, and a line drawn there lies flat, because turning it takes no room.
+- A text without words is not added. One that could not be saved opens again with what was typed.
+- The keys do nothing while someone types, and the bar is away while a photo is cropped. In a narrow window the bar shows only its icons.
 
 ## Layer list
 - An icon says what a layer is, and how a frame lays out what is in it.
@@ -62,7 +82,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - Only the properties that were touched are sent, so an agent's work on the same layer stays.
 - If the layer disappears during a drag or text edit, for example because an agent deletes it, the edit stops and Magenta says so.
 
-**Not yet:** dragging into another frame, selecting several layers, snapping, adding, hiding or locking layers, moving with the arrow keys.
+**Not yet:** dragging into another frame, selecting several layers and grouping them, snapping, hiding or locking layers, moving with the arrow keys.
 
 ## Approaches
 1. **Preview in the window, one operation at the end (chosen).** The window draws a preview over the saved design. Smooth, and nothing is saved until the user lets go.
@@ -73,8 +93,8 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+Code: `src/web`. `Toolbar.tsx` has the tools, `draw.ts` what they make and `arrow.ts` the outline of an arrow; a new layer is a preview with a `place` until it is saved (`tree.ts`). `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
 
 Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 
-Tried in WebKitGTK 2.54: a `textarea` with `field-sizing: content` takes the place of a text at exactly the same size, and grows with it. Pressing a button or the canvas takes the focus out of a field. A captured pointer keeps sending moves outside the canvas.
+Tried in WebKitGTK 2.54: a `textarea` with `field-sizing: content` takes the place of a text at exactly the same size, and grows with it. Pressing a button or the canvas takes the focus out of a field. A captured pointer keeps sending moves outside the canvas. A hidden `<input type="file">` opens the file chooser of the desktop, but not while WebDriver controls the window.

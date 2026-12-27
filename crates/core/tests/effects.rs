@@ -103,12 +103,12 @@ fn wrong_values_are_refused_with_what_is_allowed() {
 }
 
 #[test]
-fn a_file_of_version_3_opens_and_is_saved_as_version_4() {
+fn a_file_of_version_3_opens_and_is_saved_as_the_newest() {
     let old = json!({ "version": 3, "name": "T", "tokens": {}, "textStyles": {}, "roots": ["a"], "nodes": {
         "a": { "id": "a", "name": "A", "type": "frame", "children": [] },
     } });
     let doc = Doc::from_json(&old.to_string()).expect("opens");
-    assert!(doc.to_json().contains("\"version\": 6"));
+    assert!(doc.to_json().contains("\"version\": 7"));
 }
 
 const LEFT: [f64; 4] = [0.0, 0.0, 100.0, 100.0];

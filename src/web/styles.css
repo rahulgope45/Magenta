@@ -44,6 +44,27 @@ main { position: relative; overflow: clip; background: #ecece8; user-select: non
 main[data-cropping] { cursor: move; }
 main[data-dragging] { cursor: grabbing; }
 .crop { position: absolute; left: 50%; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; transform: translateX(-50%); cursor: default; }
+.tools { position: absolute; left: 50%; bottom: 12px; display: flex; gap: 2px; padding: 4px; white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 10px #0001; transform: translateX(-50%); cursor: default; }
+.tools button { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; cursor: pointer; }
+.tools [data-on] { background: #fbe3ef; }
+.tools svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--quiet); stroke-linecap: round; stroke-linejoin: round; }
+.tools [data-on] svg { stroke: var(--accent); }
+.tools svg.more { width: 8px; height: 8px; }
+.tools .pair, .tools .opens { position: relative; display: flex; }
+.tools .pair .opens button { padding: 0 6px; }
+.tools .menu { position: absolute; left: 0; bottom: calc(100% + 8px); display: grid; min-width: 170px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px #0002; }
+.tools .opens .menu button { padding: 0 10px; }
+.tools .menu small { margin-left: auto; padding-left: 16px; color: var(--quiet); font-size: 12px; }
+/* Next to the two panels there is no room for the words. */
+@media (max-width: 980px) {
+  .tools > button span, .tools .pair > button span, .tools .opens > button span { display: none; }
+  /* The lists start at the edge of the bar, because from their button they would not fit either. */
+  .tools .pair, .tools .opens { position: static; }
+}
+/* What is under the pointer is what is drawn on, and not a handle. */
+main[data-tool] { cursor: crosshair; }
+main[data-tool='text'] { cursor: text; }
+main[data-tool] .outline *, main[data-tool] .aim * { visibility: hidden; pointer-events: none; }
 .crop input { width: 140px; margin: 0; accent-color: var(--accent); }
 [data-dragged] { opacity: .5 !important; }
 .drop { position: absolute; background: var(--accent); pointer-events: none; }
@@ -58,6 +79,12 @@ main[data-dragging] { cursor: grabbing; }
 [data-handle='1 -1'], [data-handle='-1 1'] { cursor: nesw-resize; }
 /* Outside the corner, so that it is not in the way of the handle there. */
 [data-turn] { position: absolute; top: -20px; right: -20px; width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 50%; background: #fff; pointer-events: auto; cursor: grab; }
+/* A line is too thin for a border around it: only its ends show that it is selected. */
+.outline[data-line] { border: 0; }
+[data-tip] { position: absolute; top: calc(50% - 6px); width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 50%; background: #fff; pointer-events: auto; cursor: grab; }
+[data-tip='-1'] { left: -6px; }
+[data-tip='1'] { right: -6px; }
+.outline[data-line] [data-handle] { display: block; right: -4px; }
 [data-narrow] [data-handle^='0 '], [data-low] [data-handle$=' 0'] { display: none; }
 .typing { display: block; field-sizing: content; margin: 0; border: 0; padding: 0; outline: 0; resize: none; overflow: hidden; background: none; user-select: text; -webkit-user-select: text; }
 .empty { margin: 48px; color: var(--quiet); }
@@ -80,6 +107,9 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .letters { display: block; min-width: min-content; min-height: calc(100% + 2em); margin: -1em; padding: 1em; color: transparent; background-clip: text; -webkit-background-clip: text; background-repeat: no-repeat; pointer-events: none; }
 /* As wide as `.letters`, so that its lines break at the same words. Not hidden with `visibility`, which would come back when the text is left out of a picture. */
 .over { position: absolute; inset: -1em; min-width: min-content; padding: 1em; color: transparent; pointer-events: none; }
+/* A line of 1 px is hard to press, so what can be pressed is wider. */
+.line::before { content: ''; position: absolute; inset: -4px 0; }
+.line b { position: absolute; left: 0; right: 0; }
 /* Holds the shape that a frame is cut to, and takes no room. */
 .cut { position: absolute; width: 0; height: 0; }
 /* Under what is in the frame, because it comes first. The part of the picture that does not fit is cut off here. */
@@ -131,7 +161,7 @@ aside h3 > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap
 .tip { margin: 6px 0; }
 .add { margin: 4px 0 0 -8px; color: var(--ink); }
 /* Over the canvas and not above it. If it moved the window, a button would be somewhere else when the mouse is let go. */
-.error { position: fixed; z-index: 1; left: 232px; right: 280px; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 4px 12px; color: #7a0c2e; background: #fde8ee; border: 1px solid #f3b9ca; border-radius: 4px; }
+.error { position: fixed; z-index: 1; left: 232px; right: 280px; bottom: 64px; display: flex; align-items: center; gap: 12px; padding: 4px 12px; color: #7a0c2e; background: #fde8ee; border: 1px solid #f3b9ca; border-radius: 4px; }
 .error p { flex: 1; margin: 0; overflow-wrap: anywhere; }
 .start { flex: 1; overflow: auto; padding: 48px max(24px, calc(50% - 480px)); }
 .start h1 { margin: 0 0 24px; font-size: 22px; line-height: 1.2; }

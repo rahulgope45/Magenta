@@ -1,3 +1,4 @@
+import { freeId } from './draw.ts'
 import type { Op } from './generated/Op.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Tree } from './tree.ts'
@@ -7,7 +8,7 @@ export const address = (file: string) => `picture://localhost/${encodeURICompone
 
 type Size = { w: number; h: number }
 /** A picture that is kept, and how large it is. */
-export type Photo = Size & { file: string }
+export type Photo = Size & { file: string; /** What it was called before, when it is kept under another name. */ name?: string }
 /** The size of a frame. A side is null when it is as long as what is in the frame. */
 type Room = { [side in keyof Size]: number | null }
 /** Where photos go: into a frame that is there, or into new ones at a point in `parent`. In a row or column that is `index`. */
@@ -32,6 +33,8 @@ function missing(photo: Size, { w, h }: Room): Partial<Size> {
   }
 }
 
+const stem = (file: string) => file.replace(/\.\w+$/, '')
+
 /** What puts photos in a design, as one step, and the layer to select after that. */
 export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; id: string } {
   if ('into' in spot) {
@@ -41,7 +44,7 @@ export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; 
   const { parent, room, index } = spot, taken = new Set(tree.branches.keys()), flows = index !== undefined
   let id = ''
   const ops = photos.map((photo, i) => {
-    for (let n = 1; !id || taken.has(id); n++) id = n === 1 ? 'photo' : `photo-${n}`
+    id = freeId(taken, 'photo')
     taken.add(id)
     // A row or column grows with what is in it, so only its width is a limit.
     const size = fit(photo, { w: Math.min(LONGEST, room?.w ?? LONGEST), h: flows ? LONGEST : Math.min(LONGEST, room?.h ?? LONGEST) })
@@ -50,7 +53,7 @@ export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; 
       return all == null ? free :Math.max(0, Math.min(free, Math.floor(all - length)))
     }
     const place = flows ? {} : { x: start(spot.x, size.w, room?.w), y: start(spot.y, size.h, room?.h) }
-    const node = { id, name: photo.file.replace(/\.\w+$/, ''), type: 'frame', ...place, ...size, picture: { file: photo.file } }
+    const node = { id, name: stem(photo.name ?? '') || stem(photo.file), type: 'frame', ...place, ...size, picture: { file: photo.file } }
     // Rust fills in the rest.
     return { op: 'create', parent, ...(flows && { index: index + i }), node } as unknown as Op
   })

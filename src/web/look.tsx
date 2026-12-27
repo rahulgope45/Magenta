@@ -1,23 +1,26 @@
 import { invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
+import { head } from './arrow.ts'
 import type { Crop } from './generated/Crop.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Drawn } from './generated/Drawn.ts'
 import { blurred, grown, rounds, shrink } from './glass.ts'
 import { measure } from './measure.ts'
 import { NodeView } from './NodeView.tsx'
+import { resolve } from './token.ts'
 import './fonts.css'
 import './styles.css'
 import { blends, grow, softness, type Tree } from './tree.ts'
 
 // The page of the hidden window that draws one picture, for an agent or the list of designs. src-tauri/src/look.rs opens and closes it.
 // Nothing here may wait for requestAnimationFrame: it does not fire in a hidden window.
-/** How far a layer paints outside its box: its shadows, and the blur of it and of the frames around it. */
+/** How far a layer paints outside its box: its shadows, the head of an arrow, and the blur of it and of the frames around it. */
 function spread(tree: Tree, id: string): number {
   const { node } = tree.branches.get(id)!
-  const shadows = node.type === 'frame' ? node.shadows.map((s) => Math.max(Math.abs(s.x), Math.abs(s.y)) + s.blur + s.spread) : []
-  return Math.max(0, ...shadows) + 2 * softness(tree, id)
+  const shadows = 'shadows' in node ? node.shadows.map((s) => Math.max(Math.abs(s.x), Math.abs(s.y)) + s.blur + s.spread) : []
+  const pointed = node.type === 'line' ? head(resolve(tree.tokens, node.strokeWidth) as number).h / 2 : 0
+  return Math.max(0, pointed, ...shadows) + 2 * softness(tree, id)
 }
 
 /** How many times smaller the picture is that shows what is behind words. */

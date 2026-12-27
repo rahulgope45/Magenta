@@ -21,9 +21,10 @@ Update this when a stage or feature changes state.
 | 9E The agent as a designer | Done: [results](decisions.md#30-fewer-instructions-quieter-checks-2026-12-26), [plan](plans/09e-designer.md) |
 | 10 Version 1 for people: [plan](plans/10-v1-for-people.md) | Started |
 | 10A Home page: pictures, rename, duplicate, delete | Done: [results](decisions.md#32-pictures-of-designs-on-the-home-page-2026-12-27) |
-| 10B Toolbar: frames, shapes, text, images | Next |
-| 10C Export, 10D pencil and brush, 10E pages, 10F several layers, snapping and copying | Planned |
-| 10G Dockerfile for contributors, 10H packages | Planned |
+| 10B Toolbar: frames, shapes, text, images | Built: [results](decisions.md#33-shapes-lines-and-a-toolbar-2026-12-27), the user still tries it, [plan](plans/10b-toolbar.md) |
+| 10C Selecting several layers and grouping them | Next |
+| 10D Export, 10E pencil and brush, 10F pages, 10G snapping and copying | Planned |
+| 10H Dockerfile for contributors, 10I packages | Planned |
 | 11 Components (was 8B) | Planned |
 | 12 Export and install | Started: Magenta installs into the app menu of this computer. Export and a package for others are planned |
 
@@ -32,7 +33,7 @@ Update this when a stage or feature changes state.
 | Feature | State |
 |---|---|
 | [Home page](features/home.md) | Works |
-| [Canvas](features/canvas.md) | Works: draws, pans, zooms, and edits by hand, also photos |
+| [Canvas](features/canvas.md) | Works: a toolbar to draw with, and editing by hand, also photos |
 | [Agent tools](features/agent-tools.md) | Started: read, edit, look and undo from Claude Code |
 | [Storage](features/storage.md) | Started: many designs, autosave, undo |
 | [Tokens and text styles](features/tokens.md) | Works: color and number tokens, text styles, and a panel for them |

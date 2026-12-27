@@ -3,10 +3,15 @@ import type { Branch, Tree } from './tree.ts'
 
 /** One line of the layer list. `open` is null for a layer with nothing in it. */
 export type Line = { branch: Branch; depth: number; open: boolean | null }
-export type Icon = 'frame' | 'row' | 'column' | 'text' | 'vector'
+export type Icon = 'frame' | 'row' | 'column' | 'text' | 'vector' | 'rectangle' | 'ellipse' | 'line' | 'arrow'
 
 /** What a layer is. For a frame, how it lays out what is in it. */
-export const icon = (node: Node): Icon => (node.type !== 'frame' ? node.type : node.layout === 'none' ? 'frame' : node.layout)
+export const icon = (node: Node): Icon => {
+  if (node.type === 'frame') return node.layout === 'none' ? 'frame' : node.layout
+  if (node.type === 'shape') return node.kind
+  if (node.type === 'line') return node.start === 'none' && node.end === 'none' ? 'line' : 'arrow'
+  return node.type
+}
 
 /**
  * The lines to show, with only what is in the open frames.
