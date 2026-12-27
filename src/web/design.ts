@@ -9,22 +9,24 @@ import { unsaved } from './unsaved.ts'
 
 /** `preview` says whether there is a small picture of it, and whether it is of the design as it is now. */
 export type DesignInfo = { name: string; modified: number; preview: 'none' | 'old' | 'new' }
-type Current = { revision: number; design: { name: string; doc: Doc } | null }
+type Current = { revision: number; design: { name: string; doc: Doc; /** The page that is shown. */ page: string } | null }
 export type Shown = { revision: number; design: { name: string; tree: Tree } | null }
 
 // The app runs each command on a thread of its own, so commands sent together could overtake each other.
 const inOrder = queue()
 const change = <T = void>(command: string, args?: Record<string, unknown>) => inOrder(() => invoke<T>(command, args))
 const work = unsaved()
-/** Saves what is being typed, and then runs a command that closes something. Rejects once if that would lose work. */
-const closeWith = (command: string) => {
+/** Saves what is being typed, and then runs a command that takes it away. Rejects once if that would lose work. */
+const leaveWith = (command: string, args?: Record<string, unknown>) => {
   work.closing(document.querySelector('aside [aria-invalid="true"]') !== null)
   // Leaving a field saves what was typed in it.
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  const field = document.activeElement
+  // The list of pages keeps the focus, for the next key.
+  if (field instanceof HTMLElement && !field.matches('.pages button')) field.blur()
   return inOrder(async () => {
-    const objection = work.objection()
+    const objection = work.objection(command === 'show_page' ? 'page' : 'close')
     if (objection) throw objection
-    await invoke(command)
+    await invoke(command, args)
   })
 }
 
@@ -38,22 +40,33 @@ export const duplicateDesign = (name: string) => change('duplicate_design', { na
 export const deleteDesign = (name: string) => change('delete_design', { name })
 /** Makes the small picture of a design. Takes a moment, and holds nothing up. Answers with false if the design is empty. */
 export const drawPreview = (name: string) => invoke<boolean>('draw_preview', { name })
-export const closeDesign = () => closeWith('close_design')
+export const closeDesign = () => leaveWith('close_design')
 /** Answers with the revision that has the change. */
 export const edit = (ops: Op[]) => inOrder(() => work.save(() => invoke<number>('edit', { ops })))
+/** Shows another page. What goes to the top level goes there from now on, also from agents. */
+export const showPage = (id: string) => leaveWith('show_page', { id })
 export const undo = () => change('undo')
 export const redo = () => change('redo')
 /** Keeps a photo from anywhere on this computer, and answers with its short name. Nothing changes in the design. */
 export const keepPicture = (path: string) => invoke<string>('keep_picture', { path })
 /** The same for one that is not a file. */
 export const keepPasted = (bytes: ArrayBuffer) => invoke<string>('keep_pasted', bytes)
+export type Format = 'png' | 'jpeg' | 'svg'
+/**
+ * Saves one layer, or all of the open page for null, where the user chooses. Answers with that place, or with null if they changed their mind.
+ * It has all changes that were made before, but holds up none while the user chooses.
+ */
+export const exportDesign = async (id: string | null, format: Format, scale: number) => {
+  await inOrder(async () => {})
+  return invoke<string | null>('export_design', { id, format, scale })
+}
 /** Tells agents what is selected. Nothing changes in the design. */
 export const select = (ids: readonly string[]) => change('select', { ids })
 
 /** Saves what is being typed when the user closes the window. `fail` hears why the window stays open. */
 export function useClosing(fail: (error: unknown) => void) {
   useEffect(() => {
-    const listening = listen('closing', () => closeWith('leave').catch((e) => { fail(e); return invoke('stay') }))
+    const listening = listen('closing', () => leaveWith('leave').catch((e) => { fail(e); return invoke('stay') }))
     return () => { listening.then((stop) => stop(), () => {}) }
   }, [fail])
 }
@@ -70,7 +83,7 @@ export function useDesign(fail: (error: unknown) => void) {
         // Answers can arrive out of order.
         if (old && old.revision >= revision) return
         const same = design && old?.design?.name === design.name ? old.design.tree : undefined
-        latest.current = { revision, design: design && { name: design.name, tree: grow(design.doc, same) } }
+        latest.current = { revision, design: design && { name: design.name, tree: grow(design.doc, same, design.page) } }
         setShown(latest.current)
       } catch (e) {
         fail(`Could not show the design: ${e instanceof Error ? e.message : e}. The file is safe.`)

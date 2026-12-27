@@ -1,27 +1,25 @@
 import { invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { head } from './arrow.ts'
 import type { Crop } from './generated/Crop.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Drawn } from './generated/Drawn.ts'
-import { blurred, grown, rounds, shrink } from './glass.ts'
+import { blurred, clear, grown, rounds, shrink } from './glass.ts'
 import { measure } from './measure.ts'
 import { NodeView } from './NodeView.tsx'
-import { resolve } from './token.ts'
+import { place } from './place.ts'
 import './fonts.css'
 import './styles.css'
-import { blends, grow, softness, type Tree } from './tree.ts'
+import { svg, type Photo } from './svg.ts'
+import { alone, beyond, blends, grow, softness, type Tree } from './tree.ts'
 
-// The page of the hidden window that draws one picture, for an agent or the list of designs. src-tauri/src/look.rs opens and closes it.
+// The page of the hidden window that draws one picture, for an agent, the list of designs or a file. src-tauri/src/look.rs opens and closes it.
 // Nothing here may wait for requestAnimationFrame: it does not fire in a hidden window.
-/** How far a layer paints outside its box: its shadows, the head of an arrow, and the blur of it and of the frames around it. */
-function spread(tree: Tree, id: string): number {
-  const { node } = tree.branches.get(id)!
-  const shadows = 'shadows' in node ? node.shadows.map((s) => Math.max(Math.abs(s.x), Math.abs(s.y)) + s.blur + s.spread) : []
-  const pointed = node.type === 'line' ? head(resolve(tree.tokens, node.strokeWidth) as number).h / 2 : 0
-  return Math.max(0, pointed, ...shadows) + 2 * softness(tree, id)
-}
+/** How far a layer paints outside its box, also with the blur of it and of the frames around it. */
+const spread = (tree: Tree, id: string): number => Math.max(...beyond(tree, id)) + 2 * softness(tree, id)
+
+/** What to draw: only one layer if it is exported alone, what is behind the design, whether it becomes a file, which has no room around it, and whether that is an SVG. */
+type Task = { doc: Doc; alone: string | null; background: string; file: boolean; vector: boolean }
 
 /** How many times smaller the picture is that shows what is behind words. */
 const SMALLER = 2
@@ -55,7 +53,7 @@ async function frost(tree: Tree, drawing: Record<string, Drawn>, picture: HTMLEl
     const width = new DataView(bytes).getUint32(0, true), pixels = new Uint8ClampedArray(bytes, 4)
     for (const el of layers) el.style.visibility = ''
     show(picture, crop)
-    const soft = new Map([...new Set(blurs)].map((blur) => [blur, new ImageData(blurred(pixels, width, blur * crop.scale / smaller), width)]))
+    const soft = new Map([...new Set(blurs)].map((blur) => [blur, new ImageData(clear(blurred(pixels, width, blur * crop.scale / smaller)), width)]))
     glass.forEach((i, at) => { layers[i] = pane(layers[i]!, soft.get(blurs[at]!)!, picture) })
   }
 }
@@ -93,20 +91,64 @@ function pane(el: HTMLElement, pixels: ImageData, picture: HTMLElement): HTMLEle
   return box
 }
 
-async function look() {
-  const tree = grow(await invoke<Doc>('look_design'))
-  const picture = document.getElementById('picture')!, world = document.getElementById('world')!
-  const { roots, tokens, styles } = tree
-  let failed: unknown
-  const root = createRoot(world, { onUncaughtError: (error) => { failed = error } })
-  flushSync(() => root.render(roots.map((branch) => <NodeView key={branch.node.id} branch={branch} tokens={tokens} styles={styles} />)))
-  if (failed) throw failed
+/** The photos in the design, with all that is in them. One that is missing is left out. */
+async function photos(tree: Tree, world: HTMLElement): Promise<Record<string, Photo>> {
+  const found: Record<string, Photo> = {}, shown = new Map(Array.from(world.querySelectorAll<HTMLImageElement>('.photo img'), (img) => [img.closest<HTMLElement>('[data-id]')!.dataset.id!, img]))
+  for (const { node } of tree.branches.values()) {
+    const img = node.type === 'frame' && node.picture && shown.get(node.id)
+    if (!img || !img.naturalWidth || found[node.picture!.file]) continue
+    found[node.picture!.file] = { data: await invoke<string>('look_photo', { file: node.picture!.file }), w: img.naturalWidth, h: img.naturalHeight }
+  }
+  return found
+}
+
+/** Waits for the fonts and the photos in the page. */
+async function loaded(world: HTMLElement) {
   // Fonts start to load when the text is laid out.
   world.getBoundingClientRect()
   // One that is missing does not hold up the rest: it has a pattern in its place.
   await Promise.all([document.fonts.ready, ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
-  const drawing = measure()
-  const { crop, unclear } = await invoke<{ crop: Crop; unclear: string[] }>('look_measured', { drawing })
+}
+
+async function look() {
+  const task = await invoke<Task>('look_design')
+  const picture = document.getElementById('picture')!, world = document.getElementById('world')!
+  picture.style.background = task.background
+  let failed: unknown
+  const root = createRoot(world, { onUncaughtError: (error) => { failed = error } })
+  const draw = ({ roots, tokens, styles }: Tree) => {
+    flushSync(() => root.render(roots.map((branch) => <NodeView key={branch.node.id} branch={branch} tokens={tokens} styles={styles} />)))
+    if (failed) throw failed
+  }
+  let tree = grow(task.doc)
+  draw(tree)
+  if (task.alone) {
+    // In its place first, because what is around it can decide how large it is. That takes the right letters.
+    await loaded(world)
+    const { width, height } = getComputedStyle(world.querySelector(`[data-id="${task.alone}"]`)!)
+    tree = alone(tree, task.alone, { w: parseFloat(width), h: parseFloat(height) })
+    draw(tree)
+  }
+  await loaded(world)
+  const drawing = measure(), placed = task.file ? place(tree, world) : {}
+  const { crop, unclear } = await invoke<{ crop: Crop; unclear: string[] }>('look_measured', { drawing, beyond: Object.fromEntries([...tree.branches.keys()].map((id) => [id, beyond(tree, id, { ink: placed[id]?.ink })])) })
+  if (task.vector) {
+    await invoke('look_vector', { text: svg(tree, crop, placed, await photos(tree, world)) })
+    return
+  }
+  // Glass does not hide the sharp picture under it where it can be seen through itself. So without anything behind the design,
+  // there are two pictures, over white and over black, which together say how far one can see through. What blends
+  // would mix with the white and the black.
+  if (task.background === 'transparent' && world.querySelector('[data-glass]') && ![...tree.branches.keys()].some((id) => blends(tree, id))) {
+    const again = world.cloneNode(true) as HTMLElement
+    picture.style.background = '#fff'
+    await frost(tree, drawing, picture, crop)
+    show(picture, crop)
+    await invoke('look_over_white')
+    world.replaceWith(again)
+    await loaded(again)
+    picture.style.background = '#000'
+  }
   await frost(tree, drawing, picture, crop)
   if (unclear.length) {
     // Without these words, to see what is behind them. All at once, because they seldom lie over each other.

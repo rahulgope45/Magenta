@@ -26,7 +26,7 @@ export const READY = [
 const USUAL = 100
 /** Thick enough to see at a glance. */
 const THICK = 2
-/** The room between two pages. */
+/** The room between two frames. */
 const APART = 80
 /** The longest name that is made from a text. */
 const LONGEST = 30
@@ -53,6 +53,13 @@ export function freeId(taken: { has: (id: string) => boolean }, name: string): s
   let id = name
   for (let n = 2; taken.has(id); n++) id = `${name}-${n}`
   return id
+}
+
+/** The id and name of something that is called after another one: after "Phone 2" comes "Phone 3". `plain` is for a name that an id cannot have. */
+export function next(taken: { has: (id: string) => boolean }, name: string, plain = 'frame'): { id: string; name: string } {
+  const base = name.replace(/ \d+$/, ''), id = freeId(taken, base.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 50).replace(/^-|-$/g, '') || plain)
+  const number = id.match(/-(\d+)$/)?.[1]
+  return { id, name: number ? `${base} ${number}` : base }
 }
 
 /** The name for the layer list: "square-post-2" is Square post 2. */
@@ -99,8 +106,8 @@ export function draw(tool: Drawable, id: string, from: Point, to: Point | null, 
   return { ...EVERY, id, name, type: 'shape', ...box, kind: tool, fill: '#C9C9C4', strokeWidth: 1, radius: 0, shadows: [] }
 }
 
-/** Where a new page goes: to the right of all others, level with the last one. */
-export function beside(pages: Box[]): Point {
-  const last = pages.toSorted((a, b) => a.x + a.w - b.x - b.w).at(-1)
+/** Where a new frame goes on the canvas: to the right of all others, level with the last one. */
+export function beside(frames: Box[]): Point {
+  const last = frames.toSorted((a, b) => a.x + a.w - b.x - b.w).at(-1)
   return last ? whole({ x: last.x + last.w + APART, y: last.y }) : { x: 0, y: 0 }
 }

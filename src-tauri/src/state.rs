@@ -1,7 +1,7 @@
 //! What the app holds in memory: the designs folder and the open design. Knows nothing about windows.
 
 use magenta_agent::Request;
-use magenta_core::{Doc, EditError, Outline};
+use magenta_core::{Doc, EditError, Id, Outline, Page, Part};
 use magenta_store::{DesignInfo, DesignName, Folder, Session, StoreError};
 use serde::Serialize;
 use serde_json::Value;
@@ -28,6 +28,8 @@ pub struct State {
     /// Opened on first use, and tried again after a failure, such as another Magenta holding it.
     folder: Option<Folder>,
     session: Option<Session>,
+    /// The page of it that is shown, once the user chose one. It may be deleted since: see [`page_of`].
+    page: Option<Id>,
     /// Goes up with every change, also when a design is opened or closed.
     revision: u64,
     /// The nodes the user selected. They may be deleted since, and can come back with undo.
@@ -41,6 +43,9 @@ type WhenHeld = Box<dyn Fn(&Path) + Send>;
 #[derive(Serialize)]
 struct Reading<'a> {
     design: &'a DesignName,
+    #[serde(rename = "openPage")]
+    open_page: &'a Id,
+    /// Only what is on that page.
     selected: Vec<&'a str>,
     /// How many more are selected.
     #[serde(rename = "selectedNotShown", skip_serializing_if = "is_zero")]
@@ -58,6 +63,7 @@ fn is_zero(count: &usize) -> bool {
 #[derive(Debug)]
 pub struct Sight {
     pub design: DesignName,
+    /// With only the page that is seen.
     pub doc: Doc,
     /// Only this node and what is in it.
     pub id: Option<String>,
@@ -67,6 +73,7 @@ pub struct Sight {
 #[derive(Debug)]
 pub struct Undrawn {
     name: DesignName,
+    /// With only the page that is drawn.
     pub doc: Doc,
     /// When it last changed before it was read.
     modified: SystemTime,
@@ -85,6 +92,8 @@ pub struct Design {
     pub name: DesignName,
     /// A cheap copy: the nodes are shared.
     pub doc: Doc,
+    /// The page that is shown.
+    pub page: Id,
 }
 
 impl State {
@@ -93,6 +102,7 @@ impl State {
             path,
             folder: None,
             session: None,
+            page: None,
             revision: 0,
             selected: Vec::new(),
             when_held: None,
@@ -158,7 +168,12 @@ impl State {
             Err(StoreError::Damaged { .. }) => None,
             Err(error) => return Err(message(error)),
         };
-        let Some(doc) = doc.filter(|doc| doc.node_count() > 0) else {
+        // An empty page in front would hide that there is something in the design.
+        let first = |doc: &Doc| {
+            let page = doc.pages().iter().find(|page| !page.is_empty())?;
+            Some(doc.only(page.id()))
+        };
+        let Some(doc) = doc.as_ref().and_then(first) else {
             folder.forget_preview(&name);
             return Ok(None);
         };
@@ -184,6 +199,7 @@ impl State {
 
     fn show(&mut self, session: Option<Session>) {
         self.session = session;
+        self.page = None;
         self.selected.clear();
         self.revision += 1;
     }
@@ -197,6 +213,7 @@ impl State {
         let design = |session: &Session| Design {
             name: session.name().clone(),
             doc: session.doc().clone(),
+            page: page_of(session.doc(), self.page.as_ref()).id().clone(),
         };
         Current {
             revision: self.revision,
@@ -204,23 +221,47 @@ impl State {
         }
     }
 
+    /// Shows another page. New layers go there from now on, also those of an agent that does not name one.
+    pub fn show_page(&mut self, id: &str) -> Result<(), String> {
+        let doc = self.session.as_ref().ok_or("Open a design first.")?.doc();
+        let page = doc.page(id).ok_or_else(|| format!("No page \"{id}\""))?.id().clone();
+        if page != *page_of(doc, self.page.as_ref()).id() {
+            self.page = Some(page);
+            self.revision += 1;
+        }
+        Ok(())
+    }
+
     pub fn edit(&mut self, ops: Value) -> Result<(), String> {
-        self.change(|session| session.edit(ops), message)
+        self.change(|session, page| session.edit_on(page, ops), message)
     }
 
     /// An edit from the window. The answer is the revision that has it, which is the current one if nothing changed.
     /// A refusal is worded for a person.
     pub fn edit_by_hand(&mut self, ops: Value) -> Result<u64, String> {
-        self.change(|session| session.edit(ops), message_for_a_person)?;
+        self.change(|session, page| session.edit_on(page, ops), message_for_a_person)?;
         Ok(self.revision)
     }
 
     pub fn undo(&mut self) -> Result<(), String> {
-        self.change(|session| session.undo(), message)
+        self.go_back(Session::undo)
     }
 
     pub fn redo(&mut self) -> Result<(), String> {
-        self.change(|session| session.redo(), message)
+        self.go_back(Session::redo)
+    }
+
+    /// Undoes or redoes a change, and opens the page that it was on, so that the user sees what happened.
+    fn go_back(&mut self, run: fn(&mut Session) -> Result<bool, StoreError>) -> Result<(), String> {
+        let before = self.session.as_ref().map(|session| session.doc().clone());
+        self.change(|session, _| run(session), message)?;
+        if let (Some(before), Some(session)) = (before, &self.session) {
+            let open = page_of(session.doc(), self.page.as_ref()).id();
+            if let Some(changed) = session.doc().page_changed(&before, open) {
+                self.page = Some(changed.clone());
+            }
+        }
+        Ok(())
     }
 
     /// Remembers what the user selected, for agents. Not a change: it is not saved or drawn.
@@ -243,17 +284,39 @@ impl State {
         let session = self.session.as_ref().ok_or(NO_DESIGN)?;
         self.is_open(design)?;
         let (name, doc) = (session.name(), session.doc());
-        if doc.node_count() == 0 {
-            return Err(format!("\"{name}\" is empty, so there is nothing to see."));
-        }
-        if let Some(id) = id.as_ref().filter(|id| !doc.contains(id)) {
-            return Err(format!("No node \"{id}\""));
+        let page = match &id {
+            Some(id) => doc.page_of(id).ok_or_else(|| format!("No node \"{id}\""))?,
+            None => page_of(doc, self.page.as_ref()),
+        };
+        if page.is_empty() {
+            let what = if doc.pages().len() == 1 {
+                format!("\"{name}\"")
+            } else {
+                format!("The page \"{}\"", page.name())
+            };
+            return Err(format!("{what} is empty, so there is nothing to see."));
         }
         Ok(Sight {
             design: name.clone(),
-            doc: doc.clone(),
-            id,
+            doc: doc.only(page.id()),
+            // All of the page, when that is what was asked for.
+            id: id.filter(|id| id != page.id().as_str()),
         })
+    }
+
+    /// What the user exports, as it is now, and what to call the file: one node, or the open page.
+    pub fn export(&self, id: Option<String>) -> Result<(Sight, String), String> {
+        let design = self.session.as_ref().ok_or(NO_DESIGN)?.name().to_string();
+        let sight = self.sight(&design, id)?;
+        let node = sight.id.as_deref().and_then(|id| sight.doc.name_of(id));
+        let all = || match self.session.as_ref().map(|session| session.doc()) {
+            Some(doc) if doc.pages().len() > 1 => {
+                format!("{design} - {}", page_of(doc, self.page.as_ref()).name())
+            }
+            _ => design.clone(),
+        };
+        let name = node.map_or_else(all, str::to_owned);
+        Ok((sight, name))
     }
 
     /// Does what an agent asks, except looking: see [`Self::sight`]. Its changes are the same as the user's.
@@ -263,12 +326,18 @@ impl State {
         match request {
             Request::Read(part) => {
                 let doc = session.doc();
+                let open = page_of(doc, self.page.as_ref()).id();
+                let part = match part {
+                    Part::All => Part::Node(open.to_string()),
+                    part => part,
+                };
                 let outline = doc.outline(part, MAX_READ - MAX_READ_HEAD);
+                let shown = doc.only(open);
                 let mut selected: Vec<_> = self
                     .selected
                     .iter()
                     .map(String::as_str)
-                    .filter(|id| doc.contains(id))
+                    .filter(|id| shown.contains(id))
                     .collect();
                 let count = selected.len();
                 let mut length = 0;
@@ -276,10 +345,11 @@ impl State {
                     length += id.len() + 3;
                     length <= MAX_SELECTED
                 });
-                let shown = fits.count().max(1);
-                selected.truncate(shown);
+                let first = fits.count().max(1);
+                selected.truncate(first);
                 let reading = Reading {
                     design: &name,
+                    open_page: open,
                     not_shown: count - selected.len(),
                     selected,
                     outline: outline.map_err(|e| e.to_string())?,
@@ -294,30 +364,49 @@ impl State {
                     return Err(format!("Send at most {MAX_OPS} operations per batch; got {count}"));
                 }
                 self.edit(ops)?;
-                let count = self.session.as_ref().map_or(0, |session| session.doc().node_count());
+                let doc = self.session.as_ref().ok_or(NO_DESIGN)?.doc();
+                let count = doc.node_count();
                 let nodes = if count == 1 { "node" } else { "nodes" };
-                Ok(format!("Saved. \"{name}\" has {count} {nodes}."))
+                // The user can open another page while an agent works, and new layers go there.
+                let open = match page_of(doc, self.page.as_ref()) {
+                    page if doc.pages().len() > 1 => {
+                        format!(" The open page is {} ({}).", page.id(), page.name())
+                    }
+                    _ => String::new(),
+                };
+                Ok(format!("Saved. \"{name}\" has {count} {nodes}.{open}"))
             }
             Request::Look { .. } => Err("Magenta could not draw this: no window".to_owned()),
             Request::Undo { .. } => {
                 let before = self.revision;
-                self.undo()?;
+                // Not `undo`, which would open another page while the user works on this one.
+                self.change(|session, _| session.undo(), message)?;
                 let undone = self.revision != before;
                 Ok(if undone { "Undone." } else { "There is nothing to undo." }.to_owned())
             }
         }
     }
 
-    /// `run` returns whether anything changed. `refusal` words what went wrong.
+    /// `run` gets the open page too, and returns whether anything changed. `refusal` words what went wrong.
     fn change(
         &mut self,
-        run: impl FnOnce(&mut Session) -> Result<bool, StoreError>,
+        run: impl FnOnce(&mut Session, &Id) -> Result<bool, StoreError>,
         refusal: fn(StoreError) -> String,
     ) -> Result<(), String> {
         self.folder()?;
         let session = self.session.as_mut().ok_or("Open a design first.")?;
-        let changed = run(session).map_err(refusal)?;
+        let open = page_of(session.doc(), self.page.as_ref()).id().clone();
+        let place = session.doc().pages().iter().position(|page| *page.id() == open);
+        let changed = run(session, &open).map_err(refusal)?;
         self.revision += u64::from(changed);
+        // When the open page is gone, the one before it is shown.
+        let pages = session.doc().pages();
+        self.page = if pages.iter().any(|page| *page.id() == open) {
+            Some(open)
+        } else {
+            let before = place.unwrap_or(0).saturating_sub(1);
+            pages.get(before).map(|page| page.id().clone())
+        };
         Ok(())
     }
 
@@ -345,6 +434,14 @@ impl State {
     }
 }
 
+/// The page that is shown: the one the user chose, or the first.
+fn page_of<'doc>(doc: &'doc Doc, chosen: Option<&Id>) -> &'doc Page {
+    let chosen = chosen.and_then(|id| doc.page(id.as_str()));
+    chosen
+        .or_else(|| doc.pages().first())
+        .expect("a design has at least one page")
+}
+
 const NO_DESIGN: &str = "No design is open in Magenta. Ask the user to open or create one.";
 
 /// The user can open another design while an agent works.
@@ -367,7 +464,7 @@ fn message_for_a_person(error: StoreError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use magenta_agent::Part;
+    use crate::turns;
     use magenta_store::Preview;
     use serde_json::json;
     use std::{
@@ -379,12 +476,16 @@ mod tests {
     };
 
     /// The app's state on a folder of its own, removed when the test ends.
-    struct Scratch(PathBuf, State);
+    struct Scratch(
+        PathBuf,
+        State,
+        #[expect(dead_code, reason = "held until the test ends")] turns::Holds,
+    );
 
     impl Scratch {
         fn new(test: &str) -> Self {
             let path = env::temp_dir().join(format!("magenta-test-{}-{test}", process::id()));
-            Self(path.clone(), State::new(path))
+            Self(path.clone(), State::new(path), turns::holds_a_lock())
         }
     }
 
@@ -520,14 +621,14 @@ mod tests {
         state.create("Brand").expect("creates");
         let shown = |state: &State| serde_json::to_value(state.current()).expect("serializes");
         assert_eq!(shown(state)["design"]["name"], json!("Brand"));
-        assert_eq!(shown(state)["design"]["doc"]["roots"], json!([]));
+        assert_eq!(shown(state)["design"]["doc"]["pages"][0]["roots"], json!([]));
         assert_eq!(state.title(), "Brand - Magenta");
         state.edit(frame()).expect("edits");
-        assert_eq!(shown(state)["design"]["doc"]["roots"], json!(["a"]));
+        assert_eq!(shown(state)["design"]["doc"]["pages"][0]["roots"], json!(["a"]));
         state.undo().expect("undoes");
-        assert_eq!(shown(state)["design"]["doc"]["roots"], json!([]));
+        assert_eq!(shown(state)["design"]["doc"]["pages"][0]["roots"], json!([]));
         state.redo().expect("redoes");
-        assert_eq!(shown(state)["design"]["doc"]["roots"], json!(["a"]));
+        assert_eq!(shown(state)["design"]["doc"]["pages"][0]["roots"], json!(["a"]));
         state.close();
         assert!(state.current().design.is_none());
         assert_eq!(state.title(), "Magenta");
@@ -676,7 +777,7 @@ mod tests {
         let text = state.answer(read(None)).expect("reads");
         assert_eq!(
             text,
-            r#"{"design":"Brand","selected":[],"tokens":{},"textStyles":{},"nodes":[{"id":"a","name":"A","type":"frame"}]}"#
+            r#"{"design":"Brand","openPage":"page-1","selected":[],"tokens":{},"textStyles":{},"pages":[{"id":"page-1","name":"Page 1"}],"nodes":[{"id":"a","name":"A","type":"frame"}]}"#
         );
         assert!(
             state
@@ -688,7 +789,7 @@ mod tests {
         // The user can undo what the agent did, and the other way around.
         state.undo().expect("undoes");
         let shown = serde_json::to_value(state.current()).expect("serializes");
-        assert_eq!(shown["design"]["doc"]["roots"], json!([]));
+        assert_eq!(shown["design"]["doc"]["pages"][0]["roots"], json!([]));
         assert_eq!(
             state.answer(agent_undo("Brand")),
             Ok("There is nothing to undo.".to_owned())
@@ -840,6 +941,175 @@ mod tests {
         // The user goes on while the picture is made.
         state.edit(json!([{ "op": "delete", "id": "a" }])).expect("deletes");
         assert_eq!(seen.doc.node_count(), 1);
+    }
+
+    #[test]
+    fn an_export_is_called_as_its_layer_or_as_the_design() {
+        let mut scratch = Scratch::new("export");
+        let state = &mut scratch.1;
+        assert!(state.export(None).is_err(), "nothing is open");
+        state.create("Shop").expect("creates");
+        assert!(state.export(None).expect_err("empty").contains("is empty"));
+        state
+            .edit(json!([{ "op": "create", "node": { "id": "a", "name": "Home", "type": "frame" } }]))
+            .expect("edits");
+        let name = |id: Option<&str>| state.export(id.map(str::to_owned)).map(|(_, name)| name);
+        assert_eq!(name(None), Ok("Shop".to_owned()));
+        assert_eq!(name(Some("a")), Ok("Home".to_owned()));
+        assert!(name(Some("b")).expect_err("no such node").contains("\"b\""));
+    }
+
+    fn page(id: &str, page: serde_json::Value) -> serde_json::Value {
+        json!({ "op": "set_page", "id": id, "page": page })
+    }
+
+    fn layer(id: &str, parent: Option<&str>) -> serde_json::Value {
+        json!({ "op": "create", "parent": parent, "node": { "id": id, "name": id, "type": "frame" } })
+    }
+
+    /// "home" on the first page, "cart" on the second, and nothing on the third.
+    fn shop(scratch: &mut Scratch) -> &mut State {
+        let state = &mut scratch.1;
+        state.create("Shop").expect("creates");
+        let ops = json!([
+            layer("home", None),
+            page("checkout", json!({ "name": "Checkout" })),
+            page("help", json!({ "name": "Help" })),
+            layer("cart", Some("checkout")),
+        ]);
+        state.edit(ops).expect("edits");
+        state
+    }
+
+    fn open_page(state: &State) -> String {
+        state.current().design.expect("is open").page.to_string()
+    }
+
+    #[test]
+    fn new_layers_go_to_the_page_that_is_open() {
+        let mut scratch = Scratch::new("pages-open");
+        let state = shop(&mut scratch);
+        assert_eq!(open_page(state), "page-1");
+        let before = state.revision();
+        state.show_page("checkout").expect("is there");
+        assert!(state.revision() > before, "the window draws it");
+        assert_eq!(open_page(state), "checkout");
+        assert!(state.show_page("gone").expect_err("no such page").contains("\"gone\""));
+
+        let answer = state.answer(agent_edit("Shop", json!([layer("new", None)])));
+        assert_eq!(
+            answer,
+            Ok("Saved. \"Shop\" has 3 nodes. The open page is checkout (Checkout).".to_owned())
+        );
+        let answer = state.answer(read(None)).expect("reads");
+        let answer: serde_json::Value = serde_json::from_str(&answer).expect("JSON");
+        assert_eq!(
+            (&answer["openPage"], &answer["nodes"][1]["id"]),
+            (&json!("checkout"), &json!("new"))
+        );
+        // Another one when it is named. The user stays where they are.
+        state
+            .answer(agent_edit("Shop", json!([layer("faq", Some("help"))])))
+            .expect("edits");
+        assert!(state.answer(read(Some("help"))).expect("reads").contains("\"faq\""));
+        assert_eq!(open_page(state), "checkout");
+        state.open("Shop").expect("opens again");
+        assert_eq!(open_page(state), "page-1");
+    }
+
+    #[test]
+    fn undo_opens_the_page_that_it_changes() {
+        let mut scratch = Scratch::new("pages-undo");
+        let state = shop(&mut scratch);
+        state.show_page("checkout").expect("is there");
+        state.edit(json!([{ "op": "delete", "id": "cart" }])).expect("deletes");
+        state.show_page("page-1").expect("is there");
+        state.undo().expect("undoes");
+        assert_eq!(open_page(state), "checkout");
+        state.show_page("page-1").expect("is there");
+        state.redo().expect("redoes");
+        assert_eq!(open_page(state), "checkout");
+        // One that is open and changes too stays open.
+        state
+            .edit(json!([{ "op": "move", "id": "home", "parent": "help" }]))
+            .expect("moves");
+        state.show_page("help").expect("is there");
+        state.undo().expect("undoes");
+        assert_eq!(open_page(state), "help", "the layer has just left it");
+    }
+
+    #[test]
+    fn undo_by_an_agent_does_not_change_the_page_that_the_user_sees() {
+        let mut scratch = Scratch::new("pages-agent-undo");
+        let state = shop(&mut scratch);
+        state.show_page("checkout").expect("is there");
+        state.edit(json!([{ "op": "delete", "id": "cart" }])).expect("deletes");
+        state.show_page("page-1").expect("is there");
+        assert_eq!(state.answer(agent_undo("Shop")), Ok("Undone.".to_owned()));
+        assert_eq!(open_page(state), "page-1");
+        let doc = state.current().design.expect("is open").doc;
+        assert!(!doc.pages()[1].is_empty(), "it is undone all the same");
+    }
+
+    #[test]
+    fn the_page_before_it_opens_when_the_open_one_goes_away() {
+        let mut scratch = Scratch::new("pages-gone");
+        let state = shop(&mut scratch);
+        for (open, next) in [("help", "checkout"), ("page-1", "checkout")] {
+            state.show_page(open).expect("is there");
+            state.edit(json!([page(open, json!(null))])).expect("deletes");
+            assert_eq!(open_page(state), next, "after {open}");
+        }
+        state.undo().expect("undoes");
+        assert_eq!(open_page(state), "page-1", "it comes back, and is shown");
+    }
+
+    #[test]
+    fn an_agent_knows_what_is_selected_on_the_open_page() {
+        let mut scratch = Scratch::new("pages-selected");
+        let state = shop(&mut scratch);
+        state.select(vec!["home".to_owned()]);
+        state.show_page("checkout").expect("is there");
+        let text = state.answer(read(None)).expect("reads");
+        assert!(text.contains(r#""selected":[],"#), "{text}");
+    }
+
+    #[test]
+    fn one_page_is_seen_and_exported_at_a_time() {
+        let mut scratch = Scratch::new("pages-sight");
+        let state = shop(&mut scratch);
+        let seen = |state: &State, id: Option<&str>| {
+            let seen = sight(state, "Shop", id)?;
+            Ok::<_, String>((seen.doc.contains("home"), seen.doc.contains("cart"), seen.id))
+        };
+        assert_eq!(seen(state, None), Ok((true, false, None)));
+        assert_eq!(
+            seen(state, Some("checkout")),
+            Ok((false, true, None)),
+            "all of that page"
+        );
+        assert_eq!(seen(state, Some("cart")), Ok((false, true, Some("cart".to_owned()))));
+        let empty = "The page \"Help\" is empty, so there is nothing to see.";
+        assert_eq!(seen(state, Some("help")), Err(empty.to_owned()));
+
+        state.show_page("checkout").expect("is there");
+        assert_eq!(seen(state, None), Ok((false, true, None)));
+        let name = |id: Option<&str>| state.export(id.map(str::to_owned)).map(|(_, name)| name);
+        assert_eq!(name(None), Ok("Shop - Checkout".to_owned()));
+        assert_eq!(name(Some("cart")), Ok("cart".to_owned()));
+    }
+
+    #[test]
+    fn the_list_shows_the_first_page_with_something_on_it() {
+        let mut scratch = Scratch::new("pages-drawn");
+        let state = shop(&mut scratch);
+        let drawn = |state: &mut State| {
+            let doc = state.draw("Shop").expect("reads").expect("has something in it").doc;
+            (doc.contains("home"), doc.contains("cart"))
+        };
+        assert_eq!(drawn(state), (true, false));
+        state.edit(json!([{ "op": "delete", "id": "home" }])).expect("deletes");
+        assert_eq!(drawn(state), (false, true));
     }
 
     /// Only one copy may answer agents: the one that can save.

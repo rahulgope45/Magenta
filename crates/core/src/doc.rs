@@ -1,10 +1,11 @@
-//! The document: a flat map of nodes, the tokens they use, and the order of the top level.
+//! The document: a flat map of nodes, the tokens they use, and the pages they are on.
 
 use crate::{
     error::EditError,
     fill::Fill,
     json::{self, Object, located},
     node::{Node, Shadow, TextNode, TextStyle, name},
+    page::{Page, first_page},
     value::{Color, HexColor, Id, Measure, StyleName, TokenName, TokenValue, shown},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
@@ -21,8 +22,9 @@ use std::{
 pub struct Version;
 
 /// The first had no text styles, the second no gradients, the third no blur, blending, rotation, glass or shapes to clip
-/// to, the fourth no pictures, the fifth no letter spacing, italics or accents, and the sixth no shapes or lines.
-const VERSION: u64 = 8;
+/// to, the fourth no pictures, the fifth no letter spacing, italics or accents, the sixth no shapes or lines, the seventh
+/// no groups, and the eighth no pages.
+const VERSION: u64 = 9;
 
 /// Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take over 4 s, and 6,000 freeze the window.
 const MAX_DEPTH: usize = 500;
@@ -65,8 +67,7 @@ pub struct Doc {
     pub(crate) name: String,
     pub(crate) tokens: BTreeMap<TokenName, TokenValue>,
     pub(crate) text_styles: BTreeMap<StyleName, TextStyle>,
-    /// Top-level nodes, back to front.
-    pub(crate) roots: Vec<Id>,
+    pub(crate) pages: Vec<Page>,
     /// Shared between undo steps. Each step still has a map of its own.
     pub(crate) nodes: BTreeMap<Id, Arc<Node>>,
 }
@@ -81,12 +82,14 @@ struct Unchecked {
     tokens: BTreeMap<TokenName, TokenValue>,
     #[serde(default)]
     text_styles: BTreeMap<StyleName, Object<TextStyle>>,
-    roots: Vec<Id>,
+    pages: Option<Vec<Object<Page>>>,
+    /// What an older file has instead: the nodes at the top level of its only page.
+    roots: Option<Vec<Id>>,
     nodes: BTreeMap<Id, Arc<Node>>,
 }
 
 impl Doc {
-    /// A new design with nothing in it.
+    /// A new design with an empty page.
     ///
     /// # Errors
     /// Refuses an empty name, because the saved file could not be opened again.
@@ -99,7 +102,7 @@ impl Doc {
             name: name.to_owned(),
             tokens: BTreeMap::new(),
             text_styles: BTreeMap::new(),
-            roots: Vec::new(),
+            pages: vec![first_page(Vec::new(), |_| false)],
             nodes: BTreeMap::new(),
         })
     }
@@ -124,9 +127,20 @@ impl Doc {
             name,
             tokens,
             text_styles,
+            pages,
             roots,
             nodes,
         }) = located(json).map_err(document)?;
+        let pages = match (pages, roots) {
+            (Some(pages), None) => pages.into_iter().map(|Object(page)| page).collect(),
+            (None, Some(roots)) => vec![first_page(roots, |id| nodes.contains_key(id))],
+            (None, None) => return Err(EditError::Document("it has no pages".to_owned())),
+            (Some(_), Some(_)) => {
+                return Err(EditError::Document(
+                    "it has both pages and roots; an older file has only roots".to_owned(),
+                ));
+            }
+        };
         let doc = Self {
             version,
             name,
@@ -135,9 +149,10 @@ impl Doc {
                 .into_iter()
                 .map(|(name, Object(style))| (name, style))
                 .collect(),
-            roots,
+            pages,
             nodes,
         };
+        doc.check_pages().map_err(EditError::Document)?;
         doc.check_tree().map_err(EditError::Document)?;
         doc.check_depth().map_err(EditError::Document)?;
         doc.check_shared()?;
@@ -159,7 +174,7 @@ impl Doc {
             }
         }
         // A list of what is left to visit instead of recursion, so a very deep tree cannot overflow the stack.
-        let mut left: Vec<&Id> = self.roots.iter().collect();
+        let mut left: Vec<&Id> = self.pages.iter().flat_map(|page| &page.roots).collect();
         let mut seen = BTreeSet::new();
         while let Some(id) = left.pop() {
             if !seen.insert(id) {
@@ -172,14 +187,15 @@ impl Doc {
             left.extend(node.children());
         }
         match self.nodes.keys().find(|id| !seen.contains(id)) {
-            Some(id) => Err(format!("\"{id}\" is not at the top level or in anything there")),
+            Some(id) => Err(format!("\"{id}\" is not on a page, or in anything there")),
             None => Ok(()),
         }
     }
 
     /// Only for a tree that is whole: a node inside itself would never end.
     pub(crate) fn check_depth(&self) -> Result<(), String> {
-        let mut left: Vec<(&Id, usize)> = self.roots.iter().map(|id| (id, 1)).collect();
+        let tops = self.pages.iter().flat_map(|page| &page.roots);
+        let mut left: Vec<(&Id, usize)> = tops.map(|id| (id, 1)).collect();
         while let Some((id, depth)) = left.pop() {
             if depth > MAX_DEPTH {
                 return Err(format!(
@@ -378,10 +394,10 @@ mod tests {
         let text = doc.to_json();
         assert_eq!(
             serde_json::from_str::<Value>(&text).expect("json"),
-            json!({ "version": VERSION, "name": "Untitled", "tokens": {}, "textStyles": {}, "roots": [], "nodes": {} })
+            json!({ "version": VERSION, "name": "Untitled", "tokens": {}, "textStyles": {}, "pages": [{ "id": "page-1", "name": "Page 1", "roots": [] }], "nodes": {} })
         );
         assert!(
-            text.ends_with("}\n") && text.contains("\n  \"version\": 8"),
+            text.ends_with("}\n") && text.contains("\n  \"version\": 9"),
             "readable, one property per line: {text}"
         );
         assert_eq!(Doc::from_json(&text).expect("loads"), doc);
@@ -492,8 +508,8 @@ mod tests {
     #[test]
     fn refuses_unknown_properties_and_says_where() {
         let mut extra = doc(&[], json!({}));
-        extra["pages"] = json!([]);
-        assert!(refused(&extra).contains("pages"));
+        extra["components"] = json!([]);
+        assert!(refused(&extra).contains("components"));
         let mut card = frame("card", &[]);
         card["colour"] = json!("red");
         let error = refused(&doc(&["card"], json!({ "card": card })));

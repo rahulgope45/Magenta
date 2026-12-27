@@ -224,7 +224,7 @@ impl Doc {
     fn seen(&self, only: Option<&Id>) -> Vec<Seen<'_>> {
         let mut seen = Vec::with_capacity(self.nodes.len());
         let mut left: Vec<(&Id, Option<&Node>, bool, bool)> = Vec::new();
-        left.extend(self.roots.iter().rev().map(|id| (id, None, only.is_none(), false)));
+        left.extend(self.roots().iter().rev().map(|id| (id, None, only.is_none(), false)));
         while let Some((id, parent, asked_for, tilted)) = left.pop() {
             let node = &*self.nodes[id];
             let asked_for = asked_for || only == Some(id);
@@ -316,13 +316,13 @@ impl Doc {
     fn overlaps(&self, seen: &[Seen<'_>], drawing: &Drawing, findings: &mut Findings) {
         let asked_for: HashMap<&Id, bool> = seen.iter().map(|seen| (seen.node.id(), seen.asked_for)).collect();
         // In a tilted frame, the boxes of layers next to each other overlap.
-        let top: HashSet<&Id> = self.roots.iter().collect();
+        let top: HashSet<&Id> = self.roots().iter().collect();
         // A plain group belongs to the list it is in. At the top level it has one of its own as well, because the layers in
         // it are not pages.
         let has_list = |node: &Node| !node.is_plain_group() || top.contains(node.id());
         let upright = seen.iter().filter(|seen| !seen.tilted && has_list(seen.node));
         let lists = upright.map(|seen| (seen.node.children(), false));
-        for (list, pages) in [(&self.roots[..], true)].into_iter().chain(lists) {
+        for (list, pages) in [(self.roots(), true)].into_iter().chain(lists) {
             // Every node is compared with all those before it, and few touch. That is faster in a list of only their boxes.
             let (areas, nodes): (Vec<Rect>, Vec<Neighbor<'_>>) = self
                 .without_groups(list)

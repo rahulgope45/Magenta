@@ -6,6 +6,7 @@ use crate::{
     error::EditError,
     json::located,
     node::{LETTERS, Node, TextStyle, comes_from},
+    page::{Page, page_name},
     value::{Id, StyleName, TokenName, TokenValue, shown},
 };
 use serde::{
@@ -27,6 +28,7 @@ pub enum Op {
     Delete(Delete),
     SetToken(SetToken),
     SetTextStyle(SetTextStyle),
+    SetPage(SetPage),
 }
 
 /// Adds a node. Its children come after it, in operations of their own.
@@ -34,7 +36,7 @@ pub enum Op {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Create {
-    /// A frame or a group, or null for the top level.
+    /// A frame, a group or a page. Null is the top level of the only page, or of the open one.
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     pub(crate) parent: Option<Id>,
@@ -61,7 +63,7 @@ pub struct Update {
 #[serde(deny_unknown_fields)]
 pub struct Move {
     pub(crate) id: Id,
-    /// A frame or a group, or null for the top level.
+    /// A frame, a group or a page. Null is the top level of the only page, or of the open one.
     #[serde(deserialize_with = "required")]
     pub(crate) parent: Option<Id>,
     /// The place among its new siblings, not counting itself; last when left out.
@@ -100,6 +102,34 @@ pub struct SetTextStyle {
     pub(crate) style: Option<Map<String, Value>>,
 }
 
+/// Creates a page, or changes the given properties of one. Null deletes it with everything on it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct SetPage {
+    pub(crate) id: Id,
+    #[serde(deserialize_with = "required")]
+    pub(crate) page: Option<PageProps>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct PageProps {
+    /// A new page needs one.
+    #[serde(default, deserialize_with = "some_name")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) name: Option<String>,
+    /// The place in the list of pages, not counting itself; a new one is last when left out.
+    #[serde(default, deserialize_with = "place")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) index: Option<usize>,
+}
+
+fn some_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    page_name(deserializer).map(Some)
+}
+
 /// A place in a list of siblings.
 fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<usize>, D::Error> {
     let value = Value::deserialize(deserializer)?;
@@ -127,6 +157,14 @@ impl Op {
             Self::Delete(_) => "delete",
             Self::SetToken(_) => "set_token",
             Self::SetTextStyle(_) => "set_text_style",
+            Self::SetPage(_) => "set_page",
+        }
+    }
+
+    /// Puts what would go to the top level on this page. Only the app knows which one is open.
+    pub fn put_on(&mut self, page: &Id) {
+        if let Self::Create(Create { parent, .. }) | Self::Move(Move { parent, .. }) = self {
+            parent.get_or_insert_with(|| page.clone());
         }
     }
 }
@@ -168,13 +206,14 @@ fn parse_op(index: usize, json: Value) -> Result<Op, EditError> {
         Some("delete") => read(index, "delete", rest).map(Op::Delete),
         Some("set_token") => read(index, "set_token", rest).map(Op::SetToken),
         Some("set_text_style") => read(index, "set_text_style", rest).map(Op::SetTextStyle),
+        Some("set_page") => read(index, "set_page", rest).map(Op::SetPage),
         _ => Err(unknown_op(index, &kind)),
     }
 }
 
 fn unknown_op(index: usize, got: &Value) -> EditError {
     EditError::Batch(format!(
-        "Operation {index}: {} is not an operation; set \"op\" to create, update, move, delete, set_token or set_text_style",
+        "Operation {index}: {} is not an operation; set \"op\" to create, update, move, delete, set_token, set_text_style or set_page",
         shown(got)
     ))
 }
@@ -193,6 +232,7 @@ pub fn apply_ops(doc: &Doc, ops: &[Op]) -> Result<Doc, EditError> {
         })?;
     }
     drop_emptied_groups(doc, &mut next);
+    next.check_pages().map_err(EditError::Batch)?;
     next.check_depth().map_err(EditError::Batch)?;
     next.check_shared()?;
     Ok(next)
@@ -227,12 +267,13 @@ fn apply(doc: &mut Doc, op: &Op) -> Result<(), String> {
             Ok(())
         }
         Op::SetTextStyle(op) => set_text_style(doc, op),
+        Op::SetPage(op) => set_page(doc, op),
     }
 }
 
 fn create(doc: &mut Doc, op: &Create) -> Result<(), String> {
     let id = op.node.id();
-    if doc.nodes.contains_key(id) {
+    if doc.nodes.contains_key(id) || doc.page(id.as_str()).is_some() {
         return Err(format!("\"{id}\" already exists"));
     }
     if !op.node.children().is_empty() {
@@ -311,6 +352,35 @@ fn set_text_style(doc: &mut Doc, SetTextStyle { name, style }: &SetTextStyle) ->
     Ok(())
 }
 
+fn set_page(doc: &mut Doc, SetPage { id, page }: &SetPage) -> Result<(), String> {
+    let place = doc.pages.iter().position(|page| page.id == *id);
+    let Some(PageProps { name, index }) = page else {
+        let place = place.ok_or_else(|| format!("No page \"{id}\"; there is {}", doc.list_pages()))?;
+        let page = doc.pages.remove(place);
+        let gone = doc.inside(&page);
+        doc.nodes.retain(|id, _| !gone.contains(id));
+        return Ok(());
+    };
+    if let Some(node) = doc.nodes.get(id) {
+        return Err(format!("\"{id}\" is a {}, not a page", node.kind()));
+    }
+    let mut page = match (place, name) {
+        (Some(place), _) => doc.pages.remove(place),
+        (None, Some(name)) => Page {
+            id: id.clone(),
+            name: name.clone(),
+            roots: Vec::new(),
+        },
+        (None, None) => return Err(format!("\"{id}\" is a new page, and a new page needs a name")),
+    };
+    if let Some(name) = name {
+        page.name.clone_from(name);
+    }
+    let last = doc.pages.len();
+    doc.pages.insert(index.or(place).unwrap_or(last).min(last), page);
+    Ok(())
+}
+
 /// Letters give way to a new style. A text whose style is taken off keeps its look, so they come back.
 fn change_style(doc: &Doc, node: &Node, op: &Update, json: &mut Map<String, Value>) -> Result<(), String> {
     let Node::Text(text) = node else { return Ok(()) };
@@ -360,14 +430,27 @@ fn get<'a>(doc: &'a Doc, id: &Id) -> Result<&'a Node, String> {
     doc.nodes
         .get(id)
         .map(Arc::as_ref)
-        .ok_or_else(|| format!("No node \"{id}\""))
+        .ok_or_else(|| match doc.page(id.as_str()) {
+            Some(_) => format!("\"{id}\" is a page; change or delete it with set_page"),
+            None => format!("No node \"{id}\""),
+        })
 }
 
 /// The list a node with this parent belongs in.
 fn siblings<'a>(doc: &'a mut Doc, parent: Option<&Id>) -> Result<&'a mut Vec<Id>, String> {
     let Some(parent) = parent else {
-        return Ok(&mut doc.roots);
+        if doc.pages.len() > 1 {
+            let pages = doc.list_pages();
+            return Err(format!(
+                "This design has several pages; give the id of one as parent: {pages}"
+            ));
+        }
+        let only = doc.pages.first_mut().map(|page| &mut page.roots);
+        return only.ok_or_else(|| "a design needs at least one page".to_owned());
     };
+    if let Some(place) = doc.pages.iter().position(|page| page.id == *parent) {
+        return Ok(&mut doc.pages[place].roots);
+    }
     let node = doc
         .nodes
         .get_mut(parent)
@@ -386,7 +469,9 @@ fn insert(list: &mut Vec<Id>, index: Option<usize>, id: &Id) {
 
 /// Takes the node out of the list it is in, and leaves the node itself.
 fn detach(doc: &mut Doc, id: &Id) {
-    doc.roots.retain(|root| root != id);
+    for page in &mut doc.pages {
+        page.roots.retain(|root| root != id);
+    }
     for node in doc.nodes.values_mut() {
         // Looked at first, so that nodes which do not change stay shared with older documents.
         if node.children().contains(id)

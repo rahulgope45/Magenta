@@ -134,6 +134,7 @@ fn speaks_the_newest_protocol() {
             && instructions.contains("Fraunces")
             && instructions.contains("one idea")
             && instructions.contains("each part")
+            && instructions.contains("separate canvases")
             && instructions.len() < 1_600,
         "{instructions}"
     );

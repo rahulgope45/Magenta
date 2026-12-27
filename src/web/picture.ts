@@ -41,7 +41,7 @@ export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; 
     const { into, box } = spot
     return { id: into, ops: photos.slice(0, 1).map((photo) => ({ op: 'update', id: into, props: { picture: { file: photo.file }, ...missing(photo, box) } })) }
   }
-  const { parent, room, index } = spot, taken = new Set(tree.branches.keys()), flows = index !== undefined
+  const { parent, room, index } = spot, taken = new Set([...tree.taken, ...tree.branches.keys()]), flows = index !== undefined
   let id = ''
   const ops = photos.map((photo, i) => {
     id = freeId(taken, 'photo')

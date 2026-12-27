@@ -15,6 +15,7 @@ mod json;
 mod node;
 mod op;
 mod outline;
+mod page;
 mod picture;
 mod schema;
 #[cfg(test)]
@@ -24,7 +25,7 @@ mod value;
 pub use check::{Check, Finding, Findings};
 pub use clip::{Clip, Shape};
 pub use doc::{Doc, Version};
-pub use drawing::{Area, Crop, Drawing, Drawn, Written};
+pub use drawing::{Area, Beyond, Crop, Drawing, Drawn, Written};
 pub use error::EditError;
 pub use fill::{Fill, Gradient, Linear, Radial, Stop};
 pub use history::History;
@@ -33,8 +34,9 @@ pub use node::{
     Align, Blend, FillRule, FrameNode, GroupNode, Justify, Layout, LineEnd, LineNode, Node, Shadow, ShapeKind,
     ShapeNode, TextAlign, TextNode, TextStyle, VectorNode,
 };
-pub use op::{Create, Delete, Move, Op, SetTextStyle, SetToken, Update, apply_ops, parse_ops};
+pub use op::{Create, Delete, Move, Op, SetPage, SetTextStyle, SetToken, Update, apply_ops, parse_ops};
 pub use outline::{Outline, Part};
+pub use page::Page;
 pub use picture::{Picture, is_picture_name};
 pub use schema::OPS_SCHEMA;
 pub use value::{Color, HexColor, Id, Measure, Number, Size, SizeWord, StyleName, TokenName, TokenValue};

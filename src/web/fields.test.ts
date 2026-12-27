@@ -14,7 +14,7 @@ const vector: Node = { ...base, type: 'vector', strokeWidth: 1, viewBox: [0, 0, 
 const shape = (kind: 'rectangle' | 'ellipse'): Node => ({ ...base, type: 'shape', w: 100, h: 100, kind, strokeWidth: 1, radius: 0, shadows: [] })
 const { h: _, ...flat } = base
 const line: Node = { ...flat, type: 'line', w: 100, stroke: '#1A1A1A', strokeWidth: 1, start: 'none', end: 'none' }
-const keys = (node: Node, parent: 'none' | 'row' | 'column' = 'none') => fields(node, parent).map(([key]) => key)
+const keys = (node: Node, parent: 'none' | 'row' | 'column' | 'group' = 'none') => fields(node, parent).map(([key]) => key)
 const field = (node: Node, key: string) => new Map(fields(node, 'none')).get(key)!
 const FLOW = ['gap', 'padding', 'align', 'justify']
 
@@ -95,4 +95,10 @@ test('every font in the list comes with the app, and the other way around', () =
 })
 test('a font can be typed, and an empty field asks for the default', () => {
   assert.deepEqual([of('font', ' Lora '), of('font', '')], ['Lora', null])
+})
+test('in a group nothing can fill what is around it, because the group is as large as what is in it', () => {
+  const kinds = (node: Node) => { const all = new Map(fields(node, 'group')); return [all.get('w')?.kind, all.get('h')?.kind] }
+  assert.deepEqual([frame(), text, shape('ellipse'), line].map(kinds), [['content', 'content'], ['content', 'content'], ['number', 'number'], ['number', undefined]])
+  assert.deepEqual(keys(text, 'group'), keys(text))
+  assert.equal(typed({ kind: 'content', label: 'Width' }, ' 12 '), 12)
 })

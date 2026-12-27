@@ -5,6 +5,7 @@
 ## Works now
 - `magenta-mcp`, started by Claude Code, passes calls to the open app (decisions 9, 19 and 20). The README says how to connect it.
 - `read_design`: the tree, tokens, text styles and selection, or one node with what is in it. Large designs are cut by level, and say what is left out; `after` goes on from there.
+- Pages: `read_design` names them all and gives the nodes of the open one. The id of a page works in `read_design` and `look`, and as `parent`. New nodes without a parent go on the open page, and the answer names it. `set_page` adds, renames, moves and deletes them. An agent does not change which page the user sees, also not with `undo`, unless it takes that page away.
 - `edit_design`: up to 500 operations, all or none, as one undo step. It appears in the window at once.
 - A photo in a frame: `picture.file` takes the whole path of a file, and the app keeps a copy and writes its short name.
 - `shape` and `line`: rectangles, ellipses, lines and arrows, which hold nothing. Buttons and cards are frames, and the schema says so.

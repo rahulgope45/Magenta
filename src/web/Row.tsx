@@ -79,6 +79,9 @@ export function Typed({ field, label, value, usual, writing, save }: Pick<Contro
   return field.kind === 'lines' ? <textarea {...props} rows={3} onSelect={({ currentTarget: { value: text, selectionStart: start, selectionEnd: end } }) => writing?.mark(text, { start, end })} /> : <input {...props} />
 }
 
+/** What a size can be besides a number. */
+const WORDS: { [kind in Field['kind']]?: string[] } = { size: ['hug', 'fill'], side: ['fill'], content: ['hug'] }
+
 /** A short list next to a field: its tokens, the fonts that come with the app, or hug and fill. */
 function Choices({ field, label, value, tokens, save }: Control) {
   if (field.kind === 'font') {
@@ -90,11 +93,11 @@ function Choices({ field, label, value, tokens, save }: Control) {
       </select>
     )
   }
-  const fit = fitting(field, tokens), size = field.kind === 'size' || field.kind === 'side', words = field.kind === 'side' ? ['fill'] : ['hug', 'fill']
+  const fit = fitting(field, tokens), words = WORDS[field.kind] ?? [], size = words.length > 0
   if (!size && !fit.length) return null
-  const chosen = typeof value === 'string' && (size || value.startsWith('$')) ? value : ''
+  const chosen = typeof value === 'string' && (size ? words.includes(value) : value.startsWith('$')) ? value : ''
   return (
-    <select className="more" aria-label={size ? `${label}: ${words.join(' or ')}` : `${label}: token`} title={!size ? 'Tokens' : words.length > 1 ? 'Hug or fill' : 'Fill'} value={chosen}
+    <select className="more" aria-label={size ? `${label}: ${words.join(' or ')}` : `${label}: token`} title={!size ? 'Tokens' : words.join(' or ').replace(/^./, (first) => first.toUpperCase())} value={chosen}
       onChange={(e) => void save(e.currentTarget.value || resolve(tokens, chosen))}>
       {(!size || !chosen) && <option value="">{size ? 'Fixed' : 'No token'}</option>}
       {size ? words.map((word) => <option key={word}>{word}</option>)

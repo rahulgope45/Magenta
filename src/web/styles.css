@@ -10,7 +10,8 @@ button { font: inherit; color: inherit; background: none; border: 0; border-radi
 button:hover { background: #ecece8; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 nav, aside { overflow: auto; background: var(--panel); }
-nav { padding: 8px 0; border-right: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
+.left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+nav { padding: 8px 0; user-select: none; -webkit-user-select: none; }
 /* WebKit's scrollbar lies over the last 21 px and takes every press there. */
 aside { padding: 12px 21px 12px 12px; border-left: 1px solid var(--line); color: var(--quiet); }
 /* The lines show what is in what. Each starts under the arrow of its frame. */
@@ -18,6 +19,16 @@ aside { padding: 12px 21px 12px 12px; border-left: 1px solid var(--line); color:
   display: flex; align-items: center; height: 26px; padding-left: calc(6px + var(--depth) * 14px);
   background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 14px) 14px 0 / calc(var(--depth) * 14px) 100% no-repeat;
 }
+nav[aria-label='Layers'] { flex: 1; }
+/* Many pages leave room for the layers. */
+.pages { position: relative; flex: none; max-height: 40%; border-bottom: 1px solid var(--line); }
+.pages h2 { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 0 6px 4px 12px; font-size: 13px; }
+.pages h2 button { width: 24px; padding: 0; font-weight: 400; font-size: 18px; line-height: 22px; }
+.page > .remove { flex: none; width: 20px; height: 20px; padding: 3px; opacity: 0; }
+.page:hover > .remove, .page > .remove:focus-visible { opacity: 1; }
+.page > .remove:hover { background: #dededa; }
+.page[data-target] { background-color: #fbe3ef; box-shadow: inset 0 0 0 2px var(--accent); }
+.between { position: absolute; left: 6px; right: 6px; height: 2px; background: var(--accent); pointer-events: none; }
 .layer:hover { background-color: #f0f0ec; }
 .layer[data-selected] { background-color: #fbe3ef; }
 .layer svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--quiet); }
@@ -53,13 +64,14 @@ main[data-dragging] { cursor: grabbing; }
 .tools [data-on] svg { stroke: var(--accent); }
 .tools svg.more { width: 8px; height: 8px; }
 .tools .pair, .tools .opens { position: relative; display: flex; }
+.tools .twice { display: contents; }
 .tools .pair .opens button { padding: 0 6px; }
 .tools .menu { position: absolute; left: 0; bottom: calc(100% + 8px); display: grid; min-width: 170px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px #0002; }
 .tools .opens .menu button { padding: 0 10px; }
 .tools .menu small { margin-left: auto; padding-left: 16px; color: var(--quiet); font-size: 12px; }
 /* Next to the two panels there is no room for the words. */
 @media (max-width: 980px) {
-  .tools > button span, .tools .pair > button span, .tools .opens > button span { display: none; }
+  .tools > button span, .tools .twice span, .tools .opens > button span { display: none; }
   /* The lists start at the edge of the bar, because from their button they would not fit either. */
   .tools .pair, .tools .opens { position: static; }
 }
@@ -69,6 +81,11 @@ main[data-tool='text'] { cursor: text; }
 main[data-tool] .outline *, main[data-tool] .aim * { visibility: hidden; pointer-events: none; }
 .crop input { width: 140px; margin: 0; accent-color: var(--accent); }
 [data-dragged] { opacity: .5 !important; }
+/* The layers that are dragged over another frame are copies, and these are where they come from. */
+[data-away], [data-away] *, main[data-carrying] :is(.outline, .outline *, .others > *, .aim, .aim *) { visibility: hidden !important; }
+.carrier { position: absolute; top: 0; left: 0; pointer-events: none; }
+.carrier * { pointer-events: none !important; }
+.carrier > div { position: absolute; }
 .drop { position: absolute; background: var(--accent); pointer-events: none; }
 [data-handle] { position: absolute; width: 8px; height: 8px; border: 1px solid var(--accent); background: #fff; pointer-events: auto; }
 [data-handle^='-1 '] { left: -5px; }
@@ -163,6 +180,10 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 aside h3 { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 0; padding-top: 4px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 400; }
 aside h3 > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tip { margin: 6px 0; }
+aside section { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
+aside .acts button:disabled { color: var(--quiet); background: none; cursor: default; }
+section .acts { margin: 8px 0; }
+.saved { margin: 0; overflow-wrap: anywhere; }
 .add { margin: 4px 0 0 -8px; color: var(--ink); }
 /* Over the canvas and not above it. If it moved the window, a button would be somewhere else when the mouse is let go. */
 .error { position: fixed; z-index: 1; left: 232px; right: 280px; bottom: 64px; display: flex; align-items: center; gap: 12px; padding: 4px 12px; color: #7a0c2e; background: #fde8ee; border: 1px solid #f3b9ca; border-radius: 4px; }

@@ -2,12 +2,14 @@
 
 mod agents;
 mod commands;
+mod export;
 mod look;
 mod memory;
 mod pictures;
 mod state;
 
 use agents::Agents;
+use export::LastFolder;
 use look::Look;
 use magenta_store::Pictures;
 use state::State;
@@ -70,6 +72,7 @@ pub fn run() {
             commands::draw_preview,
             commands::close_design,
             commands::current,
+            commands::show_page,
             commands::edit,
             commands::undo,
             commands::redo,
@@ -78,11 +81,15 @@ pub fn run() {
             commands::leave,
             commands::stay,
             commands::select,
+            export::export_design,
             look::look_design,
             look::look_measured,
             look::look_behind,
             look::look_words,
             look::look_ready,
+            look::look_vector,
+            look::look_over_white,
+            look::look_photo,
             look::look_failed,
         ])
         .register_asynchronous_uri_scheme_protocol("picture", |context, request, responder| {
@@ -97,6 +104,7 @@ pub fn run() {
             app.manage(Arc::new(Pictures::new(&folder)));
             app.manage(Agents::default());
             app.manage(Look::default());
+            app.manage(LastFolder::default());
             app.manage(Closing::default());
             let mut state = State::new(folder);
             let handle = app.handle().clone();
@@ -144,6 +152,25 @@ fn asked_to_save(window: &Window) -> bool {
 fn finish_saving(state: &Mutex<State>) {
     // Never given back, so that no other change starts and is cut off halfway.
     mem::forget(state.lock());
+}
+
+/// Keeps two kinds of tests apart. `gdk-pixbuf` can start a program of its own to read a picture, and until that runs it
+/// has a copy of every open file, also of the lock on a designs folder.
+#[cfg(test)]
+mod turns {
+    use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+    static TURNS: RwLock<()> = RwLock::new(());
+
+    pub(crate) type Holds = RwLockReadGuard<'static, ()>;
+
+    pub(crate) fn holds_a_lock() -> Holds {
+        TURNS.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn starts_programs() -> RwLockWriteGuard<'static, ()> {
+        TURNS.write().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 #[cfg(test)]

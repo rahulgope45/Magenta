@@ -67,6 +67,7 @@ fn nests_nodes_in_order_and_leaves_out_defaults() {
         json!({
             "tokens": { "brand": "#D6006C" },
             "textStyles": {},
+            "pages": [{ "id": "page-1", "name": "Page 1" }],
             "nodes": [{ "id": "card", "type": "frame", "name": "Card", "layout": "row", "fill": "$brand", "children": [
                 { "id": "a", "type": "text", "name": "A", "text": "Hi", "size": 20 },
                 { "id": "b", "type": "text", "name": "B", "text": "" },
@@ -84,7 +85,7 @@ fn an_empty_design_reads_as_one() {
             PLENTY
         )
         .0,
-        json!({ "tokens": {}, "textStyles": {}, "nodes": [] })
+        json!({ "tokens": {}, "textStyles": {}, "pages": [{ "id": "page-1", "name": "Page 1" }], "nodes": [] })
     );
 }
 
@@ -180,7 +181,7 @@ fn the_deepest_design_allowed_can_be_read() {
     let ops = (0..500).map(|level| frame(&id(level), level.checked_sub(1).map(id).as_deref()));
     let doc = build(ops.collect());
     let text = serde_json::to_string(&doc.outline(Part::All, PLENTY).expect("reads")).expect("serializes");
-    assert_eq!(text.matches("\"id\"").count(), 500);
+    assert_eq!(text.matches("\"type\"").count(), 500);
     assert!(
         text.find("\"n0\"") < text.find("\"n1\""),
         "a frame's id comes before what is in it"

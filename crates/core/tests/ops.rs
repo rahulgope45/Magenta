@@ -52,7 +52,7 @@ fn children(doc: &Doc, id: &str) -> Value {
 #[test]
 fn builds_a_nested_design_in_one_batch_and_fills_defaults() {
     let doc = to_value(&card());
-    assert_eq!(doc["roots"], json!(["card"]));
+    assert_eq!(doc["pages"][0]["roots"], json!(["card"]));
     assert_eq!(doc["nodes"]["card"]["children"], json!(["title"]));
     assert_eq!(doc["nodes"]["title"]["w"], json!("hug"));
 }
@@ -110,7 +110,7 @@ fn tokens_are_checked_after_the_whole_batch() {
 #[test]
 fn delete_removes_the_whole_subtree() {
     let doc = to_value(&run(&card(), json!([{ "op": "delete", "id": "card" }])).expect("deletes"));
-    assert_eq!((&doc["roots"], &doc["nodes"]), (&json!([]), &json!({})));
+    assert_eq!((&doc["pages"][0]["roots"], &doc["nodes"]), (&json!([]), &json!({})));
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn move_cannot_create_a_cycle_or_use_a_non_frame_parent() {
         json!([{ "op": "move", "id": "inner", "parent": null, "index": 0 }]),
     )
     .expect("moves");
-    assert_eq!(to_value(&moved)["roots"], json!(["inner", "card"]));
+    assert_eq!(to_value(&moved)["pages"][0]["roots"], json!(["inner", "card"]));
     assert_eq!(children(&moved, "card"), json!(["title"]));
 }
 
@@ -246,21 +246,21 @@ fn malformed_operations_say_which_and_why() {
             vec![
                 "Operation 1",
                 "remove",
-                "create, update, move, delete, set_token or set_text_style",
+                "create, update, move, delete, set_token, set_text_style or set_page",
             ],
         ),
         (
             json!({ "id": "card" }),
             vec![
                 "Operation 1",
-                "create, update, move, delete, set_token or set_text_style",
+                "create, update, move, delete, set_token, set_text_style or set_page",
             ],
         ),
         (
             json!("delete"),
             vec![
                 "Operation 1",
-                "create, update, move, delete, set_token or set_text_style",
+                "create, update, move, delete, set_token, set_text_style or set_page",
             ],
         ),
         (

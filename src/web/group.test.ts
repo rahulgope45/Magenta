@@ -3,14 +3,15 @@ import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
 import type { Box } from './drag.ts'
 import { around as turned } from './drag.ts'
+import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
-import { bounds, fitted, grouped, meant, sameLayers, snug, stretched, ungrouped, type Where } from './group.ts'
+import { affects, bounds, fitted, grouped, meant, sameLayers, snug, stretched, ungrouped, type Where } from './group.ts'
 import { applied, grow, type Tree } from './tree.ts'
 
 const node = (id: string, type: string, children?: string[]) => ({ id, name: id, type, ...(children && { children }) })
 /** A page with a text, and a group that holds a box, a card with a label, and a group with a dot. */
 const tree = grow({
-  version: 8, name: 'T', tokens: {}, textStyles: {}, roots: ['page'],
+  version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page'] }],
   nodes: {
     page: node('page', 'frame', ['title', 'outer']), title: node('title', 'text'), outer: node('outer', 'group', ['box', 'card', 'inner']),
     box: node('box', 'shape'), card: node('card', 'frame', ['label']), label: node('label', 'text'), inner: node('inner', 'group', ['dot']), dot: node('dot', 'shape'),
@@ -18,18 +19,21 @@ const tree = grow({
 } as unknown as Doc)
 
 test('a click on something in a group means the outermost group', () => {
-  assert.deepEqual(['title', 'box', 'label', 'dot', 'page'].map((id) => meant(tree, id, null)), ['title', 'outer', 'outer', 'outer', 'page'])
-  assert.equal(meant(tree, 'dot', 'outer'), 'outer')
-  assert.equal(meant(tree, null, 'outer'), null)
+  assert.deepEqual(['title', 'box', 'label', 'dot', 'page'].map((id) => meant(tree, id, [])), ['title', 'outer', 'outer', 'outer', 'page'])
+  assert.equal(meant(tree, 'dot', ['outer']), 'outer')
+  assert.equal(meant(tree, null, ['outer']), null)
 })
 test('next to a layer that was reached in a group, a click means the others in it', () => {
-  assert.deepEqual(['box', 'label', 'dot'].map((id) => meant(tree, id, 'box')), ['box', 'label', 'inner'])
-  assert.equal(meant(tree, 'dot', 'dot'), 'dot')
-  assert.equal(meant(tree, 'dot', 'title'), 'outer')
+  assert.deepEqual(['box', 'label', 'dot'].map((id) => meant(tree, id, ['box'])), ['box', 'label', 'inner'])
+  assert.equal(meant(tree, 'dot', ['dot']), 'dot')
+  assert.equal(meant(tree, 'dot', ['title']), 'outer')
+})
+test('a group stays open for as long as one of its layers is selected, also when others are added', () => {
+  assert.deepEqual(['box', 'label', 'dot'].map((id) => meant(tree, id, ['box', 'title'])), ['box', 'label', 'inner'])
 })
 test('a double-click goes one level in', () => {
-  assert.deepEqual(['box', 'label', 'dot'].map((id) => meant(tree, id, 'outer', true)), ['box', 'label', 'inner'])
-  assert.equal(meant(tree, 'dot', 'inner', true), 'dot')
+  assert.deepEqual(['box', 'label', 'dot'].map((id) => meant(tree, id, ['outer'], true)), ['box', 'label', 'inner'])
+  assert.equal(meant(tree, 'dot', ['inner'], true), 'dot')
 })
 
 const close = (box: object | null, wanted: object) => assert.deepEqual(Object.fromEntries(Object.entries(box!).map(([key, n]) => [key, Math.round(n * 1000) / 1000 + 0])), wanted)
@@ -45,7 +49,7 @@ test('the box of a group is around all that is in it, also when that is turned',
 const box = (id: string, type: string, [x, y, w, h]: number[], more: object = {}) => ({ id, name: id, type, x, y, w, h, opacity: 1, rotation: 0, ...more })
 /** A page with a turned card and two boxes, a row, and a group in a turned group. */
 const page = (more: Record<string, object> = {}) => grow({
-  version: 8, name: 'T', tokens: {}, textStyles: {}, roots: ['page', 'loose'],
+  version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page', 'loose'] }],
   nodes: Object.fromEntries(Object.entries({
     page: box('page', 'frame', [100, 50, 600, 400], { layout: 'none', children: ['a', 'card', 'b', 'outer'] }),
     a: box('a', 'shape', [10, 20, 100, 40]), b: box('b', 'shape', [200, 60, 50, 50], { rotation: 30 }),
@@ -121,7 +125,7 @@ test('a group fits after something in it was deleted, and a change elsewhere is 
 })
 /** What becomes of the layers in a group of 100 by 50 that is made twice as wide. */
 const wider = (nodes: Record<string, object>) => {
-  const tree = grow({ version: 8, name: 'T', tokens: {}, textStyles: {}, roots: ['g'], nodes: { g: box('g', 'group', [5, 5, 100, 50], { children: Object.keys(nodes).filter((id) => id !== 'deep') }), ...nodes } } as unknown as Doc)
+  const tree = grow({ version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['g'] }], nodes: { g: box('g', 'group', [5, 5, 100, 50], { children: Object.keys(nodes).filter((id) => id !== 'deep') }), ...nodes } } as unknown as Doc)
   const where: Where = (id) => { const all = seen(tree)(id); return { ...all, w: Number(all.w) || 30, h: Number(all.h) || 10 } }
   return Object.fromEntries(stretched(tree, 'g', { w: 200 }, where).map(({ id, props }) => [id, props]))
 }
@@ -145,7 +149,7 @@ test('a group in a group is stretched with what is in it', () => {
 })
 
 test('a group with a box that is off fits before it is stretched, and nothing else moves', () => {
-  const tree = grow({ version: 8, name: 'T', tokens: {}, textStyles: {}, roots: ['g'], nodes: { g: box('g', 'group', [100, 0, 100, 40], { children: ['s', 'in'] }), s: box('s', 'shape', [30, 0, 70, 40]), in: box('in', 'group', [30, 0, 5, 5], { children: ['t'] }), t: box('t', 'shape', [10, 0, 20, 40]) } } as unknown as Doc)
+  const tree = grow({ version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['g'] }], nodes: { g: box('g', 'group', [100, 0, 100, 40], { children: ['s', 'in'] }), s: box('s', 'shape', [30, 0, 70, 40]), in: box('in', 'group', [30, 0, 5, 5], { children: ['t'] }), t: box('t', 'shape', [10, 0, 20, 40]) } } as unknown as Doc)
   const base = snug(tree, 'g', seen(tree)), of = (all: Tree, id: string) => { const { x, y, w, h } = all.branches.get(id)!.node as unknown as Box; return { x, y, w, h } }
   assert.deepEqual(['g', 's', 'in', 't'].map((id) => of(base, id)), [{ x: 130, y: 0, w: 70, h: 40 }, { x: 0, y: 0, w: 70, h: 40 }, { x: 10, y: 0, w: 20, h: 40 }, { x: 0, y: 0, w: 20, h: 40 }])
   const wide = stretched(base, 'g', { ...of(base, 'g'), w: 140 }, seen(tree)), after = applied(tree, wide.map(({ id, props }) => ({ op: 'update', id, props })))
@@ -174,4 +178,30 @@ test('knows when other layers are in a group than before', () => {
   const tree = page(), same = (ops: Op[]) => sameLayers(tree, applied(tree, ops), 'outer')
   assert.equal(same([{ op: 'update', id: 'e', props: { x: 1 } }, { op: 'delete', id: 'a' }]), true)
   assert.deepEqual([same([{ op: 'delete', id: 'e' }]), same([{ op: 'move', id: 'd', parent: 'page' }]), same([{ op: 'move', id: 'a', parent: 'inner' }])], [false, false, false])
+})
+test('clearing a position counts as the default that Rust gives it', () => {
+  const tree = grow({ version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['g'] }], nodes: { g: box('g', 'group', [0, 0, 150, 20], { children: ['a', 'b'] }), a: box('a', 'shape', [0, 0, 50, 20]), b: box('b', 'shape', [100, 0, 50, 20]) } } as unknown as Doc)
+  const after = applied(tree, fitted(tree, [{ op: 'update', id: 'b', props: { x: null } }], seen(tree))), { w } = after.branches.get('g')!.node, { x } = after.branches.get('b')!.node
+  assert.deepEqual([w, x], [50, 0])
+})
+test('nothing fills a group that is fitted, because each would grow with the other', () => {
+  const tree = grow({ version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['g'] }], nodes: { g: box('g', 'group', [0, 0, 100, 20], { children: ['a', 'b'] }), a: box('a', 'shape', [0, 0, 100, 20]), b: box('b', 'shape', [20, 0, 50, 20]) } } as unknown as Doc)
+  // As the window draws it: as wide as the group.
+  const where: Where = (id) => ({ ...seen(tree)(id), ...(id === 'b' && { w: 100 }) }), sizes = (all: Tree) => ['g', 'b'].map((id) => all.branches.get(id)!.node.w)
+  const once = applied(tree, fitted(tree, [{ op: 'update', id: 'b', props: { w: 'fill' } }], where))
+  assert.deepEqual(sizes(once), [120, 100])
+  assert.deepEqual(sizes(applied(once, fitted(once, [{ op: 'update', id: 'a', props: { name: 'A' } }], where))), [120, 100])
+  // Also when the box of the group is right already.
+  const held = page({ a: { w: 'fill' } }), inside = applied(held, [{ op: 'move', id: 'a', parent: 'inner', index: 0 }, { op: 'update', id: 'a', props: { x: 0, y: 0 } }])
+  assert.equal(typeof snug(inside, 'inner', (id) => ({ ...seen(held)(id), ...(id === 'a' && { w: 40, h: 40 }) })).branches.get('a')!.node.w, 'number')
+})
+test('knows which changes are in a group, also a new layer in a card in it', () => {
+  const node = { ...page().branches.get('a')!.node, id: 'new' }, tree = applied(page(), [{ op: 'create', parent: 'inner', node: box('row', 'frame', [0, 0, 40, 10], { children: [] }) as unknown as Node }])
+  assert.deepEqual([{ op: 'create', node, parent: 'row' }, { op: 'create', node, parent: 'card' }, { op: 'move', id: 'a', parent: 'row' }, { op: 'delete', id: 'e' }, { op: 'delete', id: 'c' }].map((op) => affects(tree, [op as Op])), [true, false, true, true, false])
+})
+test('a group with a box that is off fits before it is turned, so that it turns around the middle that is seen', () => {
+  const tree = grow({ version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['g'] }], nodes: { g: box('g', 'group', [0, 0, 100, 20], { children: ['a'] }), a: box('a', 'shape', [0, 0, 300, 20]) } } as unknown as Doc)
+  const base = snug(tree, 'g', seen(tree)), { x, y, w, h } = base.branches.get('g')!.node as unknown as Box
+  const after = applied(tree, stretched(base, 'g', { x, y, w, h, rotation: 90 }, seen(tree)).map(({ id, props }) => ({ op: 'update', id, props })))
+  assert.deepEqual(['g', 'a'].map((id) => { const { angle, ...at } = seen(after)(id); return [at.x + at.w / 2, at.y + at.h / 2, angle] }), [[150, 10, 90], [150, 10, 90]])
 })

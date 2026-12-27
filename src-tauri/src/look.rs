@@ -1,16 +1,22 @@
-//! Pictures for agents, and for the list of designs. A hidden window draws and measures the design, and is closed right after.
+//! Pictures for agents, for the list of designs and for files. A hidden window draws and measures the design, and is closed right after.
 //!
 //! Hidden, so that the user sees nothing of it, and a window of its own, because the canvas shows only a part of the
 //! design at the size the user chose. It can take 175 MB, so there is never more than one.
 
-use crate::{MAIN, state::Sight};
+use crate::{
+    MAIN,
+    pictures::{kind, shrink},
+    state::Sight,
+};
 use cairo::{Context, Extend, Format, ImageSurface};
+use gdk_pixbuf::{Colorspace, Pixbuf};
 use magenta_agent::{Answer, Reply};
-use magenta_core::{Area, Crop, Doc, Drawing, Findings, Id};
+use magenta_core::{Area, Beyond, Crop, Doc, Drawing, Findings, Id};
+use magenta_store::Pictures;
 use serde::Serialize;
 use std::{
     sync::{
-        Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
         mpsc::{self, Sender},
     },
@@ -22,10 +28,15 @@ use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt, gio::Cancellable, 
 /// Together with `TURN_TIME` well within the 30 s that `magenta-mcp` waits for an answer.
 const DRAW_TIME: Duration = Duration::from_secs(10);
 
+/// Nothing gives up on an export, and it can have forty times as many pixels.
+const EXPORT_TIME: Duration = Duration::from_secs(30);
+
 /// After this long, the agent would be gone before its picture is ready.
 const TURN_TIME: Duration = Duration::from_secs(15);
 
 const BUSY: &str = "Magenta is busy with other pictures. Wait a moment before you try again.";
+
+const NOTHING_TO_SEE: &str = "There is nothing to see in this, so there is nothing to export.";
 
 const TOO_SLOW: &str = "Magenta could not draw this in time. Try again, or ask the user to look at its window.";
 
@@ -46,7 +57,16 @@ struct Job {
     doc: Doc,
     view: View,
     measured: Option<Measured>,
-    done: Sender<Result<Pixels, String>>,
+    /// How light each pixel is with white behind the design, for a picture that is taken over black after that.
+    over_white: Option<Vec<u8>>,
+    done: Sender<Result<Made, String>>,
+}
+
+/// What the page made of a design.
+enum Made {
+    Picture(Pixels),
+    /// The text of an SVG.
+    Vector(String),
 }
 
 /// What the picture is for.
@@ -56,6 +76,80 @@ enum View {
     Agent(Option<String>),
     /// The list of designs.
     Card,
+    /// A file: only this node and what is in it, if there is one.
+    File(Option<String>, Export),
+}
+
+/// How a design is exported, with how many times as large as it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Export {
+    Png(u8),
+    Jpeg(u8),
+    /// It has no size of its own: it is drawn as large as one wants.
+    Svg,
+}
+
+impl View {
+    /// What is behind the design, as CSS has it.
+    fn background(&self) -> &'static str {
+        match self {
+            Self::Agent(_) | Self::Card => "#ecece8",
+            Self::File(_, Export::Png(_) | Export::Svg) => "transparent",
+            // It has nothing to see through.
+            Self::File(_, Export::Jpeg(_)) => "#ffffff",
+        }
+    }
+
+    fn time(&self) -> Duration {
+        match self {
+            Self::Agent(_) | Self::Card => DRAW_TIME,
+            Self::File(..) => EXPORT_TIME,
+        }
+    }
+
+    fn layer(&self) -> Layer {
+        match self {
+            Self::File(_, Export::Png(_)) => Layer::Clear,
+            _ => Layer::Solid,
+        }
+    }
+}
+
+/// Whether a picture can be seen through where there is nothing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Layer {
+    Solid,
+    Clear,
+}
+
+impl Layer {
+    fn format(self) -> Format {
+        match self {
+            Self::Solid => Format::Rgb24,
+            Self::Clear => Format::ARgb32,
+        }
+    }
+
+    fn options(self) -> SnapshotOptions {
+        match self {
+            Self::Solid => SnapshotOptions::NONE,
+            Self::Clear => SnapshotOptions::TRANSPARENT_BACKGROUND,
+        }
+    }
+}
+
+/// What the page of the hidden window has to draw.
+#[derive(Serialize)]
+pub struct Task {
+    /// Everything, also when one node is asked for: its size and its background can come from any other.
+    doc: Doc,
+    /// Only this one is in the picture, without what is around it.
+    alone: Option<String>,
+    background: &'static str,
+    /// Whether it is for a file, which has no room around the design.
+    file: bool,
+    /// Whether to write it as an SVG, for `look_vector`, and not to show it for a picture.
+    vector: bool,
 }
 
 struct Measured {
@@ -98,7 +192,7 @@ impl Job {
 impl Look {
     /// Draws a design and says what may be wrong with it. Waits for its turn, and for the window.
     pub fn take(&self, app: &AppHandle, sight: Sight) -> Reply {
-        let (pixels, measured) = self.draw(app, sight.doc, View::Agent(sight.id))?;
+        let (pixels, measured) = self.picture(app, sight.doc, View::Agent(sight.id))?;
         let checked = measured.checked.ok_or_else(|| failed("it was not checked"))?;
         let seen = Seen {
             design: sight.design.as_str(),
@@ -113,12 +207,31 @@ impl Look {
 
     /// Draws a design for the list, as a PNG.
     pub fn card(&self, app: &AppHandle, doc: Doc) -> Result<Vec<u8>, String> {
-        let (pixels, _) = self.draw(app, doc, View::Card)?;
+        let (pixels, _) = self.picture(app, doc, View::Card)?;
         pixels.png().map_err(|e| failed(&e))
     }
 
-    fn draw(&self, app: &AppHandle, doc: Doc, view: View) -> Result<(Pixels, Measured), String> {
+    /// Draws a design, or one node of it, as a file.
+    pub fn export(&self, app: &AppHandle, sight: Sight, export: Export) -> Result<Vec<u8>, String> {
+        let (made, _) = self.draw(app, sight.doc, View::File(sight.id, export))?;
+        match (made, export) {
+            (Made::Vector(text), _) => Ok(text.into_bytes()),
+            (Made::Picture(pixels), Export::Jpeg(_)) => pixels.jpeg(),
+            (Made::Picture(pixels), Export::Png(_) | Export::Svg) => pixels.png(),
+        }
+        .map_err(|e| failed(&e))
+    }
+
+    fn picture(&self, app: &AppHandle, doc: Doc, view: View) -> Result<(Pixels, Measured), String> {
+        match self.draw(app, doc, view)? {
+            (Made::Picture(pixels), measured) => Ok((pixels, measured)),
+            (Made::Vector(_), _) => Err(failed("it is not a picture")),
+        }
+    }
+
+    fn draw(&self, app: &AppHandle, doc: Doc, view: View) -> Result<(Made, Measured), String> {
         let _turn = self.wait_for_turn(TURN_TIME)?;
+        let time = view.time();
         let label = format!("{LABEL}{}", self.count.fetch_add(1, Ordering::Relaxed));
         let (done, drawn) = mpsc::channel();
         *lock(&self.job) = Some(Job {
@@ -126,6 +239,7 @@ impl Look {
             doc,
             view,
             measured: None,
+            over_white: None,
             done,
         });
         let _closing = Closing {
@@ -146,15 +260,15 @@ impl Look {
             // Closed while this window opened, so nobody else would close it.
             return Err(failed("it is closing"));
         }
-        let Ok(pixels) = drawn.recv_timeout(DRAW_TIME) else {
+        let Ok(made) = drawn.recv_timeout(time) else {
             if let Some(window) = app.get_webview_window(&label) {
                 end_page(&window);
             }
             return Err(TOO_SLOW.to_owned());
         };
-        let pixels = pixels?;
+        let made = made?;
         let measured = lock(&self.job).as_mut().and_then(|job| job.measured.take());
-        Ok((pixels, measured.ok_or_else(|| failed("it was not measured"))?))
+        Ok((made, measured.ok_or_else(|| failed("it was not measured"))?))
     }
 
     /// Refuses a turn that comes later than `limit`, so a line of slow pictures ends as soon as nobody waits for them.
@@ -217,15 +331,30 @@ fn end_page(window: &WebviewWindow) {
     let _ = window.with_webview(|view| view.inner().terminate_web_process());
 }
 
-/// What to draw. Everything, also when one node is asked for: its size and its background can come from any other.
 #[tauri::command(async)]
-pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Doc, String> {
-    look.job(&window, |job| Ok(job.doc.clone()))
+pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Task, String> {
+    look.job(&window, |job| {
+        Ok(Task {
+            doc: job.doc.clone(),
+            alone: match &job.view {
+                View::File(id, _) => id.clone(),
+                View::Agent(_) | View::Card => None,
+            },
+            background: job.view.background(),
+            file: matches!(job.view, View::File(..)),
+            vector: matches!(job.view, View::File(_, Export::Svg)),
+        })
+    })
 }
 
 /// Checks the design, and says which part of it to show.
 #[tauri::command(async)]
-pub fn look_measured(window: WebviewWindow, look: Managed<'_, Look>, drawing: Drawing) -> Result<Next, String> {
+pub fn look_measured(
+    window: WebviewWindow,
+    look: Managed<'_, Look>,
+    drawing: Drawing,
+    beyond: Beyond,
+) -> Result<Next, String> {
     // A copy, so that a picture that takes too long can be given up while this still runs.
     let (doc, view) = look.job(&window, |job| Ok((job.doc.clone(), job.view.clone())))?;
     let (crop, checked) = match view {
@@ -235,6 +364,21 @@ pub fn look_measured(window: WebviewWindow, look: Managed<'_, Look>, drawing: Dr
             (crop, Some(Checked { findings, drawing }))
         }
         View::Card => (doc.card(&drawing).map_err(|e| e.to_string())?, None),
+        View::File(id, export) => {
+            let area = doc.exported(id.as_deref(), &drawing, &beyond);
+            let area = area.map_err(|_| NOTHING_TO_SEE.to_owned());
+            let crop = area.and_then(|area| match export {
+                Export::Png(scale) | Export::Jpeg(scale) => area.picture(scale),
+                Export::Svg => Ok(area.whole()),
+            });
+            // Said as it is. What the page says goes behind "could not draw this".
+            let crop = crop.inspect_err(|error| {
+                let _ = look.job(&window, |job| {
+                    job.done.send(Err(error.clone())).map_err(|e| e.to_string())
+                });
+            })?;
+            (crop, None)
+        }
     };
     look.job(&window, |job| {
         let unclear = checked
@@ -266,8 +410,42 @@ pub fn look_words(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) ->
 /// Takes the picture, now that the page shows it.
 #[tauri::command(async)]
 pub fn look_ready(window: WebviewWindow, look: Managed<'_, Look>) -> Result<(), String> {
-    let (crop, done) = look.job(&window, |job| Ok((job.crop()?, job.done.clone())))?;
-    snapshot(&window, crop, done)
+    let (crop, layer, white, done) = look.job(&window, |job| {
+        Ok((job.crop()?, job.view.layer(), job.over_white.take(), job.done.clone()))
+    })?;
+    snapshot(&window, crop, layer, move |pixels| {
+        let pixels = pixels.map(|pixels| match white {
+            Some(white) => pixels.cleared(&white),
+            None => pixels,
+        });
+        // Nobody waits any more when it took too long.
+        let _ = done.send(pixels.map(Made::Picture));
+    })
+}
+
+/// Keeps what the page shows with white behind the design. It has black there when `look_ready` is called.
+#[tauri::command(async)]
+pub fn look_over_white(window: WebviewWindow, look: Managed<'_, Look>) -> Result<(), String> {
+    let white = small_picture(&window, &look, 1)?.greens();
+    look.job(&window, |job| {
+        job.over_white = Some(white);
+        Ok(())
+    })
+}
+
+/// Takes the text of an SVG.
+#[tauri::command(async)]
+pub fn look_vector(window: WebviewWindow, look: Managed<'_, Look>, text: String) -> Result<(), String> {
+    look.job(&window, |job| {
+        job.done.send(Ok(Made::Vector(text))).map_err(|e| e.to_string())
+    })
+}
+
+/// A picture of the design as an address that holds all of it, for in an SVG.
+#[tauri::command(async)]
+pub fn look_photo(pictures: Managed<'_, Arc<Pictures>>, file: String) -> Result<String, String> {
+    let bytes = pictures.small(&file, shrink).map_err(|e| e.to_string())?;
+    Ok(format!("data:{};base64,{}", kind(&bytes), glib::base64_encode(&bytes)))
 }
 
 /// What the page shows so far, as the width of the picture and its pixels: red, green, blue and alpha. The page puts it
@@ -278,24 +456,31 @@ pub fn look_behind(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) -
 }
 
 fn small_picture(window: &WebviewWindow, look: &Look, shrink: u8) -> Result<Pixels, String> {
-    let mut crop = look.job(window, |job| job.crop())?;
+    let (mut crop, layer) = look.job(window, |job| Ok((job.crop()?, job.view.layer())))?;
     crop.scale /= f64::from(shrink.max(1));
     let (done, drawn) = mpsc::channel();
-    snapshot(window, crop, done)?;
+    snapshot(window, crop, layer, move |pixels| {
+        // As above.
+        let _ = done.send(pixels);
+    })?;
     drawn.recv_timeout(DRAW_TIME).map_err(|_| TOO_SLOW.to_owned())?
 }
 
 /// Sends a picture of the page. WebKit takes it on the main thread, which goes on meanwhile.
-fn snapshot(window: &WebviewWindow, crop: Crop, done: Sender<Result<Pixels, String>>) -> Result<(), String> {
+fn snapshot(
+    window: &WebviewWindow,
+    crop: Crop,
+    layer: Layer,
+    done: impl FnOnce(Result<Pixels, String>) + Send + 'static,
+) -> Result<(), String> {
     let take = move |view: tauri::webview::PlatformWebview| {
         let taken = move |surface: Result<cairo::Surface, glib::Error>| {
             let pixels = surface.map_err(|e| failed(&e.to_string()));
-            // Nobody waits any more when it took too long.
-            let _ =
-                done.send(pixels.and_then(|surface| Pixels::cut(&surface, crop).map_err(|e| failed(&e.to_string()))));
+            done(pixels.and_then(|surface| Pixels::cut(surface, crop, layer).map_err(|e| failed(&e.to_string()))));
         };
-        let (region, options) = (SnapshotRegion::FullDocument, SnapshotOptions::NONE);
-        view.inner().snapshot(region, options, None::<&Cancellable>, taken);
+        let region = SnapshotRegion::FullDocument;
+        view.inner()
+            .snapshot(region, layer.options(), None::<&Cancellable>, taken);
     };
     window.with_webview(take).map_err(|e| e.to_string())
 }
@@ -313,32 +498,37 @@ struct Pixels {
     width: i32,
     height: i32,
     stride: i32,
+    layer: Layer,
     data: Vec<u8>,
 }
 
-const FORMAT: Format = Format::Rgb24;
+/// Out of 100. More makes the file much larger, and nobody sees it.
+const JPEG_QUALITY: &str = "92";
 
 /// About as many pixels as are compared with one text.
 const MAX_PIXELS: usize = 4_000;
 
 impl Pixels {
     /// The part of the page with the design. A page is never captured smaller than its window.
-    fn cut(page: &cairo::Surface, crop: Crop) -> Result<Self, cairo::Error> {
+    fn cut(page: cairo::Surface, crop: Crop, layer: Layer) -> Result<Self, cairo::Error> {
         let side = |length: f64| (length * crop.scale).round().max(1.0) as i32;
         let (width, height) = (side(crop.w), side(crop.h));
-        let mut cut = ImageSurface::create(FORMAT, width, height)?;
+        let mut cut = ImageSurface::create(layer.format(), width, height)?;
         let context = Context::new(&cut)?;
-        context.set_source_surface(page, 0.0, 0.0)?;
+        context.set_source_surface(&page, 0.0, 0.0)?;
         // Goes on with the colors at the edge, where the page is a part of a pixel too small.
         context.source().set_extend(Extend::Pad);
         context.paint()?;
         drop(context);
+        // It can be 250 MB, and so is each of the next two.
+        drop(page);
         let stride = cut.stride();
         let data = cut.data().map_err(|_| cairo::Error::SurfaceFinished)?.to_vec();
         Ok(Self {
             width,
             height,
             stride,
+            layer,
             data,
         })
     }
@@ -366,18 +556,40 @@ impl Pixels {
         places.filter_map(|(x, y)| pixel(x, y)).collect()
     }
 
-    /// As a page can put them on a canvas, after four bytes with the width. Cairo has blue first and nothing for alpha.
+    /// As a page can put them on a canvas, after four bytes with the width. Cairo has blue first, and nothing for alpha when the picture
+    /// is solid.
     fn for_page(self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(4 + self.data.len());
         bytes.extend(self.width.cast_unsigned().to_le_bytes());
-        for [blue, green, red, _] in self.data.as_chunks().0 {
-            bytes.extend([*red, *green, *blue, u8::MAX]);
+        for [blue, green, red, alpha] in self.data.as_chunks().0 {
+            let alpha = if self.layer == Layer::Clear { *alpha } else { u8::MAX };
+            bytes.extend([*red, *green, *blue, alpha]);
         }
         bytes
     }
 
+    /// Only the green of each pixel. All of it could be 250 MB.
+    fn greens(&self) -> Vec<u8> {
+        self.data.iter().skip(1).step_by(4).copied().collect()
+    }
+
+    /// The same picture with nothing behind it, when this one has black there and the other one, of which these are the
+    /// greens, has white. Where they are the same, one cannot see through it.
+    fn cleared(mut self, white: &[u8]) -> Self {
+        for (pixel, white) in self.data.as_chunks_mut::<4>().0.iter_mut().zip(white) {
+            let [blue, green, red, alpha] = pixel;
+            // No color can be more than its opacity, which a rounded one could.
+            *alpha = (u8::MAX - white.saturating_sub(*green))
+                .max(*blue)
+                .max(*green)
+                .max(*red);
+        }
+        self
+    }
+
     fn png(self) -> Result<Vec<u8>, String> {
-        let surface = ImageSurface::create_for_data(self.data, FORMAT, self.width, self.height, self.stride);
+        let surface =
+            ImageSurface::create_for_data(self.data, self.layer.format(), self.width, self.height, self.stride);
         let mut png = Vec::new();
         surface
             .map_err(|e| e.to_string())?
@@ -385,11 +597,32 @@ impl Pixels {
             .map_err(|e| e.to_string())?;
         Ok(png)
     }
+
+    /// Red, green and blue of each pixel, without a fourth byte. In the place of what was there: a copy could be 200 MB.
+    fn colors(self) -> Vec<u8> {
+        let mut colors = self.data;
+        let count = colors.len() / 4;
+        for pixel in 0..count {
+            let [blue, green, red] = [0, 1, 2].map(|part| colors[pixel * 4 + part]);
+            colors[pixel * 3..pixel * 3 + 3].copy_from_slice(&[red, green, blue]);
+        }
+        colors.truncate(count * 3);
+        colors
+    }
+
+    fn jpeg(self) -> Result<Vec<u8>, String> {
+        let (width, height) = (self.width, self.height);
+        let (bytes, across) = (glib::Bytes::from_owned(self.colors()), width * 3);
+        let pixels = Pixbuf::from_bytes(&bytes, Colorspace::Rgb, false, 8, width, height, across);
+        let written = pixels.save_to_bufferv("jpeg", &[("quality", JPEG_QUALITY)]);
+        written.map_err(|e| e.message().to_owned())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cairo::Surface;
     use std::thread;
 
     /// Otherwise the pictures of agents that gave up would hold up everybody after them.
@@ -423,7 +656,7 @@ mod tests {
             h: 10.0,
             scale: 1.5,
         };
-        let pixels = Pixels::cut(&page, crop).expect("cuts");
+        let pixels = Pixels::cut(Surface::clone(&page), crop, Layer::Solid).expect("cuts");
         assert_eq!(
             (pixels.width, pixels.height),
             (30, 15),
@@ -452,7 +685,7 @@ mod tests {
             h: 10.0,
             scale: 1.0,
         };
-        let pixels = Pixels::cut(&page, crop).expect("cuts");
+        let pixels = Pixels::cut(Surface::clone(&page), crop, Layer::Solid).expect("cuts");
         assert_eq!((pixels.width, pixels.data[100 * 4]), (101, 255));
     }
 
@@ -473,13 +706,79 @@ mod tests {
             h: 20.0,
             scale: 1.0,
         };
-        let bytes = Pixels::cut(&page, crop).expect("cuts").for_page();
+        let bytes = Pixels::cut(Surface::clone(&page), crop, Layer::Solid)
+            .expect("cuts")
+            .for_page();
         let (width, pixels) = bytes.split_at(4);
         assert_eq!((width, pixels.len()), (&[40, 0, 0, 0][..], 40 * 20 * 4));
         assert_eq!(
             (&pixels[..4], &pixels[156..160]),
             (&[255, 0, 0, 255][..], &[0, 0, 255, 255][..])
         );
+    }
+
+    /// The left half is empty, and the right half is red at half strength.
+    fn half_red(layer: Layer) -> Pixels {
+        let page = ImageSurface::create(Format::ARgb32, 100, 100).expect("creates");
+        let context = Context::new(&page).expect("draws");
+        if layer == Layer::Solid {
+            // The page has it white then.
+            context.set_source_rgb(1.0, 1.0, 1.0);
+            context.paint().expect("paints");
+        }
+        context.set_source_rgba(1.0, 0.0, 0.0, 0.5);
+        context.rectangle(50.0, 0.0, 50.0, 100.0);
+        context.fill().expect("fills");
+        let (x, y, w, h, scale) = (0.0, 0.0, 100.0, 50.0, 1.0);
+        Pixels::cut(Surface::clone(&page), Crop { x, y, w, h, scale }, layer).expect("cuts")
+    }
+
+    #[test]
+    fn a_png_can_be_seen_through_where_there_is_nothing() {
+        let png = half_red(Layer::Clear).png().expect("writes");
+        // Not read with `Pixbuf`, which starts another program. That holds the locks of other tests for a moment.
+        let mut read = ImageSurface::create_from_png(&mut &png[..]).expect("is a PNG");
+        assert_eq!(read.format(), Format::ARgb32);
+        let data = read.data().expect("only used here");
+        let pixel = |x: usize| &data[x * 4..x * 4 + 4];
+        assert_eq!((pixel(10)[3], pixel(90)), (0, &[0, 0, 128, 128][..]));
+        drop(data);
+        let behind_glass = half_red(Layer::Clear).for_page();
+        assert_eq!(
+            behind_glass[4 + 90 * 4..][..4],
+            [128, 0, 0, 128],
+            "as the page expects it"
+        );
+    }
+
+    /// Nothing, red at half strength, and solid blue.
+    #[test]
+    fn a_picture_over_white_and_one_over_black_make_one_with_nothing_behind_it() {
+        let over = |behind: f64| {
+            let page = ImageSurface::create(Format::ARgb32, 3, 1).expect("creates");
+            let context = Context::new(&page).expect("draws");
+            context.set_source_rgb(behind, behind, behind);
+            context.paint().expect("paints");
+            for (x, color, opacity) in [(1.0, [1.0, 0.0, 0.0], 0.5), (2.0, [0.0, 0.0, 1.0], 1.0)] {
+                context.set_source_rgba(color[0], color[1], color[2], opacity);
+                context.rectangle(x, 0.0, 1.0, 1.0);
+                context.fill().expect("fills");
+            }
+            let (x, y, w, h, scale) = (0.0, 0.0, 3.0, 1.0, 1.0);
+            Pixels::cut(Surface::clone(&page), Crop { x, y, w, h, scale }, Layer::Clear).expect("cuts")
+        };
+        let clear = over(0.0).cleared(&over(1.0).greens());
+        assert_eq!(clear.data, [0, 0, 0, 0, 0, 0, 128, 128, 255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_jpeg_gets_the_colors_in_its_own_order() {
+        let pixels = half_red(Layer::Solid);
+        let count = usize::try_from(pixels.width * pixels.height).expect("has a size");
+        let colors = pixels.colors();
+        assert_eq!(colors.len(), count * 3);
+        assert_eq!(colors[10 * 3..][..3], [255, 255, 255]);
+        assert_eq!(colors[(count - 1) * 3..], [255, 127, 127]);
     }
 
     /// Red on the left and blue on the right, in a picture at half the size of the design.
@@ -499,7 +798,7 @@ mod tests {
             h: 200.0,
             scale: 0.5,
         };
-        let pixels = Pixels::cut(&page, crop).expect("cuts");
+        let pixels = Pixels::cut(Surface::clone(&page), crop, Layer::Solid).expect("cuts");
         let colors = |x: f64, w: f64| pixels.of(Area { x, y: 60.0, w, h: 20.0 }, crop);
         assert_eq!(colors(0.0, 40.0), vec![[255, 0, 0]; 20 * 10]);
         assert_eq!(colors(400.0, 1.0), vec![[0, 0, 255]; 10]);
@@ -519,7 +818,7 @@ mod tests {
             h: 64.0,
             scale: 1568.0 / 1e7,
         };
-        let pixels = Pixels::cut(&page, crop).expect("cuts");
+        let pixels = Pixels::cut(Surface::clone(&page), crop, Layer::Solid).expect("cuts");
         assert_eq!((pixels.width, pixels.height), (1568, 1));
     }
 }

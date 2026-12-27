@@ -171,6 +171,14 @@ pub(crate) fn save(
     Ok(())
 }
 
+/// Saves something that the user exports, where they want it. What was there is replaced.
+///
+/// # Errors
+/// Then the file has not changed.
+pub fn save_export(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    save(path, bytes, || Ok(()))
+}
+
 /// Makes a new file in one step: it is either whole or not there.
 ///
 /// # Errors

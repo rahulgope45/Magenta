@@ -125,6 +125,12 @@ pub fn current(state: Shared<'_>) -> Result<Current, String> {
     with(&state, |state| Ok(state.current()))
 }
 
+/// Shows another page of the open design. Not saved: a design opens on its first page.
+#[tauri::command(async)]
+pub fn show_page(app: AppHandle, state: Shared<'_>, id: String) -> Result<(), String> {
+    change(&app, &state, |state| state.show_page(&id))
+}
+
 #[tauri::command(async)]
 pub fn edit(app: AppHandle, state: Shared<'_>, ops: Value) -> Result<u64, String> {
     change(&app, &state, |state| state.edit_by_hand(ops))

@@ -238,6 +238,7 @@ A new type of layer, `group`. The format is version 8; older files open, and are
 - **It works as in Figma** (the user's decision). Rules of our own would confuse people and agents.
 - **A type of its own,** and not a frame with a mark: a fill or a layout on a group is refused, with a message that says what it has.
 - **The window measures the box of a group.** Only WebKit knows how large a text is. `fitted` in `group.ts` adds to each change by hand what makes the groups around it fit, in the same batch, so it is one undo step. For that it works out in the window how the design will be. Rust still does the operations for real.
+- **The change is drawn once before it is saved,** only to measure it, and nobody sees that. Otherwise a card in a group was measured before the change that made it higher. What a cleared property goes back to is in `generated/defaults.ts`, which `cargo test` writes, so the window has no list of its own.
 - **After a change by an agent the box can be off,** because the agent does not know the size of a text either. So the outline, the picture and the checks use what is in the group, not its box.
 - **Agents read `selected` as a list,** at most 600 characters of it, because a box can select every layer.
 - **Only agents have a limit of 500 operations in a batch.** Grouping 400 layers takes 801.
@@ -247,6 +248,38 @@ A new type of layer, `group`. The format is version 8; older files open, and are
 |---|---|
 | 350 MB with 500 simple layers | 295 MB, and 296 MB before this stage. With shapes and lines 301 MB, and 297 MB before. One run of each |
 | 60 frames a second with 400 layers selected | Median 17 ms for drawing the box, dragging the layers, and dragging and resizing their group; 95% under 21 ms |
+
+## 35. Export (2026-12-27)
+See [export](features/export.md) and the [plan](plans/10d-export.md).
+
+- **The hidden window that draws for agents also draws the files.** So a file looks like the canvas, and there is one way to draw.
+- **The SVG has real elements,** and not a picture or a web page inside it. Other programs can edit those. The window measures each line of text, because only WebKit knows where lines break.
+- **It is drawn before the save window opens,** so that whatever goes wrong is said before someone chooses a place.
+- **`gtk` is a direct dependency,** only for the save window. It is a part of Tauri already, so nothing new is downloaded.
+- **At most 64 megapixels, and 32,000 px on a side.** WebKit fails at 32,768 px, and each pixel takes 8 bytes while the file is made. An SVG has no limit.
+- **Tests that start a program do not run beside those that check the lock on the folder.** `gdk-pixbuf` starts one to read a picture, and for a moment that holds the lock too. See `turns` in `src-tauri/src/lib.rs`.
+
+| Limit | Result |
+|---|---|
+| 350 MB with 500 simple layers | 296 MB, and 295 MB before. One run of each, in the finished app |
+| Memory for a page of 1920 x 1080 at 4x | At most 203 MB more for a PNG and 327 MB more for a JPEG. All of it is given back. One run of each, in a debug build |
+| Time for that | 2.4 s for a PNG and 5.4 s for a JPEG in the same runs, with the save window |
+
+## 36. Pages (2026-12-28)
+See [canvas](features/canvas.md#pages) and the [plan](plans/10f-pages.md).
+
+- **Version 9 of the format:** `pages`, each with an id, a name and `roots`, in place of `roots`. The nodes stay in one list, so moving a layer to another page only changes who holds it.
+- **One operation, `set_page`,** like `set_token`: it adds, changes and deletes. The id of a page works as `parent`, so `create` and `move` need nothing new.
+- **`parent: null` is the open page.** The app fills in its id before the operation is done. Refusing `null` with several pages was the first plan, but then each call of an agent would need an id that it seldom cares about.
+- **The app knows which page is open,** not the window, because agents need it too. It is not saved: a design opens on its first page.
+- **Whatever draws or checks gets a design with one page.** So the pictures, the checks and the export did not have to learn about pages.
+- **The schema for agents may be 14,000 characters,** and was 13,500.
+
+| Limit | Result |
+|---|---|
+| 350 MB with 500 simple layers | 290 MB, and 287 MB before. One run of each, in the finished app |
+
+One run with the real Claude Code, asked for a second page, a text moved there and a small card: one call with six operations, right the first time, and one look at that page.
 
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.

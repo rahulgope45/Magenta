@@ -192,7 +192,7 @@ mod tests {
             assert_eq!(described, expected(&error), "{name}");
 
             // Leaving any required property out is refused, and nothing else is required.
-            let mut full = json!({ "op": name, "id": "a", "name": "a", "value": 1, "style": {}, "parent": null, "node": smallest("frame"), "props": { "x": 1 } });
+            let mut full = json!({ "op": name, "id": "a", "name": "a", "value": 1, "style": {}, "page": { "name": "a" }, "parent": null, "node": smallest("frame"), "props": { "x": 1 } });
             let required = words(&op["required"]);
             full.as_object_mut()
                 .expect("an object")
@@ -206,9 +206,17 @@ mod tests {
         }
         assert_eq!(
             seen,
-            ["create", "update", "move", "delete", "set_token", "set_text_style"]
-                .map(str::to_owned)
-                .into()
+            [
+                "create",
+                "update",
+                "move",
+                "delete",
+                "set_token",
+                "set_text_style",
+                "set_page"
+            ]
+            .map(str::to_owned)
+            .into()
         );
     }
 
@@ -228,6 +236,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 13_500, "{length} characters");
+        assert!(length < 14_000, "{length} characters");
     }
 }

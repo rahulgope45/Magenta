@@ -8,19 +8,20 @@ use serde_json::{Map, Value, json, value::RawValue};
 pub(crate) const INSTRUCTIONS: &str = "\
 Magenta is a design app on this computer. The user watches while you draw in the design they have open.
 - Call read_design before the first edit, and again after the user has changed something.
-- Before you draw a new page, choose one idea that comes from its subject, name or picture and would fit no other page, \
+- Before you draw a new screen, choose one idea that comes from its subject, name or picture and would fit no other one, \
 such as a train line that runs through a timetable. Draw it large and with care, and keep the rest quiet.
 - Draw with few calls: one edit_design can create a whole screen, with frames before what goes in them.
 - Set colors, spacing and radius as tokens first, and use them as $name.
 - Set text styles such as heading and body next, and give texts a style instead of their own font size and weight.
+- Pages are separate canvases. Put related screens side by side on the open page.
 - Build with frames that have a row or column layout, gap and padding. Use x and y only at the top level.
 - Give layers short, plain names, such as Heart rate card.
 - \"This\" usually means the selected nodes, which read_design gives.
 - Included fonts: Inter, Fraunces (soft serif), Instrument Serif (elegant, only weight 400), Bricolage Grotesque (bold, \
 with character), Space Grotesk (technical) and JetBrains Mono. Others may look different.
 - When the user gives you a design to follow, ask whether to copy it closely or to redesign it.
-- After drawing, call look, and then once more with id for each part of a long page, which is too small to judge as a \
-whole. Fix what is wrong and look again; some findings are deliberate, so judge them by the picture.";
+- After drawing, call look, and then once more with id for each part of a long screen, which is too small to judge as \
+a whole. Fix what is wrong and look again; some findings are deliberate, so judge them by the picture.";
 
 /// Why a call never reached the app.
 #[derive(Debug)]
@@ -39,14 +40,14 @@ pub(crate) fn list() -> Value {
     json!([
         {
             "name": "read_design",
-            "description": "Read the open design: its name, the ids of the nodes the user selected, its tokens \
-                and text styles, and its nodes as a tree. A property that is left out has its default value. In a \
+            "description": "Read the open design: its name, the open page, the ids of the nodes the user selected there, \
+                its tokens, text styles and pages, and the nodes of the open page as a tree. A property that is left out has its default value. In a \
                 large design, nodes that do not fit are left out, the deepest first; notShown then counts them and gives the first ids. \
                 Read one of them with id, or go on after the last one shown with after.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "id": { "type": "string", "description": "Read only this node and what is in it." },
+                    "id": { "type": "string", "description": "Read only this node and what is in it, or all of the page with this id." },
                     "after": {
                         "type": "string",
                         "description": "Read the nodes that come after this one in the same frame, or at the top level.",
@@ -71,7 +72,7 @@ pub(crate) fn list() -> Value {
         },
         {
             "name": "look",
-            "description": "See the open design as it is drawn: a picture, and a list of likely mistakes in it. They \
+            "description": "See the open page as it is drawn: a picture, and a list of likely mistakes in it. They \
                 are overflow, overlap, contrast that is too low, a last line of one word, and fixed values that a \
                 token or text style already holds. With id, the picture is cut to that node, with what is around and behind it. \
                 Look at one part when the text in a picture is too small to read.",
@@ -79,7 +80,7 @@ pub(crate) fn list() -> Value {
                 "type": "object",
                 "properties": {
                     "design": design,
-                    "id": { "type": "string", "description": "Look only at this node and what is in it." },
+                    "id": { "type": "string", "description": "Look only at this node and what is in it, or at the page with this id." },
                 },
                 "required": ["design"],
                 "additionalProperties": false,

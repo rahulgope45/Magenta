@@ -152,3 +152,18 @@ fn only_a_file_of_a_reasonable_size_is_read() {
     large.set_len(50 * 1024 * 1024 + 1).expect("takes no room on the disk");
     assert!(refused(&path).ends_with("is larger than 50 MB."));
 }
+
+#[test]
+fn an_exported_file_takes_the_place_of_an_old_one_as_a_whole() {
+    let folder = std::env::temp_dir().join(format!("magenta-export-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let file = folder.join("Page.png");
+    magenta_store::save_export(&file, b"one").expect("saves");
+    magenta_store::save_export(&file, b"two").expect("replaces it");
+    let left = std::fs::read_dir(&folder).expect("reads").count();
+    let read = std::fs::read(&file).expect("reads");
+    let missing = magenta_store::save_export(&folder.join("none/Page.png"), b"x").expect_err("no such folder");
+    std::fs::remove_dir_all(&folder).expect("removes");
+    assert_eq!((read.as_slice(), left), (&b"two"[..], 1));
+    assert!(missing.to_string().contains("save"), "{missing}");
+}

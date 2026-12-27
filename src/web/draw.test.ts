@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { beside, called, draw, freeId, READY, rect, toolFor, words } from './draw.ts'
+import { beside, called, draw, freeId, next, READY, rect, toolFor, words } from './draw.ts'
 
 const at = (x: number, y: number) => ({ x, y })
 
@@ -55,4 +55,14 @@ test('each tool has a key, also with Caps Lock, and commands are left alone', ()
   assert.deepEqual([...'vfrolati'].map((k) => key(k)), ['select', 'frame', 'rectangle', 'ellipse', 'line', 'arrow', 'text', 'image'])
   assert.equal(key('R'), 'rectangle')
   assert.deepEqual([key('x'), key('Enter'), key('a', { ctrlKey: true }), key('v', { metaKey: true }), key('i', { repeat: true }), key('constructor')], [null, null, null, null, null, null])
+})
+test('another frame is called after the one it is made from', () => {
+  const taken = new Set(['phone', 'phone-2', 'frame'])
+  assert.deepEqual(next(taken, 'Phone 2'), { id: 'phone-3', name: 'Phone 3' })
+  assert.deepEqual(next(taken, 'Phone'), { id: 'phone-3', name: 'Phone 3' })
+  assert.deepEqual(next(taken, 'Square post'), { id: 'square-post', name: 'Square post' })
+  // An id has plain letters only, and not more than 64 of them.
+  assert.deepEqual(next(taken, 'Über uns!'), { id: 'ber-uns', name: 'Über uns!' })
+  assert.deepEqual(next(taken, '日本'), { id: 'frame-2', name: '日本 2' })
+  assert.ok(next(taken, 'a'.repeat(200)).id.length < 60)
 })

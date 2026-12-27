@@ -67,3 +67,12 @@ export function blurred(pixels: Uint8ClampedArray, width: number, blur: number):
   }
   return now
 }
+
+/** Pixels as a canvas wants them. In what WebKit draws, the colors are multiplied by the opacity, which is also right to blur them. */
+export function clear(pixels: Uint8ClampedArray<ArrayBuffer>): Uint8ClampedArray<ArrayBuffer> {
+  for (let i = 0; i < pixels.length; i += 4) {
+    const opacity = pixels[i + 3]!
+    if (opacity && opacity < 255) for (let part = i; part < i + 3; part++) pixels[part] = pixels[part]! * 255 / opacity
+  }
+  return pixels
+}

@@ -16,6 +16,15 @@ export function moved(start: Point, by: Point): Partial<Point> {
   return { ...(!still(by.x) && { x: whole(start.x + by.x) }), ...(!still(by.y) && { y: whole(start.y + by.y) }) }
 }
 
+/** The same for layers that are dragged together, each in a frame that is turned by `degrees`. They stay as far apart as they were, also between whole pixels. */
+export function together(starts: readonly (Point & { degrees: number })[], by: Point): Partial<Point>[] {
+  const went = { x: whole(by.x), y: whole(by.y) }
+  return starts.map(({ x, y, degrees }) => {
+    const own = around(went, { x: 0, y: 0 }, -degrees), across = hundredth(own.x), down = hundredth(own.y)
+    return { ...(across && { x: hundredth(x + across) }), ...(down && { y: hundredth(y + down) }) }
+  })
+}
+
 /** The start and length of one side. */
 function side(start: number, length: number, by: number, end: -1 | 0 | 1): { start?: number; length?: number } {
   if (!end || still(by)) return {}

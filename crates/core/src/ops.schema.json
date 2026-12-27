@@ -85,12 +85,28 @@
         },
         "required": ["op", "name", "style"],
         "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "description": "Creates a page, or renames or moves one.",
+        "properties": {
+          "op": { "const": "set_page" },
+          "id": { "$ref": "#/$defs/id" },
+          "page": {
+            "description": "Null deletes it with all that is on it. A new one needs a name.",
+            "type": ["object", "null"],
+            "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 100 }, "index": { "type": "integer", "minimum": 0 } },
+            "additionalProperties": false
+          }
+        },
+        "required": ["op", "id", "page"],
+        "additionalProperties": false
       }
     ]
   },
   "$defs": {
     "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
-    "parent": { "type": ["string", "null"], "description": "The id of a frame or group, or null for the top level." },
+    "parent": { "type": ["string", "null"], "description": "The id of a frame, group or page. Null is the top level of the open page." },
     "index": {
       "type": "integer",
       "minimum": 0,

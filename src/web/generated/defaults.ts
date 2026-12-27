@@ -1,0 +1,90 @@
+// Written by `cargo test`, as the types next to it. Do not edit it.
+
+export const DEFAULTS = {
+  "frame": {
+    "align": "start",
+    "blend": "normal",
+    "blur": 0,
+    "clip": false,
+    "gap": 0,
+    "glass": 0,
+    "h": "hug",
+    "justify": "start",
+    "layout": "none",
+    "opacity": 1,
+    "padding": 0,
+    "radius": 0,
+    "rotation": 0,
+    "shadows": [],
+    "strokeWidth": 1,
+    "w": "hug",
+    "x": 0,
+    "y": 0
+  },
+  "group": {
+    "blend": "normal",
+    "blur": 0,
+    "opacity": 1,
+    "rotation": 0,
+    "x": 0,
+    "y": 0
+  },
+  "line": {
+    "blend": "normal",
+    "blur": 0,
+    "end": "none",
+    "opacity": 1,
+    "rotation": 0,
+    "start": "none",
+    "stroke": "#1A1A1A",
+    "strokeWidth": 1,
+    "w": 100,
+    "x": 0,
+    "y": 0
+  },
+  "shape": {
+    "blend": "normal",
+    "blur": 0,
+    "h": 100,
+    "kind": "rectangle",
+    "opacity": 1,
+    "radius": 0,
+    "rotation": 0,
+    "shadows": [],
+    "strokeWidth": 1,
+    "w": 100,
+    "x": 0,
+    "y": 0
+  },
+  "text": {
+    "accents": [],
+    "blend": "normal",
+    "blur": 0,
+    "color": "#1A1A1A",
+    "font": "Inter",
+    "h": "hug",
+    "italic": false,
+    "letterSpacing": 0,
+    "lineHeight": 1.4,
+    "opacity": 1,
+    "rotation": 0,
+    "size": 16,
+    "textAlign": "left",
+    "w": "hug",
+    "weight": 400,
+    "x": 0,
+    "y": 0
+  },
+  "vector": {
+    "blend": "normal",
+    "blur": 0,
+    "fillRule": "nonzero",
+    "h": "hug",
+    "opacity": 1,
+    "rotation": 0,
+    "strokeWidth": 1,
+    "w": "hug",
+    "x": 0,
+    "y": 0
+  }
+} as const

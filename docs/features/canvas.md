@@ -2,15 +2,17 @@
 
 **Goal:** See the design live, draw in it, and change it by hand.
 
+A **frame** is a screen, a card or any other box that holds layers. A **page** is a canvas with frames on it.
+
 ## Works now
 - Frames, text, shapes, lines and vectors, with row and column auto-layout
 - A toolbar to draw with, as follows
 - Shadows, and six fonts included: see `src/web/fonts.css`
 - Frames can be glass, which blurs what is behind them, and can be cut to a shape that stretches with them. A shape comes from an agent; the side panel can only take it away
-- Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is a page, or has opacity, blur, blending or rotation itself
+- Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is at the top level, or has opacity, blur, blending or rotation itself
 - Pan (scroll), zoom (Ctrl+scroll)
 - Selecting one or several layers, and grouping them, as follows
-- A layer list, as follows
+- Pages and a layer list, as follows
 - Photos in frames, as follows
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z)
 - Editing by hand, as follows
@@ -21,7 +23,7 @@ The bar at the bottom of the canvas has the tools. After each use Magenta goes b
 | Tool | Key | What it does |
 |---|---|---|
 | Select | V | As described under editing by hand |
-| Frame | F | Drag a page, or a box that holds other layers. The arrow next to it has ready sizes: a new page lands to the right of the others, and the canvas moves to show it |
+| Frame | F | Drag a screen, or a box that holds other layers. **Double-click** for another frame as large as the one you work in, to the right of all others. The arrow next to it has ready sizes. The canvas moves to show the new one |
 | Rectangle, ellipse | R, O | Drag. Shift keeps a square or a circle |
 | Line, arrow | L, A | Drag. Shift keeps it straight or diagonal |
 | Text | T | Click and type. A click on a text that is there edits that one |
@@ -39,17 +41,31 @@ It works as in Figma, so that nobody has to learn rules of our own.
 
 - **Click** a layer to select it. In a group that is the whole group, the outermost one. A double-click goes one level in, and from then on a click selects the other layers in there too.
 - **Shift+click** adds a layer, or takes it out again, also in the layer list. A layer and one that is in it are never selected together: the later one stays.
-- **A box:** drag from an empty spot to select what the box touches. With Shift it adds to the selection. The background of a page with layers in it counts as empty, so to drag such a page, select it first. A page is only selected when all of it is in the box.
-- **Several layers** can be dragged and deleted together, in one undo step. In a row or column, those of that row move to their new place next to each other. The side panel says how many there are.
+- **A box:** drag from an empty spot to select what the box touches. With Shift it adds to the selection. The background of a frame at the top level with layers in it counts as empty, so to drag such a frame, select it first. It is only selected when all of it is in the box.
+- **Several layers** can be dragged and deleted together, in one undo step. They all go equally far, so between them nothing shifts. In a row or column, those of that row move to their new place next to each other. The side panel says how many there are.
 - **Ctrl+G** puts the selection in a group, and **Ctrl+Shift+G** takes a group apart. The side panel has a button for each. The group takes the place of the front layer, in the frame of that one. Layers from other frames come along and stay where they are on the canvas, also when a frame is turned. In a row or column the group becomes one item.
 - **A group** has a place, a size, rotation, opacity, blur and blending, but no look of its own. Between its layers, a press goes to what is behind it.
 - **Resizing** a group stretches what is in it: with the handles, or with its width and height in the side panel. Letters, corners and strokes keep their size.
+- **Nothing fills a group,** because the group is as large as what is in it. The side panel does not offer it there, and a layer that an agent gave `fill` gets its size in numbers at the next change by hand in the group.
 - The box of a group fits what is in it. After a change by an agent or of a token it can be off until the next change by hand in the group. The outline is measured, so it is always right.
 - A group goes away with the last layer in it. When a group is taken apart, its opacity goes to its layers; its blur and blending are lost.
 
+## Pages
+Each page is a canvas of its own. The list is above the layers, with the open page marked. Older designs open with everything on "Page 1".
+
+- **+** adds a page and opens it. A click opens a page. Double-click a name, or press F2 on it, to change it.
+- **Order:** drag a name up or down. A line shows the place.
+- **Delete** with the cross on a row, or with the Delete key on a name that was reached with Tab. Ctrl+Z brings the page back with all its layers. The last page cannot be deleted.
+- **Move layers to another page:** drag them from the canvas onto its name, which gets an outline. They keep their place on the canvas and land on top. Groups go whole, and several layers together. A layer of an opened group leaves it, as between frames.
+- Undo and redo open the page that they changed, unless an agent asked for it. If the open page goes away while someone types, drags or crops, Magenta says that this was not saved.
+- Something that could not be saved holds the page back once, as it does when closing.
+- Each page remembers where its canvas was until the design is closed.
+- Tokens and text styles are the same on all pages.
+- At most 100 pages. Copying a page is not there yet.
+
 ## Layer list
 - An icon says what a layer is, and how a frame lays out what is in it.
-- A design opens folded to its pages. Selecting a layer on the canvas opens the frames around it and scrolls to its row.
+- It has the layers of the open page, folded to the frames at the top level. Selecting a layer on the canvas opens the frames around it and scrolls to its row.
 - **Order:** where layers can cover each other, the front one is at the top. A row or column is in reading order, because nothing in it overlaps.
 - Pointing at a row outlines that layer on the canvas.
 - Double-click a name, or press F2 on it, to change it. Enter or a click elsewhere saves, Escape or an empty name leaves it as it was. A name that could not be saved opens again with what was typed. If the layer goes away meanwhile, Magenta says so.
@@ -58,7 +74,7 @@ It works as in Figma, so that nobody has to learn rules of our own.
 
 ## Photos
 A photo is part of a frame: it fills it, over the fill and under what is in the frame. What does not fit is cut off.
-- **Drop** a JPEG, PNG or WebP on the canvas, or several. On a photo or on an empty box in a page, it goes into that one. Anywhere else it is a new layer in the frame there, at most 800 px and no larger than the frame. An outline shows which frame is meant.
+- **Drop** a JPEG, PNG or WebP on the canvas, or several. On a photo or on an empty box in a frame, it goes into that one. Anywhere else it is a new layer in the frame there, at most 800 px and no larger than the frame. An outline shows which frame is meant.
 - **Paste** a copied image, such as a screenshot. It goes to the middle of the canvas, or into the selected frame if that is empty. A file copied in the file manager cannot be pasted: WebKit does not say which one it is.
 - **Crop** by double-clicking a photo. Drag it, and zoom with the wheel or the slider, up to 10 times. Enter or a click elsewhere saves it as one step, Escape puts it back.
 - A photo that is gone shows grey stripes. The side panel has the name of the file, and takes it out of the frame.
@@ -70,7 +86,9 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 **Dragging**
 - **Which layer:** a press inside the selected layer drags that one, so a card selected in the layer list can be dragged by any part. Otherwise it drags the layer under the pointer that a click would select.
 - **Move:** at the top level and in a frame without layout, the layer follows the pointer in whole pixels.
-- **In a row or column:** x and y do nothing there, so dragging changes the order. A line shows where the layer will land. It stays in its own frame.
+- **In a row or column:** x and y do nothing there, so dragging changes the order. A line shows where the layer will land.
+- **To another frame:** drag a layer over it, or out onto the canvas. An outline shows which frame takes it, and in a row or column a line shows the place. It stays exactly where it was dropped, also in a frame that is turned, and lands on top. A side set to `fill` becomes a number. The frame has to be larger than the layer, so two screens do not swallow each other.
+- **Groups and several layers** go together to the other frame, in one undo step. A layer of an opened group stays in the group for as long as it stays in that frame, and leaves it for another one; the group then shrinks to fit. Dropping a layer on a group does not add it: that is what Ctrl+G is for.
 - **Resize:** handles on the selected layer. In a row or column only right, bottom and their corner, because the frame decides where a layer starts. A side set to `hug` or `fill` becomes a number only when that side is dragged.
 - **Turn:** drag the round knob outside the top right corner. In whole degrees, and near a straight or diagonal line it snaps to it. A layer turns around its middle, and the layout does not change. The outline, the handles and the ends of a gradient turn with it, and dragging follows the pointer in a turned frame too.
 - Escape cancels. A press that moves less than 3 px is a click.
@@ -96,7 +114,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - Only the properties that were touched are sent, so an agent's work on the same layer stays.
 - If the layer disappears during a drag or text edit, for example because an agent deletes it, the edit stops and Magenta says so.
 
-**Not yet:** dragging into another frame, changing a color of several layers at once, aligning them, snapping, hiding or locking layers, moving with the arrow keys.
+**Not yet:** changing a color of several layers at once, aligning them, snapping, hiding or locking layers, moving with the arrow keys.
 
 ## Approaches
 1. **Preview in the window, one operation at the end (chosen).** The window draws a preview over the saved design. Smooth, and nothing is saved until the user lets go.
@@ -107,7 +125,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. `Toolbar.tsx` has the tools, `draw.ts` what they make and `arrow.ts` the outline of an arrow; a new layer is a preview with a `place` until it is saved (`tree.ts`). `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. `several.ts` has the rules for selecting, and `group.ts` those for groups: `fitted` adds to a change what makes the groups around it fit. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+Code: `src/web`. `Toolbar.tsx` has the tools, `draw.ts` what they make and `arrow.ts` the outline of an arrow; a new layer is a preview with a `place` until it is saved (`tree.ts`). `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. `Pages.tsx` has the pages and `pages.ts` its rules; a tree is always one page, and the canvas is made anew for each. `several.ts` has the rules for selecting, and `group.ts` those for groups: `fitted` adds to a change what makes the groups around it fit. `drop.ts` has those for another frame. Over one, the canvas shows copies of what is dragged and hides the layers themselves, because in their own frame they could be cut off. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
 
 Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 

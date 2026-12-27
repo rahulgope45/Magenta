@@ -89,6 +89,49 @@ impl From<Rect> for Area {
     }
 }
 
+/// The most pixels in an exported picture. While it is made, each takes 8 bytes: half a gigabyte for this many.
+const MAX_EXPORT: f64 = 64e6;
+
+/// The longest side of an exported picture. `WebKit` cannot draw one of 32,768 pixels.
+const MAX_EXPORT_SIDE: f64 = 32_000.0;
+
+/// How far layers paint beyond the left, top, right and bottom of their boxes, such as with a shadow, by the id of the
+/// node. Only the window knows.
+pub type Beyond = BTreeMap<String, [f64; 4]>;
+
+impl Area {
+    /// All of it, as large as in the design.
+    #[must_use]
+    pub fn whole(self) -> Crop {
+        let Self { x, y, w, h } = self;
+        Crop { x, y, w, h, scale: 1.0 }
+    }
+
+    /// A picture of this part, `scale` times as large.
+    ///
+    /// # Errors
+    /// When it has too many pixels. Says which size fits.
+    pub fn picture(self, scale: u8) -> Result<Crop, String> {
+        let size = |scale: u8| (self.w * f64::from(scale), self.h * f64::from(scale));
+        let fits = |scale: u8| {
+            let (w, h) = size(scale);
+            w * h <= MAX_EXPORT && w.max(h) <= MAX_EXPORT_SIDE
+        };
+        if fits(scale) {
+            let scale = f64::from(scale);
+            return Ok(Crop { scale, ..self.whole() });
+        }
+        let (w, h) = size(scale);
+        let advice = (1..scale).rev().find(|scale| fits(*scale)).map_or_else(
+            || "Export one layer at a time, or everything as SVG.".to_owned(),
+            |scale| format!("Choose {scale}x."),
+        );
+        Err(format!(
+            "At {scale}x this is {w:.0} x {h:.0} pixels, which is too large. {advice}"
+        ))
+    }
+}
+
 /// A box with its sides, not its size.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Rect {
@@ -100,6 +143,9 @@ pub(crate) struct Rect {
 
 /// WebKit rounds, so a pixel is not a mistake.
 const TOLERANCE: f64 = 1.0;
+
+/// What is measured has a few thousandths of a pixel too much.
+const SPECK: f64 = 0.01;
 
 impl Rect {
     pub(crate) const EVERYTHING: Self = Self {
@@ -215,12 +261,41 @@ impl Rect {
 
     /// A blur of 10 px can be seen about 20 px further.
     pub(crate) fn blurred(self, blur: f64) -> Self {
-        let by = 2.0 * blur;
+        self.grown(2.0 * blur)
+    }
+
+    fn grown(self, by: f64) -> Self {
+        self.further([by; 4])
+    }
+
+    /// Larger on the left, top, right and bottom.
+    fn further(self, [left, top, right, bottom]: [f64; 4]) -> Self {
         Self {
-            left: self.left - by,
-            top: self.top - by,
-            right: self.right + by,
-            bottom: self.bottom + by,
+            left: self.left - left,
+            top: self.top - top,
+            right: self.right + right,
+            bottom: self.bottom + bottom,
+        }
+    }
+
+    /// The whole pixels on which WebKit paints a box.
+    fn snapped(self) -> Self {
+        Self {
+            left: self.left.round(),
+            top: self.top.round(),
+            right: self.right.round(),
+            bottom: self.bottom.round(),
+        }
+    }
+
+    /// All the pixels that it is on, and at least one.
+    fn covered(self) -> Self {
+        let (left, top) = ((self.left + SPECK).floor(), (self.top + SPECK).floor());
+        Self {
+            left,
+            top,
+            right: (self.right - SPECK).ceil().max(left + 1.0),
+            bottom: (self.bottom - SPECK).ceil().max(top + 1.0),
         }
     }
 
@@ -300,34 +375,62 @@ impl Doc {
         Ok(Crop { x, y, w, h, scale })
     }
 
+    /// The part of the design that is exported: one node with what is in it, or everything. Without a margin, but with the
+    /// shadows and the blur around it. Always whole pixels, or its edge would be half empty.
+    ///
+    /// # Errors
+    /// When the node does not exist, or nothing can be seen.
+    pub fn exported(&self, node: Option<&str>, drawing: &Drawing, beyond: &Beyond) -> Result<Area, EditError> {
+        self.painted_by(node, drawing, beyond)
+            .map(|all| Area::from(all.covered()))
+    }
+
     /// Around all that can be seen of one node with what is in it, or of everything.
     fn visible(&self, node: Option<&str>, drawing: &Drawing) -> Result<Rect, EditError> {
+        self.painted_by(node, drawing, &Beyond::new())
+    }
+
+    fn painted_by(&self, node: Option<&str>, drawing: &Drawing, beyond: &Beyond) -> Result<Rect, EditError> {
         let asked_for = node.map(|id| self.find(id).map(Node::id)).transpose()?;
-        let mut left: Vec<(&Id, Option<Rect>, f64)> = match asked_for {
-            Some(id) => vec![(id, None, 0.0)],
-            None => self.roots.iter().map(|id| (id, None, 0.0)).collect(),
+        let mut left: Vec<(&Id, Option<Rect>, f64, bool)> = match asked_for {
+            Some(id) => vec![(id, None, 0.0, false)],
+            None => self.roots().iter().map(|id| (id, None, 0.0, false)).collect(),
         };
         let mut all: Option<Rect> = None;
-        while let Some((id, clip, blur)) = left.pop() {
+        while let Some((id, clip, blur, turned)) = left.pop() {
             let node = &self.nodes[id];
             // Something far away that nobody can see would make the rest too small to read.
             if node.opacity() == 0.0 && asked_for != Some(id) {
                 continue;
             }
             let Some(area) = self.area(id, drawing) else { continue };
+            let turned = turned || node.rotation() != 0.0;
+            let area = match **node {
+                Node::Frame(_) | Node::Shape(_) if !turned => area.snapped(),
+                _ => area,
+            };
             let whole = self.words(node, drawing).map_or(area, |words| area.union(words));
             // What is in a soft frame is soft too.
             let blur = blur + node.blur();
             let whole = whole.blurred(blur);
-            let Some(seen) = clip.map_or(Some(whole), |clip| clip.intersection(whole)) else {
+            let within = |rect: Rect| clip.map_or(Some(rect), |clip| clip.intersection(rect));
+            let more = beyond.get(id.as_str()).copied().unwrap_or_default();
+            let Some(seen) = within(whole.further(more)) else {
                 continue;
             };
             // A group paints nothing itself, and its box is also around what nobody can see.
             if !matches!(**node, Node::Group(_)) {
                 all = Some(all.map_or(seen, |all| all.union(seen)));
             }
-            let clip = if node.cuts() { Some(seen) } else { clip };
-            left.extend(node.children().iter().map(|child| (child, clip, blur)));
+            // Its shadow is outside of what it cuts to.
+            let clip = if node.cuts() {
+                // Nothing that is in it can be seen then, though its shadow can.
+                let Some(shared) = within(whole) else { continue };
+                Some(shared)
+            } else {
+                clip
+            };
+            left.extend(node.children().iter().map(|child| (child, clip, blur, turned)));
         }
         all.ok_or_else(|| EditError::Batch("there is nothing to see. Is the opacity of everything 0?".to_owned()))
     }
