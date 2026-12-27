@@ -23,7 +23,8 @@ Update this when a stage or feature changes state.
 | 10A Home page: pictures, rename, duplicate, delete | Done: [results](decisions.md#32-pictures-of-designs-on-the-home-page-2026-12-27) |
 | 10B Toolbar: frames, shapes, text, images | Built: [results](decisions.md#33-shapes-lines-and-a-toolbar-2026-12-27), the user still tries it, [plan](plans/10b-toolbar.md) |
 | 10C Selecting several layers and grouping them | Built: [results](decisions.md#34-groups-and-selecting-several-layers-2026-12-27), the user still tries it, [plan](plans/10c-grouping.md) |
-| 10D Export, 10E pencil and brush, 10F pages, 10G snapping and copying | Planned |
+| 10D Export: PNG, JPEG and SVG | Started: [plan](plans/10d-export.md) |
+| 10E Pencil and brush, 10F pages, 10G snapping and copying | Planned |
 | 10H Dockerfile for contributors, 10I packages | Planned |
 | 11 Components (was 8B) | Planned |
 | 12 Export and install | Started: Magenta installs into the app menu of this computer. Export and a package for others are planned |
