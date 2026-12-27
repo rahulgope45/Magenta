@@ -5,20 +5,36 @@ import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
 import { head } from './arrow.ts'
 import { DEFAULTS } from './generated/defaults.ts'
+import type { PageName } from './pages.ts'
 import { resolve, type Styles, type Tokens } from './token.ts'
 
 /** A node with the nodes inside it. The same object for as long as nothing in it changes. */
 export type Branch = { node: Node; children: Branch[]; text: string }
-export type Tree = { roots: Branch[]; tokens: Tokens; styles: Styles; branches: Map<string, Branch>; /** The frame each node is in, or null at the top level. */ parents: Map<string, string | null> }
+/** One page of a design. */
+export type Tree = {
+  /** The page that this is. */
+  page: string
+  /** All pages of the design, in the order of the list. */
+  pages: readonly PageName[]
+  /** Every id in the design as it was saved, also on other pages. */
+  taken: ReadonlySet<string>
+  /** What is at the top level, back to front. */
+  roots: Branch[]; tokens: Tokens
+  styles: Styles
+  branches: Map<string, Branch>
+  /** The frame each node is in, or null at the top level. */
+  parents: Map<string, string | null>
+}
 
 const keep = (next: Branch[], old: Branch[] | undefined) =>
   old && old.length === next.length && old.every((branch, i) => branch === next[i]) ? old : next
 
 /**
- * Turns a document into a tree, and keeps every part of the old tree that did not change.
- * React skips what is the same object, so only what changed is drawn again.
+ * Turns a page of a document into a tree, and keeps every part of the old tree that did not change.
+ * React skips what is the same object, so only what changed is drawn again. Without a page it is the first one.
  */
-export function grow(doc: Doc, old?: Tree): Tree {
+export function grow(doc: Doc, old?: Tree, page?: string): Tree {
+  const own = doc.pages.find(({ id }) => id === page) ?? doc.pages[0]!
   const branches = new Map<string, Branch>(), parents = new Map<string, string | null>()
   const branch = (id: string, parent: string | null): Branch => {
     parents.set(id, parent)
@@ -28,9 +44,21 @@ export function grow(doc: Doc, old?: Tree): Tree {
     branches.set(id, now)
     return now
   }
-  const roots = keep(doc.roots.map((id) => branch(id, null)), old?.roots)
+  const roots = keep(own.roots.map((id) => branch(id, null)), old?.roots)
   const same = <T,>(next: T, before: T | undefined) => (JSON.stringify(next) === JSON.stringify(before) ? before! : next)
-  return { roots, tokens: same(doc.tokens, old?.tokens), styles: same(doc.textStyles, old?.styles), branches, parents }
+  return {
+    page: own.id, pages: same(doc.pages.map(({ id, name }) => ({ id, name })), old?.pages), taken: new Set([...Object.keys(doc.nodes), ...doc.pages.map(({ id }) => id)]),
+    roots, tokens: same(doc.tokens, old?.tokens), styles: same(doc.textStyles, old?.styles), branches, parents,
+  }
+}
+
+/** The ids that a new layer cannot have. */
+export const ids = (tree: Tree) => ({ has: (id: string) => tree.taken.has(id) || tree.branches.has(id) })
+
+/** A tree with other nodes on the same page. */
+const regrown = (tree: Tree, roots: string[], nodes: Record<string, Node>, old?: Tree): Tree => {
+  const { page, pages, taken } = tree
+  return { ...grow({ version: 9, name: '', tokens: tree.tokens, textStyles: tree.styles, pages: [{ id: page, name: '', roots }], nodes }, old), pages, taken }
 }
 
 /** One node with other properties, before they are saved. With a `place` it is a new one, and these are all it has. */
@@ -70,7 +98,8 @@ function settled(node: Node, props: object = {}): Node {
 export function applied(tree: Tree, ops: readonly Op[]): Tree {
   const names = (list: Branch[]) => list.map(({ node }) => node.id), roots = names(tree.roots)
   const nodes = new Map([...tree.branches].map(([id, { node, children }]) => [id, 'children' in node ? { ...node, children: names(children) } : node]))
-  const listOf = (parent: string | null | undefined): string[] => { const node = parent ? nodes.get(parent) : null; return node && 'children' in node ? node.children : roots }
+  // On another page, nothing of it is seen here.
+  const listOf = (parent: string | null | undefined): string[] => { const node = parent ? nodes.get(parent) : null; return node && 'children' in node ? node.children : parent && parent !== tree.page ? [] : roots }
   const holder = (id: string) => [roots, ...[...nodes.values()].map((node) => ('children' in node ? node.children : []))].find((list) => list.includes(id))
   const leave = (id: string) => { const list = holder(id); list?.splice(list.indexOf(id), 1) }
   const join = (id: string, parent: string | null | undefined, index: number | undefined) => { const list = listOf(parent); list.splice(index ?? list.length, 0, id) }
@@ -89,11 +118,11 @@ export function applied(tree: Tree, ops: readonly Op[]): Tree {
   const had = [...tree.branches.values()].filter(({ node, children }) => node.type === 'group' && children.length).map(({ node }) => node.id)
   const empty = (id: string) => { const node = nodes.get(id); return node?.type === 'group' && !node.children.length && holder(id) !== undefined }
   for (let gone = had.find(empty); gone; gone = had.find(empty)) leave(gone)
-  return grow({ version: 8, name: '', tokens: tree.tokens, textStyles: tree.styles, roots, nodes: Object.fromEntries(nodes) } as Doc, tree)
+  return regrown(tree, roots, Object.fromEntries(nodes), tree)
 }
 
 /** The tree with the layers that are still being saved. What the design has already is drawn as it is there. */
-export const withNew = (tree: Tree, made: Preview[]): Tree => made.reduce((all, one) => (all.branches.has(one.id) ? all : overlay(all, one)), tree)
+export const withNew = (tree: Tree, made: Preview[]): Tree => made.reduce((all, one) => (ids(all).has(one.id) ? all : overlay(all, one)), tree)
 
 /** Puts a branch in the place of an old one, and renews the frames around it. `branches` is a copy, which it changes. */
 function replaced(tree: Tree, branches: Tree['branches'], old: Branch, now: Branch): Tree {
@@ -189,7 +218,7 @@ export function beyond(tree: Tree, id: string, { angle = turn(tree, id), ink }: 
 export function alone(tree: Tree, id: string, size: { w: number; h: number }): Tree {
   const { node } = tree.branches.get(id)!, nodes = Object.fromEntries([...tree.branches].map(([id, { node }]) => [id, node]))
   const filled = { ...(node.w === 'fill' && { w: size.w }), ...('h' in node && node.h === 'fill' && { h: size.h }) }
-  return grow({ version: 8, name: '', tokens: tree.tokens, textStyles: tree.styles, roots: [id], nodes: { ...nodes, [id]: { ...node, ...filled, x: 0, y: 0 } } } as Doc)
+  return regrown(tree, [id], { ...nodes, [id]: { ...node, ...filled, x: 0, y: 0 } as Node })
 }
 
 /** Whether a layer mixes its colors, or a frame around it does. */

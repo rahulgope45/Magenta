@@ -394,7 +394,7 @@ impl Doc {
         let asked_for = node.map(|id| self.find(id).map(Node::id)).transpose()?;
         let mut left: Vec<(&Id, Option<Rect>, f64, bool)> = match asked_for {
             Some(id) => vec![(id, None, 0.0, false)],
-            None => self.roots.iter().map(|id| (id, None, 0.0, false)).collect(),
+            None => self.roots().iter().map(|id| (id, None, 0.0, false)).collect(),
         };
         let mut all: Option<Rect> = None;
         while let Some((id, clip, blur, turned)) = left.pop() {

@@ -23,10 +23,10 @@ const DEEPEST = 8
 /** The layer whose name is changed, with what was typed before if that could not be saved. */
 type Naming = { id: string; typed: string | null }
 /** Null leaves the name as it was. */
-type Done = (name: string | null, how: 'key' | 'left') => void
+export type Done = (name: string | null, how: 'key' | 'left') => void
 
 /** Takes the place of a name while it is changed. */
-function Name({ name, typed, done }: { name: string; typed: string | null; done: Done }) {
+export function Name({ name, label = 'Layer name', typed, done }: { name: string; label?: string; typed: string | null; done: Done }) {
   const field = useRef<HTMLInputElement>(null), before = useRef(''), over = useRef(false)
   useLayoutEffect(() => {
     const el = field.current!
@@ -44,7 +44,7 @@ function Name({ name, typed, done }: { name: string; typed: string | null; done:
     done(text?.trim() && text !== before.current ? text.trim() : null, how)
   }
   return (
-    <input ref={field} defaultValue={name} aria-label="Layer name" spellCheck={false} onBlur={(e) => finish(e.currentTarget.value, 'left')}
+    <input ref={field} defaultValue={name} aria-label={label} spellCheck={false} onBlur={(e) => finish(e.currentTarget.value, 'left')}
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         // The window's own keys, such as Delete, are not for someone who is typing.

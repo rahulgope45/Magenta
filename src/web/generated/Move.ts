@@ -5,7 +5,7 @@
  */
 export type Move = { id: string, 
 /**
- * A frame or a group, or null for the top level.
+ * A frame, a group or a page. Null is the top level of the only page, or of the open one.
  */
 parent: string | null, 
 /**

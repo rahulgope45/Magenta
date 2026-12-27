@@ -2,8 +2,9 @@
 import type { Create } from "./Create.ts";
 import type { Delete } from "./Delete.ts";
 import type { Move } from "./Move.ts";
+import type { SetPage } from "./SetPage.ts";
 import type { SetTextStyle } from "./SetTextStyle.ts";
 import type { SetToken } from "./SetToken.ts";
 import type { Update } from "./Update.ts";
 
-export type Op = { "op": "create" } & Create | { "op": "update" } & Update | { "op": "move" } & Move | { "op": "delete" } & Delete | { "op": "set_token" } & SetToken | { "op": "set_text_style" } & SetTextStyle;
+export type Op = { "op": "create" } & Create | { "op": "update" } & Update | { "op": "move" } & Move | { "op": "delete" } & Delete | { "op": "set_token" } & SetToken | { "op": "set_text_style" } & SetTextStyle | { "op": "set_page" } & SetPage;

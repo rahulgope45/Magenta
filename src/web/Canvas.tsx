@@ -19,13 +19,16 @@ import { boxOf } from './measure.ts'
 import { gathered, isEmpty, joined, toggled, touched } from './several.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
-import { inOrder, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
+import { ids as taken, inOrder, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
 /** How long after its last move the canvas counts as still, in milliseconds. */
 const STILL = 200
 /** As far as the canvas zooms out. */
 const SMALLEST = 0.1
+
+/** Where the canvas of each page is. */
+export type Spots = Map<string, typeof START>
 
 export type View = {
   reset: () => void
@@ -97,6 +100,7 @@ const World = memo(function World({ tree }: { tree: Tree }) {
 
 type Props = {
   tree: Tree
+  spots: Spots
   /** What the user is changing, drawn over the saved design. */
   preview: Preview | Preview[] | null
   setPreview: (preview: Preview | Preview[] | null) => void
@@ -132,7 +136,7 @@ type Props = {
 }
 
 export function Canvas(props: Props) {
-  const { tree, preview, trial, selection, painted, pick, percent, tool, children, ref } = props
+  const { tree, spots, preview, trial, selection, painted, pick, percent, tool, children, ref } = props
   const shown = useMemo(() => trial ?? overlay(tree, preview), [tree, preview, trial])
   /** The layer, if it is the only one. */
   const selected = selection.length === 1 ? selection[0]! : null
@@ -140,7 +144,7 @@ export function Canvas(props: Props) {
   const line = useRef<HTMLDivElement>(null), hint = useRef<HTMLDivElement>(null), aimed = useRef<HTMLDivElement>(null)
   const others = useRef<HTMLDivElement>(null), sweeping = useRef<HTMLDivElement>(null), carrier = useRef<HTMLDivElement>(null)
   // Not React state: moving the canvas must not render anything again.
-  const view = useRef(START), frame = useRef(0), press = useRef<Press | null>(null)
+  const view = useRef(spots.get(tree.page) ?? START), frame = useRef(0), press = useRef<Press | null>(null)
   /** The frame whose picture is being cropped. */
   const [cropping, setCropping] = useState<string | null>(null)
   // What the handlers of the pointer see, which outlive the render they were made in.
@@ -323,10 +327,18 @@ export function Canvas(props: Props) {
   }
   /** The layers that go to another place with this drag, or none when it changes something else, such as a size. */
   const carrying = ({ several, drag }: Press): string[] => (several ? several.all : drag && !drag.handle && !drag.end && !drag.crop && !drag.tip && drag.turned === null ? [drag.id] : [])
-  /** Where the layers go that are dragged to another frame. Null while they stay in their own, or where nothing can go. */
+  /** The page whose name in the list is at a point of the window. */
+  const pageAt = ({ x, y }: Point) => document.elementFromPoint(x, y)?.closest('[data-page]')?.getAttribute('data-page') ?? null
+  /** Shows in the list which page takes what is dragged. */
+  const aimAtPage = (id: string | null) => {
+    for (const row of document.querySelectorAll('[data-page]')) row.toggleAttribute('data-target', row.getAttribute('data-page') === id)
+  }
+  /** Where the layers go that are dragged to another frame, or to another page. Null while they stay in their own, or where nothing can go. */
   const goal = (p: Press): (Goal & { line: ReturnType<typeof slot> | null }) | null => {
     const { shown } = now.current, ids = carrying(p)
     if (!p.carried || !ids.length || !ids.every((id) => p.carried!.has(id))) return null
+    const page = pageAt(p.at)
+    if (page) return page === shown.page ? null : { parent: page, page: true, line: null }
     const at = document.elementsFromPoint(p.at.x, p.at.y).find((el) => world.current!.contains(el) && idOf(el) && !ids.some((id) => element(id)?.contains(el)))
     if (!at && !canvas.current!.contains(document.elementFromPoint(p.at.x, p.at.y))) return null
     const home = frameOf(shown, p.several?.main ?? ids[0]!)
@@ -403,7 +415,7 @@ export function Canvas(props: Props) {
     const p = press.current
     press.current = null
     line.current!.hidden = sweeping.current!.hidden = true
-    if (p?.carried) aimAt(null)
+    if (p?.carried) { aimAt(null); aimAtPage(null) }
     canvas.current!.removeAttribute('data-dragging')
     for (const el of world.current!.querySelectorAll('[data-dragged]')) el.removeAttribute('data-dragged')
     if (p && canvas.current!.hasPointerCapture(p.pointer)) canvas.current!.releasePointerCapture(p.pointer)
@@ -435,7 +447,16 @@ export function Canvas(props: Props) {
     const going = p.carried ? [] : carrying(p)
     if (going.length) p.carried = new Map(going.map((id) => [id, where(id)]))
     const to = goal(p)
-    aimAt(to?.parent ?? null)
+    aimAt(to?.page ? null : to?.parent ?? null)
+    aimAtPage(to?.page ? to.parent : null)
+    // They stay where they are, because on the other page they are at the same place.
+    if (to?.page) {
+      settle()
+      line.current!.hidden = true
+      flushSync(() => { now.current.select([...p.carried!.keys()]); now.current.setPreview(null) })
+      for (const id of p.carried!.keys()) element(id)?.setAttribute('data-dragged', '')
+      return
+    }
     if (to) {
       // Back where they were, because the copies are what moves now.
       if (!carrier.current!.childElementCount) flushSync(() => { now.current.select([...p.carried!.keys()]); now.current.setPreview(null) })
@@ -466,6 +487,7 @@ export function Canvas(props: Props) {
   const slow = useMemo(() => isSlow(tree), [tree]), still = useRef<ReturnType<typeof setTimeout>>(undefined)
   const move = useCallback((next: typeof START) => {
     view.current = next
+    spots.set(now.current.tree.page, next)
     soon()
     if (!slow) return
     // Drawn once and then only moved. Not for good, because a layer that is zoomed in later stays blurred.
@@ -557,7 +579,7 @@ export function Canvas(props: Props) {
       const { fresh } = p
       p.dragging ||= far(p.from, p.at)
       // Its id is only chosen now, because an agent can take one while something is drawn.
-      const { tool, place } = fresh, node = drawing(p, fresh, tool === 'text' ? UNSAVED : freeId(now.current.shown.branches, tool))
+      const { tool, place } = fresh, node = drawing(p, fresh, tool === 'text' ? UNSAVED : freeId(taken(now.current.shown), tool))
       release()
       props.done()
       if (tool !== 'text') return void props.create({ node, place })
@@ -584,7 +606,7 @@ export function Canvas(props: Props) {
     drag()
     const to = goal(p)
     if (to) {
-      const { line: _, ...place } = to, ids = [...p.carried!.keys()], ops = dropped(now.current.shown, ids, place, distance(p), (id) => p.carried!.get(id) ?? where(id))
+      const { line: _, ...place } = to, ids = [...p.carried!.keys()], ops = dropped(now.current.shown, ids, place, to.page ? ZERO : distance(p), (id) => p.carried!.get(id) ?? where(id))
       release()
       pick(ids)
       // The copies stay until the layers are there, or nothing would be seen for a moment.
@@ -653,6 +675,13 @@ export function Canvas(props: Props) {
     if (dragging) now.current.fail(whole ? 'This layer was deleted or moved while you were dragging it.' : 'A layer in this group was added, deleted or moved while you were resizing it.')
   }, [tree])
 
+  // The canvas goes with its page, which an agent can delete, and undo can open another one.
+  useEffect(() => () => {
+    if (press.current?.carried) aimAtPage(null)
+    if (press.current?.dragging) now.current.fail('Another page was opened while you were dragging, so nothing was changed.')
+    press.current = null
+  }, [])
+
   const [editing, setEditing] = useState<TextEdit | null>(null)
   /** What was typed but could not be saved. */
   const [refused, setRefused] = useState<{ id: string; text: string; fresh?: New }[]>([])
@@ -676,7 +705,7 @@ export function Canvas(props: Props) {
       done: (text) => {
         setEditing(null)
         if (!text?.trim()) return now.current.setPreview(null)
-        const own = { id: freeId(now.current.shown.branches, 'text'), name: words(text), text }
+        const own = { id: freeId(taken(now.current.shown), 'text'), name: words(text), text }
         void now.current.create({ node: { ...node, ...own } as Node, place }).then((worked) => {
           if (!worked) setRefused((old) => [...old, { id, text, fresh }])
         })
@@ -786,7 +815,7 @@ export function Canvas(props: Props) {
       data-cropping={cropping ? '' : undefined} data-tool={tool === 'select' ? undefined : tool}
       // The bar keeps the focus while its picture is dragged.
       onMouseDown={(e) => { if (cropping && element(cropping)?.contains(document.elementFromPoint(e.clientX, e.clientY))) e.preventDefault() }}>
-      {!tree.roots.length && <p className="empty">This design is empty. Choose Frame at the bottom and drag to draw a page, or pick a ready one next to it.</p>}
+      {!tree.roots.length && <p className="empty">This {tree.pages.length > 1 ? 'page' : 'design'} is empty. Choose Frame at the bottom and drag to draw a screen, or pick a ready one next to it.</p>}
       <div ref={world} className="world"><Editing value={editing}><World tree={shown} /></Editing><div ref={carrier} className="carrier" /></div>
       <div ref={outline} className="outline" data-for={selected ?? ''} data-line={lined || undefined} hidden>
         {plain && lined && free && [-1, 1].map((end) => <i key={end} data-tip={end} title="Drag to change the length and the angle" />)}

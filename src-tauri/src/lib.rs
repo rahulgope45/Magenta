@@ -72,6 +72,7 @@ pub fn run() {
             commands::draw_preview,
             commands::close_design,
             commands::current,
+            commands::show_page,
             commands::edit,
             commands::undo,
             commands::redo,

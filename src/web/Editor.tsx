@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom'
 import { moved, typist, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
-import { Canvas, type Painted, type View } from './Canvas.tsx'
+import { Canvas, type Painted, type Spots, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import { beside, frame, freeId, next as another, toolFor, type New, type Tool } from './draw.ts'
 import type { Accent } from './generated/Accent.ts'
@@ -15,10 +15,12 @@ import { PHOTOS, usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
 import { Layers } from './Layers.tsx'
 import { around } from './layers.ts'
+import { Pages } from './Pages.tsx'
+import { onPage } from './pages.ts'
 import { Panel } from './Panel.tsx'
 import { Toolbar } from './Toolbar.tsx'
 import { outermost, toggled } from './several.ts'
-import { applied, overlay, withNew, type Preview, type Tree } from './tree.ts'
+import { applied, ids as taken, overlay, withNew, type Preview, type Tree } from './tree.ts'
 
 /** Does an action, and shows why if it fails. Says whether it worked. */
 export type Run = (action: Promise<unknown>) => Promise<boolean>
@@ -49,6 +51,8 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const preview = pending && revision < pending.until ? pending.preview : null
   // The panel shows a change once it is being saved. During a drag it would only slow the drag down.
   const saving = pending?.saving ? preview : null, settled = useMemo(() => overlay(tree, saving), [tree, saving])
+  /** Where the canvas of each page is, until the design is closed. */
+  const spots = useRef<Spots>(new Map())
   const view = useRef<View>(null), percent = useRef<HTMLButtonElement>(null)
 
   const [chosen, setChosen] = useState<readonly string[]>([])
@@ -58,6 +62,8 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const selection = useMemo(() => (chosen.every((id) => settled.branches.has(id)) ? chosen : chosen.filter((id) => settled.branches.has(id))), [chosen, settled])
   const selected = selection.length === 1 ? selection[0]! : null
 
+  // What was drawn over the page before has no place on this one.
+  useLayoutEffect(() => setPending(null), [tree.page])
   const setPreview = useCallback((next: Preview | Preview[] | null) => setPending(next && { preview: next, until: Infinity, saving: false }), [])
   const saved = useRef(tree)
   useLayoutEffect(() => { saved.current = tree }, [tree])
@@ -87,7 +93,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const flying = useRef({ count: 0, until: 0 }), latest = useRef(revision)
   const send = useCallback(async (ops: Op[]): Promise<number> => {
     flying.current.count++
-    const action = edit(ops), worked = await run(action), until = worked ? await action : 0
+    const action = edit(onPage(ops, saved.current.page)), worked = await run(action), until = worked ? await action : 0
     flying.current = { count: flying.current.count - 1, until: Math.max(flying.current.until, until) }
     return until
   }, [run])
@@ -179,7 +185,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   }, [send, fit, pick])
   /** Puts what is selected in a group, or takes the selected groups apart. */
   const group = useCallback(async () => {
-    const ids = outermost(settled, selection), id = freeId(settled.branches, 'group')
+    const ids = outermost(settled, selection), id = freeId(taken(settled), 'group')
     if (ids.length && await save(fit(grouped(settled, ids, id, view.current!.where)))) pick([id])
   }, [settled, selection, save, fit, pick])
   const ungroup = useCallback(async () => {
@@ -188,7 +194,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   }, [settled, selection, save, fit, pick])
   /** Adds a frame of this size next to the others, and shows it. */
   const ready = async ({ name, w, h }: { name: string; w: number; h: number }) => {
-    const { id, name: free } = another(settled.branches, name)
+    const { id, name: free } = another(taken(settled), name)
     setTool('select')
     if (await create({ node: frame(id, free, { ...beside(view.current!.frames()), w, h }), place: { parent: null } })) view.current?.show(id)
   }
@@ -267,8 +273,11 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <button onClick={() => run(redo())}>Redo</button>
         <button ref={percent} title="Back to 100%" onClick={() => view.current?.reset()} />
       </header>
-      <Layers tree={settled} selection={selection} picked={picked} select={list} change={change} fail={fail} point={point} />
-      <Canvas ref={view} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail}
+      <div className="left">
+        <Pages tree={settled} run={run} save={save} fail={fail} />
+        <Layers tree={settled} selection={selection} picked={picked} select={list} change={change} fail={fail} point={point} />
+      </div>
+      <Canvas key={tree.page} ref={view} spots={spots.current} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail}
         selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} percent={percent}
         create={create} tool={tool} done={() => setTool('select')}>
         <Toolbar tool={tool} choose={choose} ready={(size) => void ready(size)} again={again} />

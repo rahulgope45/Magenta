@@ -32,7 +32,7 @@ impl<'doc> Layers<'doc> {
         };
         // Every frame comes before what is in it.
         let mut order: Vec<&'doc Id> = Vec::with_capacity(doc.nodes.len());
-        let mut left: Vec<(Option<&'doc Node>, &'doc [Id])> = vec![(None, &doc.roots)];
+        let mut left: Vec<(Option<&'doc Node>, &'doc [Id])> = vec![(None, doc.roots())];
         while let Some((frame, ids)) = left.pop() {
             let list = List {
                 ids,

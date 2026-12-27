@@ -5,7 +5,7 @@ use crate::{
     folder::{Folder, save, save_new},
     name::DesignName,
 };
-use magenta_core::{Doc, History, parse_ops};
+use magenta_core::{Doc, History, Id, parse_ops};
 use serde_json::Value;
 use std::{fs, io, path::PathBuf};
 
@@ -115,6 +115,18 @@ impl Session {
     /// Says why the batch was refused or could not be saved. Then nothing has changed.
     pub fn edit(&mut self, ops: Value) -> Result<bool, StoreError> {
         let ops = parse_ops(ops)?;
+        self.history.apply(&ops, |doc| self.file.write(&self.name, doc))
+    }
+
+    /// The same, with what would go to the top level on this page. In a design with several pages it has to be named.
+    ///
+    /// # Errors
+    /// As [`Session::edit`].
+    pub fn edit_on(&mut self, page: &Id, ops: Value) -> Result<bool, StoreError> {
+        let mut ops = parse_ops(ops)?;
+        for op in &mut ops {
+            op.put_on(page);
+        }
         self.history.apply(&ops, |doc| self.file.write(&self.name, doc))
     }
 

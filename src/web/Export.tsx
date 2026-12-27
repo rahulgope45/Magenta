@@ -7,17 +7,17 @@ import type { Tree } from './tree.ts'
 const FORMATS: Record<Format, string> = { png: 'PNG', jpeg: 'JPEG', svg: 'SVG' }
 const SCALES = [1, 2, 3, 4]
 
-/** Saves the selected layer, or everything if there is none, as a file. The format and size stay for the next layer. */
+/** Saves the selected layer, or all of the page if there is none, as a file. The format and size stay for the next layer. */
 export function Export({ tree, id, hidden, run }: { tree: Tree; id: string | null; hidden: boolean; run: Run }) {
   const [format, setFormat] = useState<Format>('png'), [scale, setScale] = useState(1), [busy, setBusy] = useState(false)
   /** The last file, shown as long as the same thing is selected. */
-  const [saved, setSaved] = useState<{ id: string | null; path: string } | null>(null)
+  const [saved, setSaved] = useState<{ of: string; path: string } | null>(null), of = id ?? tree.page
   const start = async () => {
     setBusy(true)
     setSaved(null)
     const action = exportDesign(id, format, format === 'svg' ? 1 : scale)
     // Without a path, the user has changed their mind.
-    if (await run(action)) { const path = await action; setSaved(path === null ? null : { id, path }) }
+    if (await run(action)) { const path = await action; setSaved(path === null ? null : { of, path }) }
     setBusy(false)
   }
   return (
@@ -32,8 +32,8 @@ export function Export({ tree, id, hidden, run }: { tree: Tree; id: string | nul
         </label>
       )}
       {format === 'svg' && lost(tree, id).map((message) => <p key={message} className="tip">{message}</p>)}
-      <p className="acts"><button disabled={busy} onClick={start}>{busy ? 'Exporting…' : id === null ? 'Export everything' : 'Export this layer'}</button></p>
-      {saved && saved.id === id && <p className="saved" role="status">Saved as {saved.path}</p>}
+      <p className="acts"><button disabled={busy} onClick={start}>{busy ? 'Exporting…' : id !== null ? 'Export this layer' : tree.pages.length > 1 ? 'Export this page' : 'Export everything'}</button></p>
+      {saved?.of === of && <p className="saved" role="status">Saved as {saved.path}</p>}
     </section>
   )
 }

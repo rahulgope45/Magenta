@@ -9,7 +9,7 @@ import { unsaved } from './unsaved.ts'
 
 /** `preview` says whether there is a small picture of it, and whether it is of the design as it is now. */
 export type DesignInfo = { name: string; modified: number; preview: 'none' | 'old' | 'new' }
-type Current = { revision: number; design: { name: string; doc: Doc } | null }
+type Current = { revision: number; design: { name: string; doc: Doc; /** The page that is shown. */ page: string } | null }
 export type Shown = { revision: number; design: { name: string; tree: Tree } | null }
 
 // The app runs each command on a thread of its own, so commands sent together could overtake each other.
@@ -41,6 +41,8 @@ export const drawPreview = (name: string) => invoke<boolean>('draw_preview', { n
 export const closeDesign = () => closeWith('close_design')
 /** Answers with the revision that has the change. */
 export const edit = (ops: Op[]) => inOrder(() => work.save(() => invoke<number>('edit', { ops })))
+/** Shows another page. What goes to the top level goes there from now on, also from agents. */
+export const showPage = (id: string) => change('show_page', { id })
 export const undo = () => change('undo')
 export const redo = () => change('redo')
 /** Keeps a photo from anywhere on this computer, and answers with its short name. Nothing changes in the design. */
@@ -49,7 +51,7 @@ export const keepPicture = (path: string) => invoke<string>('keep_picture', { pa
 export const keepPasted = (bytes: ArrayBuffer) => invoke<string>('keep_pasted', bytes)
 export type Format = 'png' | 'jpeg' | 'svg'
 /**
- * Saves one layer, or everything for null, where the user chooses. Answers with that place, or with null if they changed their mind.
+ * Saves one layer, or all of the open page for null, where the user chooses. Answers with that place, or with null if they changed their mind.
  * It has all changes that were made before, but holds up none while the user chooses.
  */
 export const exportDesign = async (id: string | null, format: Format, scale: number) => {
@@ -79,7 +81,7 @@ export function useDesign(fail: (error: unknown) => void) {
         // Answers can arrive out of order.
         if (old && old.revision >= revision) return
         const same = design && old?.design?.name === design.name ? old.design.tree : undefined
-        latest.current = { revision, design: design && { name: design.name, tree: grow(design.doc, same) } }
+        latest.current = { revision, design: design && { name: design.name, tree: grow(design.doc, same, design.page) } }
         setShown(latest.current)
       } catch (e) {
         fail(`Could not show the design: ${e instanceof Error ? e.message : e}. The file is safe.`)
