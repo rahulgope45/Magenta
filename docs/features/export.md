@@ -19,9 +19,12 @@
 - Texts in an SVG stay texts, so they need their font on the other computer. The fonts that come with Magenta are not installed on this one either.
 - Photos in an SVG are the small copies, at most 2,000 px. A photo that is missing becomes a gray box.
 - In an SVG, a layer that blends mixes with its frame, but not through a frame that cuts off what is in it and has no fill.
+- In a see-through PNG of a design that has both glass and a layer that blends, sharp shapes can still be seen through the glass. JPEG has it right.
 - `librsvg` draws a blurred layer that is turned with two hard edges. Firefox draws the same file right.
 
 ## Notes
 - `export.rs` has the command and the save window, `look.rs` draws in the hidden window, `svg.ts` writes the SVG from what `place.ts` measured.
 - Tried on 2026-12-27: every kind of layer as SVG in Firefox and `librsvg`, compared with the PNG. Magenta's own icon differs by 0.7%, as much as the SVG that was made by hand.
+- A file is always whole pixels, and holds all that is painted: shadows also when they are turned, strokes along the edge of an icon, and letters that reach outside their line. `place.ts` measures those, `beyond` in `tree.ts` adds them up, and `drawing.rs` decides the size.
+- With glass, a see-through PNG is drawn twice, over white and over black, to know how far one can see through it. At 7560 x 3680 pixels that takes 1.6 s more, and up to 160 MB more while it is made.
 - **Not tried:** a vector editor such as Inkscape, because there is none on this computer.

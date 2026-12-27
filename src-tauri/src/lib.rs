@@ -87,6 +87,7 @@ pub fn run() {
             look::look_words,
             look::look_ready,
             look::look_vector,
+            look::look_over_white,
             look::look_photo,
             look::look_failed,
         ])

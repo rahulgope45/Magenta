@@ -35,11 +35,44 @@ fn sides(area: Area) -> [f64; 4] {
 #[test]
 fn a_page_is_exported_at_exactly_its_own_size() {
     let doc = build(json!([frame("page", None, json!({}))]));
+    // WebKit paints a box on whole pixels, so the picture has to be of those.
     let drawing = drawn(&[("page", [10.4, 20.0, 390.0, 844.0])]);
     let area = doc.exported(Some("page"), &drawing, &BTreeMap::new()).expect("exports");
-    assert_eq!(sides(area), [10.4, 20.0, 390.0, 844.0]);
+    assert_eq!(sides(area), [10.0, 20.0, 390.0, 844.0]);
     let crop = area.picture(2).expect("fits");
-    assert_eq!((crop.x, crop.w, crop.scale), (10.4, 390.0, 2.0));
+    assert_eq!((crop.x, crop.w, crop.scale), (10.0, 390.0, 2.0));
+}
+
+#[test]
+fn a_turned_layer_is_exported_with_all_of_its_corners() {
+    let doc = build(json!([
+        frame("page", None, json!({ "rotation": 45 })),
+        frame("card", Some("page"), json!({})),
+    ]));
+    let drawing = drawn(&[
+        ("page", [-20.7, -20.7, 141.4, 141.4]),
+        ("card", [-20.7, 0.2, 141.6, 50.0]),
+    ]);
+    let area = doc.exported(None, &drawing, &BTreeMap::new()).expect("exports");
+    assert_eq!(sides(area), [-21.0, -21.0, 142.0, 142.0]);
+}
+
+#[test]
+fn what_is_cut_off_by_a_frame_that_nobody_sees_is_not_exported() {
+    let doc = build(json!([
+        frame("page", None, json!({ "clip": true })),
+        frame("next", Some("page"), json!({ "clip": true })),
+        frame("photo", Some("next"), json!({})),
+    ]));
+    let drawing = drawn(&[
+        ("page", [0.0, 0.0, 390.0, 200.0]),
+        ("next", [395.0, 20.0, 200.0, 100.0]),
+        ("photo", [395.0, 20.0, 300.0, 100.0]),
+    ]);
+    // Only the shadow of the next card is on the page.
+    let beyond = BTreeMap::from([("next".to_owned(), [24.0; 4])]);
+    let area = doc.exported(Some("page"), &drawing, &beyond).expect("exports");
+    assert_eq!(sides(area), [0.0, 0.0, 390.0, 200.0]);
 }
 
 #[test]
@@ -49,9 +82,9 @@ fn a_shadow_and_a_blur_are_exported_too_but_not_what_the_page_cuts_off() {
         frame("card", Some("page"), json!({ "blur": 5 })),
     ]));
     let drawing = drawn(&[("page", [0.0, 0.0, 200.0, 200.0]), ("card", [50.0, 50.0, 120.0, 100.0])]);
-    let beyond = BTreeMap::from([("card".to_owned(), 20.0)]);
+    let beyond = BTreeMap::from([("card".to_owned(), [20.0, 0.0, 20.0, 30.5])]);
     let of = |id| sides(doc.exported(id, &drawing, &beyond).expect("exports"));
-    assert_eq!(of(Some("card")), [20.0, 20.0, 180.0, 160.0]);
+    assert_eq!(of(Some("card")), [20.0, 40.0, 180.0, 151.0]);
     assert_eq!(of(None), [0.0, 0.0, 200.0, 200.0]);
 }
 

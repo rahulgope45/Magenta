@@ -80,6 +80,18 @@ test('an icon is scaled into its box, in the middle', () => {
   const icon = { ...EVERY, id: 'i', name: 'i', type: 'vector', viewBox: [2, 0, 25, 25], path: 'M0 0h9', fill: '#000000', strokeWidth: 1, fillRule: 'evenodd' }
   assert.deepEqual(draw([icon]), ['<g id="i">', '<path transform="translate(25 0) scale(2) translate(-2 0)" d="M0 0h9" fill="#000000" fill-rule="evenodd"/>', '</g>'])
 })
+test('an icon with a large drawing area gets its exact size', () => {
+  const vector = { ...EVERY, id: 'v', type: 'vector', w: 16, h: 16, path: 'M0 0h9v9z', viewBox: [0, 0, 1024, 1024], fillRule: 'nonzero', strokeWidth: 1, fill: '#000000' }
+  assert.match(draw([vector]).join(), /transform="scale\(0\.015625\)"/)
+  assert.match(draw([{ ...vector, viewBox: [0, 0, 60_000, 60_000] }]).join(), /transform="scale\(0\.00026666667\)"/)
+  const cut = draw([frame('b', [], { fill: '#FFFFFF', clip: { path: 'M0 0h9v9z', viewBox: [0, 0, 30_000, 30_000] } })])
+  assert.ok(cut.some((line) => line.includes('scale(0.0033333333 0.0016666667)')), cut.join('\n'))
+})
+test('the blur of an icon has room for a stroke outside its box', () => {
+  const vector = { ...EVERY, id: 'v', type: 'vector', w: 24, h: 24, path: 'M0 0H24V24H0Z', viewBox: [0, 0, 24, 24], fillRule: 'nonzero', stroke: '#000000', strokeWidth: 20, blur: 1 }
+  const lines = draw([vector], { v: { ink: [10, 10, 10, 10] } })
+  assert.ok(lines.some((line) => line.includes('x="-16" y="-16" width="56" height="56"')), lines.join('\n'))
+})
 test('a line is a line, and one with a head an outline', () => {
   const line = { ...EVERY, id: 'l', name: 'l', type: 'line', stroke: '#000000', strokeWidth: 4, start: 'none', end: 'none' }
   assert.deepEqual(draw([line], { l: { h: 4 } }), ['<line id="l" x1="0" y1="2" x2="100" y2="2" stroke="#000000" stroke-width="4"/>'])

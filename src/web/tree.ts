@@ -78,7 +78,12 @@ export function applied(tree: Tree, ops: readonly Op[]): Tree {
     if (op.op === 'create') { const node = settled(op.node); nodes.set(node.id, node.type === 'frame' || node.type === 'group' ? { ...node, children: [] } : node); join(op.node.id, op.parent, op.index) }
     else if (op.op === 'move') { leave(op.id); join(op.id, op.parent, op.index) }
     else if (op.op === 'delete') leave(op.id)
-    else if (op.op === 'update') nodes.set(op.id, settled(nodes.get(op.id)!, op.props as object))
+    else if (op.op === 'update') {
+      const node = nodes.get(op.id)!, props = op.props as Record<string, unknown>
+      // Without its style, a text keeps the look it had from there.
+      const own = node.type === 'text' && node.style !== undefined && props.style === null ? tree.styles[node.style] : undefined
+      nodes.set(op.id, settled({ ...node, ...own } as Node, props))
+    }
   }
   // As in Rust, a group goes with the last layer in it, and so does one around it that had only that group.
   const had = [...tree.branches.values()].filter(({ node, children }) => node.type === 'group' && children.length).map(({ node }) => node.id)
@@ -144,19 +149,39 @@ export function softness(tree: Tree, id: string): number {
   return all
 }
 
-/** How far a layer paints beyond its box: its shadows, and the head of an arrow. Not its blur. */
-export function beyond(tree: Tree, id: string): number {
-  const { node } = tree.branches.get(id)!
-  const shadows = 'shadows' in node ? node.shadows.map((s) => Math.max(Math.abs(s.x), Math.abs(s.y)) + s.blur + s.spread) : []
-  const pointed = node.type === 'line' ? head(resolve(tree.tokens, node.strokeWidth) as number).h / 2 : 0
-  return Math.max(0, pointed, ...shadows)
+/** Something on the left, top, right and bottom of a box. */
+export type Sides = [left: number, top: number, right: number, bottom: number]
+
+/** How far something goes beyond a box that is turned, for the upright box around it. It does not matter how large the box is. */
+function turned([left, top, right, bottom]: Sides, angle: number): Sides {
+  const [cos, sin] = [Math.cos(angle * Math.PI / 180), Math.sin(angle * Math.PI / 180)]
+  // How much further it goes that way, which is given along the sides of the box.
+  const that = (x: number, y: number) => (x > 0 ? x * right : -x * left) + (y > 0 ? y * bottom : -y * top)
+  return [that(-cos, sin), that(-sin, -cos), that(cos, -sin), that(sin, cos)]
 }
 
-/** The design with only this layer and what is in it. `size` is how large it is, because what it filled is gone. */
+/**
+ * How far a layer paints beyond its box: its shadows, the head of an arrow, and `ink`, which is what the window has seen
+ * of its letters or its path. Not its blur. The box is the upright one around the layer when it is turned by `angle`,
+ * and that is as far as it is on the canvas if nothing is said.
+ */
+export function beyond(tree: Tree, id: string, { angle = turn(tree, id), ink }: { angle?: number; ink?: Sides } = {}): Sides {
+  const { node } = tree.branches.get(id)!, all: Sides[] = [[0, 0, 0, 0]]
+  // A blur is as wide in every direction.
+  if ('shadows' in node) for (const { x, y, blur, spread } of node.shadows) all.push(turned([spread - x, spread - y, spread + x, spread + y], angle).map((side) => side + blur) as Sides)
+  if (node.type === 'line') {
+    const thick = resolve(tree.tokens, node.strokeWidth) as number, over = (head(thick).h - thick) / 2
+    all.push(turned([0, over, 0, over], angle))
+  }
+  if (ink) all.push(turned(ink, angle))
+  return [0, 1, 2, 3].map((side) => Math.max(...all.map((sides) => sides[side]!))) as Sides
+}
+
+/** The design with only this layer and what is in it, at the start of the canvas. `size` is how large it is, because what it filled is gone. */
 export function alone(tree: Tree, id: string, size: { w: number; h: number }): Tree {
   const { node } = tree.branches.get(id)!, nodes = Object.fromEntries([...tree.branches].map(([id, { node }]) => [id, node]))
   const filled = { ...(node.w === 'fill' && { w: size.w }), ...('h' in node && node.h === 'fill' && { h: size.h }) }
-  return grow({ version: 8, name: '', tokens: tree.tokens, textStyles: tree.styles, roots: [id], nodes: { ...nodes, [id]: { ...node, ...filled } } } as Doc)
+  return grow({ version: 8, name: '', tokens: tree.tokens, textStyles: tree.styles, roots: [id], nodes: { ...nodes, [id]: { ...node, ...filled, x: 0, y: 0 } } } as Doc)
 }
 
 /** Whether a layer mixes its colors, or a frame around it does. */

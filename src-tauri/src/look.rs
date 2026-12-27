@@ -57,6 +57,8 @@ struct Job {
     doc: Doc,
     view: View,
     measured: Option<Measured>,
+    /// How light each pixel is with white behind the design, for a picture that is taken over black after that.
+    over_white: Option<Vec<u8>>,
     done: Sender<Result<Made, String>>,
 }
 
@@ -144,6 +146,8 @@ pub struct Task {
     /// Only this one is in the picture, without what is around it.
     alone: Option<String>,
     background: &'static str,
+    /// Whether it is for a file, which has no room around the design.
+    file: bool,
     /// Whether to write it as an SVG, for `look_vector`, and not to show it for a picture.
     vector: bool,
 }
@@ -235,6 +239,7 @@ impl Look {
             doc,
             view,
             measured: None,
+            over_white: None,
             done,
         });
         let _closing = Closing {
@@ -336,6 +341,7 @@ pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Tas
                 View::Agent(_) | View::Card => None,
             },
             background: job.view.background(),
+            file: matches!(job.view, View::File(..)),
             vector: matches!(job.view, View::File(_, Export::Svg)),
         })
     })
@@ -404,10 +410,26 @@ pub fn look_words(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) ->
 /// Takes the picture, now that the page shows it.
 #[tauri::command(async)]
 pub fn look_ready(window: WebviewWindow, look: Managed<'_, Look>) -> Result<(), String> {
-    let (crop, layer, done) = look.job(&window, |job| Ok((job.crop()?, job.view.layer(), job.done.clone())))?;
+    let (crop, layer, white, done) = look.job(&window, |job| {
+        Ok((job.crop()?, job.view.layer(), job.over_white.take(), job.done.clone()))
+    })?;
     snapshot(&window, crop, layer, move |pixels| {
+        let pixels = pixels.map(|pixels| match white {
+            Some(white) => pixels.cleared(&white),
+            None => pixels,
+        });
         // Nobody waits any more when it took too long.
         let _ = done.send(pixels.map(Made::Picture));
+    })
+}
+
+/// Keeps what the page shows with white behind the design. It has black there when `look_ready` is called.
+#[tauri::command(async)]
+pub fn look_over_white(window: WebviewWindow, look: Managed<'_, Look>) -> Result<(), String> {
+    let white = small_picture(&window, &look, 1)?.greens();
+    look.job(&window, |job| {
+        job.over_white = Some(white);
+        Ok(())
     })
 }
 
@@ -544,6 +566,25 @@ impl Pixels {
             bytes.extend([*red, *green, *blue, alpha]);
         }
         bytes
+    }
+
+    /// Only the green of each pixel. All of it could be 250 MB.
+    fn greens(&self) -> Vec<u8> {
+        self.data.iter().skip(1).step_by(4).copied().collect()
+    }
+
+    /// The same picture with nothing behind it, when this one has black there and the other one, of which these are the
+    /// greens, has white. Where they are the same, one cannot see through it.
+    fn cleared(mut self, white: &[u8]) -> Self {
+        for (pixel, white) in self.data.as_chunks_mut::<4>().0.iter_mut().zip(white) {
+            let [blue, green, red, alpha] = pixel;
+            // No color can be more than its opacity, which a rounded one could.
+            *alpha = (u8::MAX - white.saturating_sub(*green))
+                .max(*blue)
+                .max(*green)
+                .max(*red);
+        }
+        self
     }
 
     fn png(self) -> Result<Vec<u8>, String> {
@@ -708,6 +749,26 @@ mod tests {
             [128, 0, 0, 128],
             "as the page expects it"
         );
+    }
+
+    /// Nothing, red at half strength, and solid blue.
+    #[test]
+    fn a_picture_over_white_and_one_over_black_make_one_with_nothing_behind_it() {
+        let over = |behind: f64| {
+            let page = ImageSurface::create(Format::ARgb32, 3, 1).expect("creates");
+            let context = Context::new(&page).expect("draws");
+            context.set_source_rgb(behind, behind, behind);
+            context.paint().expect("paints");
+            for (x, color, opacity) in [(1.0, [1.0, 0.0, 0.0], 0.5), (2.0, [0.0, 0.0, 1.0], 1.0)] {
+                context.set_source_rgba(color[0], color[1], color[2], opacity);
+                context.rectangle(x, 0.0, 1.0, 1.0);
+                context.fill().expect("fills");
+            }
+            let (x, y, w, h, scale) = (0.0, 0.0, 3.0, 1.0, 1.0);
+            Pixels::cut(Surface::clone(&page), Crop { x, y, w, h, scale }, Layer::Clear).expect("cuts")
+        };
+        let clear = over(0.0).cleared(&over(1.0).greens());
+        assert_eq!(clear.data, [0, 0, 0, 0, 0, 0, 128, 128, 255, 0, 0, 255]);
     }
 
     #[test]

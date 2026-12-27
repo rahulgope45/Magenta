@@ -7,15 +7,15 @@ import type { Node } from './generated/Node.ts'
 import { even, line } from './gradient.ts'
 import { bounds } from './group.ts'
 import { letters, resolve } from './token.ts'
-import { beyond, type Branch, type Tree } from './tree.ts'
+import { beyond, type Branch, type Sides, type Tree } from './tree.ts'
 
 // Writes a design as an SVG that other programs can edit: a rectangle is a rectangle, and a text is a text. Only the window
 // knows where things are, so look.tsx measures them first.
 
 /** Words of a text that are next to each other and look the same. `y` is the line they stand on. */
 export type Run = { x: number; y: number; words: string; look?: Look }
-/** Where a layer is in the one around it, before it is turned. `letters` is what a gradient of a text belongs to. */
-export type Placed = Box & { runs?: Run[]; letters?: Box }
+/** Where a layer is in the one around it, before it is turned. `letters` is what a gradient of a text belongs to, and `ink` is how far letters or lines reach outside the box. */
+export type Placed = Box & { runs?: Run[]; letters?: Box; ink?: Sides }
 /** A picture as a `data:` address, and how large it is. */
 export type Photo = { data: string; w: number; h: number }
 
@@ -46,6 +46,8 @@ function together(attributes: Attributes, inside: Element[]): Element[] {
   return [!rest.length && free && !own.id ? { ...only, attributes: { ...attributes, ...own } } : make('g', attributes, inside)]
 }
 
+/** Not rounded to a number of decimals: something large can be made a thousand times smaller. */
+const scaled = (...by: number[]) => `scale(${by.map((n) => String(Number(n.toPrecision(8)))).join(' ')})`
 const translate = (x: number, y: number) => (x || y ? [`translate(${rounded(x)} ${rounded(y)})`] : [])
 const listed = (steps: string[]) => steps.join(' ') || undefined
 
@@ -82,7 +84,7 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
     }
     const stops = even(tokens, fill.stops).map(({ at, color }) => make('stop', { offset: at, ...paint('stop', color, box) })), units = { gradientUnits: 'userSpaceOnUse' }
     if (fill.type === 'radial') {
-      const place = `translate(${rounded(box.x + fill.x * box.w)} ${rounded(box.y + fill.y * box.h)}) scale(${rounded(fill.radius * box.w)} ${rounded(fill.radius * box.h)})`
+      const place = `translate(${rounded(box.x + fill.x * box.w)} ${rounded(box.y + fill.y * box.h)}) ${scaled(fill.radius * box.w, fill.radius * box.h)}`
       return { [name]: refer('paint', make('radialGradient', { ...units, cx: 0, cy: 0, r: 1, gradientTransform: place }, stops)) }
     }
     const [[x1, y1], [x2, y2]] = line(fill.angle, box.w, box.h)
@@ -94,7 +96,7 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
   }
   /** All that is painted of a layer, in its own place. */
   const reach = ({ node, children }: Branch): Box => {
-    const { w, h } = placed[node.id]!, more = beyond(tree, node.id) + SOFT * node.blur
+    const { w, h, ink } = placed[node.id]!, more = Math.max(...beyond(tree, node.id, { angle: 0, ink })) + SOFT * node.blur
     const inside = children.filter(({ node }) => placed[node.id]).map((child) => {
       const { x, y, w, h } = placed[child.node.id]!, all = reach(child)
       return { ...all, x: x + all.x, y: y + all.y, rotation: child.node.rotation, middle: { x: x + w / 2, y: y + h / 2 } }
@@ -119,7 +121,7 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
     const left = x * w + ((w - wide) * x - x * w) * zoom, top = y * h + ((h - high) * y - y * h) * zoom
     const place = { x: left, y: top, width: wide * zoom, height: high * zoom }, source = { href: found.data, preserveAspectRatio: 'none' }
     const image = many.has(file)
-      ? make('use', { href: `#${define('photo', make('image', { width: found.w, height: found.h, ...source }))}`, transform: listed([...translate(left, top), `scale(${rounded(scale * zoom)})`]) })
+      ? make('use', { href: `#${define('photo', make('image', { width: found.w, height: found.h, ...source }))}`, transform: listed([...translate(left, top), scaled(scale * zoom)]) })
       : make('image', { ...place, ...source })
     const fits = !radius && Math.abs(place.width - w) < 0.01 && Math.abs(place.height - h) < 0.01
     return fits ? [image] : [make('g', { 'clip-path': refer('clip', make('clipPath', {}, [frame])) }, [image])]
@@ -138,8 +140,8 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
       return [painted(shape(round, wide, high, radius && Math.max(0, radius + spread), 0, place), { ...paint('fill', color, all), ...(blur && { filter: soft(blur / 2, all) }) })]
     })
     // As in CSS, a shadow is not seen through its layer.
-    const { x, y, w: wide, h: high } = { x: -beyond(tree, node.id) * 2, y: -beyond(tree, node.id) * 2, w: w + beyond(tree, node.id) * 4, h: h + beyond(tree, node.id) * 4 }
-    const around = () => refer('clip', make('clipPath', {}, [make('path', { 'clip-rule': 'evenodd', d: outline(x, y, wide, high, 0, 0) + outline(0, 0, w, h, round ? w / 2 : radius, round ? h / 2 : radius) })]))
+    const far = 2 * Math.max(...beyond(tree, node.id, { angle: 0 }))
+    const around = () => refer('clip', make('clipPath', {}, [make('path', { 'clip-rule': 'evenodd', d: outline(-far, -far, w + 2 * far, h + 2 * far, 0, 0) + outline(0, 0, w, h, round ? w / 2 : radius, round ? h / 2 : radius) })]))
     const under = !shadows.length || solid ? shadows : [make('g', { 'clip-path': around() }, shadows)]
     const fill = node.fill === undefined ? [] : [painted(shape(round, w, h, radius), paint('fill', node.fill, box))]
     const thick = resolve(tokens, node.strokeWidth) as number
@@ -168,7 +170,7 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
   const icon = (node: Of<'vector'>, { w, h }: Placed): Element[] => {
     const [left, top, wide, high] = node.viewBox, scale = Math.min(w / wide, h / high), box = { x: left, y: top, w: wide, h: high }
     if (node.fill === undefined && node.stroke === undefined) return []
-    const steps = [...translate((w - wide * scale) / 2, (h - high * scale) / 2), ...(Math.abs(scale - 1) > 1e-4 ? [`scale(${rounded(scale)})`] : []), ...translate(-left, -top)]
+    const steps = [...translate((w - wide * scale) / 2, (h - high * scale) / 2), ...(Math.abs(scale - 1) > 1e-4 ? [scaled(scale)] : []), ...translate(-left, -top)]
     return [make('path', {
       transform: listed(steps), d: node.path, ...(node.fill === undefined ? { fill: 'none' } : paint('fill', node.fill, box)), 'fill-rule': node.fillRule === 'evenodd' ? 'evenodd' : undefined,
       ...(node.stroke !== undefined && { ...paint('stroke', node.stroke, box), 'stroke-width': resolve(tokens, node.strokeWidth) }),
@@ -199,7 +201,7 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
       else parts = [...under, ...own, ...cut(all)]
       if (typeof node.clip === 'object') {
         const { path, viewBox: [left, top, wide, high] } = node.clip
-        parts = together({ 'clip-path': refer('clip', make('clipPath', {}, [make('path', { d: path, transform: listed([`scale(${rounded(w / wide)} ${rounded(h / high)})`, ...translate(-left, -top)]) })])) }, parts)
+        parts = together({ 'clip-path': refer('clip', make('clipPath', {}, [make('path', { d: path, transform: listed([scaled(w / wide, h / high), ...translate(-left, -top)]) })])) }, parts)
       }
     }
     // What blends in it stops at its edge in CSS, and SVG has to be told.
