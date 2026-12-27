@@ -176,11 +176,15 @@ export function Canvas(props: Props) {
     world.current!.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`
     percent.current!.textContent = `${Math.round(zoom * 100)}%`
     const marks = [outline.current!, hint.current!, ...others.current!.children as unknown as HTMLElement[]], all = marks.length > 2 ? elements() : null
-    for (const box of marks) {
+    // All of them are measured before any is placed. WebKit would work out the whole layout again for each.
+    const b = canvas.current!.getBoundingClientRect(), places = marks.map((box) => {
       const id = box.dataset.for, target = id && (all ? all.get(id) : element(id))
-      box.hidden = !target
-      if (!target) continue
-      const a = upright(target, id), b = canvas.current!.getBoundingClientRect()
+      return target ? upright(target, id) : null
+    })
+    for (const [i, box] of marks.entries()) {
+      const a = places[i]
+      box.hidden = !a
+      if (!a) continue
       Object.assign(box.style, { left: `${a.x - b.x}px`, top: `${a.y - b.y}px`, width: `${a.w}px`, height: `${a.h}px`, rotate: `${a.angle}deg` })
       // Three handles fit from here, so a text of one line still has one for its width.
       box.toggleAttribute('data-narrow', a.w < 20)
@@ -191,7 +195,7 @@ export function Canvas(props: Props) {
     const target = selected && element(selected)
     aimed.current.hidden = !fill || !target
     if (!node || !fill || !target) return
-    const whole = upright(target, selected), box = area(node, whole), b = canvas.current!.getBoundingClientRect(), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
+    const whole = upright(target, selected), box = area(node, whole), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
     const [from, to] = ends(fill, box.w, box.h).map(([x, y]) => {
       const at = around({ x: box.x + x, y: box.y + y }, middle(whole), whole.angle)
       return [at.x - b.x, at.y - b.y]

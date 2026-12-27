@@ -19,6 +19,9 @@ const MAX_READ_HEAD: usize = 1_000;
 /// How much of that the selection can take. A box can select every layer there is.
 const MAX_SELECTED: usize = 600;
 
+/// The most operations an agent can send at once: enough for a whole screen, and small enough to answer quickly.
+const MAX_OPS: usize = 500;
+
 /// One folder, and at most one open design. Errors are messages for the user.
 pub struct State {
     path: PathBuf,
@@ -287,6 +290,9 @@ impl State {
                 Err(another_is_open(&design, &name))
             }
             Request::Edit { ops, .. } => {
+                if let Some(count) = ops.as_array().map(Vec::len).filter(|count| *count > MAX_OPS) {
+                    return Err(format!("Send at most {MAX_OPS} operations per batch; got {count}"));
+                }
                 self.edit(ops)?;
                 let count = self.session.as_ref().map_or(0, |session| session.doc().node_count());
                 let nodes = if count == 1 { "node" } else { "nodes" };
@@ -743,6 +749,25 @@ mod tests {
         state.select(vec!["a".to_owned()]);
         state.open("Brand").expect("opens again");
         assert_eq!(selected(state), json!([]));
+    }
+
+    /// A person can group every layer of a page at once.
+    #[test]
+    fn only_an_agent_has_a_limit_for_one_batch() {
+        let mut scratch = Scratch::new("agent-batch");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        let ops = |count: usize| {
+            let node = |n| json!({ "op": "create", "node": { "id": format!("n{n}"), "name": "A", "type": "shape" } });
+            json!((0..count).map(node).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            state.answer(agent_edit("Brand", ops(501))),
+            Err("Send at most 500 operations per batch; got 501".to_owned())
+        );
+        state.answer(agent_edit("Brand", ops(500))).expect("fits");
+        state.undo().expect("undoes");
+        state.edit_by_hand(ops(1_200)).expect("a person has no limit");
     }
 
     /// A box can select every layer, and the answer has to stay small enough for the design itself.

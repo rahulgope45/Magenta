@@ -15,9 +15,6 @@ use serde::{
 use serde_json::{Map, Value};
 use std::{collections::BTreeSet, sync::Arc};
 
-/// Enough for a whole screen, and small enough to answer quickly.
-const MAX_OPS: usize = 500;
-
 /// Properties with an operation of their own, or none at all.
 const FIXED: [&str; 3] = ["id", "type", "children"];
 
@@ -142,17 +139,14 @@ pub fn parse_ops(json: Value) -> Result<Vec<Op>, EditError> {
     let Value::Array(items) = json else {
         return Err(EditError::Batch("Send a list of operations".to_owned()));
     };
-    match items.len() {
-        0 => Err(EditError::Batch("Send at least one operation".to_owned())),
-        1..=MAX_OPS => items
-            .into_iter()
-            .enumerate()
-            .map(|(index, item)| parse_op(index, item))
-            .collect(),
-        count => Err(EditError::Batch(format!(
-            "Send at most {MAX_OPS} operations per batch; got {count}"
-        ))),
+    if items.is_empty() {
+        return Err(EditError::Batch("Send at least one operation".to_owned()));
     }
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| parse_op(index, item))
+        .collect()
 }
 
 fn parse_op(index: usize, json: Value) -> Result<Op, EditError> {

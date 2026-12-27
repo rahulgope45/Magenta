@@ -1,6 +1,6 @@
 # 10C: Selecting several layers and grouping them
 
-**State:** approved on 2026-12-27. It works as in Figma: anything of our own would confuse people and agents.
+**State:** built on 2026-12-27, see [decision 34](../decisions.md#34-groups-and-selecting-several-layers-2026-12-27). It works as in Figma: anything of our own would confuse people and agents.
 
 **Goal:** a label on a rectangle moves with it, and a change can be made to several layers at once.
 

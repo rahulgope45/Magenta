@@ -232,6 +232,22 @@ Two new types of layer, `shape` and `line`, and a bar to draw them, frames, text
 |---|---|
 | 350 MB with 500 simple layers | 294 MB twice, and 293 MB twice before this stage, in turn. 299 MB when 300 of them are shapes and lines |
 
+## 34. Groups and selecting several layers (2026-12-27)
+A new type of layer, `group`. The format is version 8; older files open, and are written as version 8 at the next change. See the [plan](plans/10c-grouping.md).
+
+- **It works as in Figma** (the user's decision). Rules of our own would confuse people and agents.
+- **A type of its own,** and not a frame with a mark: a fill or a layout on a group is refused, with a message that says what it has.
+- **The window measures the box of a group.** Only WebKit knows how large a text is. `fitted` in `group.ts` adds to each change by hand what makes the groups around it fit, in the same batch, so it is one undo step. For that it works out in the window how the design will be. Rust still does the operations for real.
+- **After a change by an agent the box can be off,** because the agent does not know the size of a text either. So the outline, the picture and the checks use what is in the group, not its box.
+- **Agents read `selected` as a list,** at most 600 characters of it, because a box can select every layer.
+- **Only agents have a limit of 500 operations in a batch.** Grouping 400 layers takes 801.
+- **The schema for agents may be 13,500 characters,** from 12,500.
+
+| Limit | Result in the finished app |
+|---|---|
+| 350 MB with 500 simple layers | 295 MB, and 296 MB before this stage. With shapes and lines 301 MB, and 297 MB before. One run of each |
+| 60 frames a second with 400 layers selected | Median 17 ms for drawing the box, dragging the layers, and dragging and resizing their group; 95% under 21 ms |
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 
