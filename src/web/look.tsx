@@ -7,8 +7,10 @@ import type { Drawn } from './generated/Drawn.ts'
 import { blurred, clear, grown, rounds, shrink } from './glass.ts'
 import { measure } from './measure.ts'
 import { NodeView } from './NodeView.tsx'
+import { place } from './place.ts'
 import './fonts.css'
 import './styles.css'
+import { svg, type Photo } from './svg.ts'
 import { alone, beyond, blends, grow, softness, type Tree } from './tree.ts'
 
 // The page of the hidden window that draws one picture, for an agent, the list of designs or a file. src-tauri/src/look.rs opens and closes it.
@@ -16,8 +18,8 @@ import { alone, beyond, blends, grow, softness, type Tree } from './tree.ts'
 /** How far a layer paints outside its box, also with the blur of it and of the frames around it. */
 const spread = (tree: Tree, id: string): number => beyond(tree, id) + 2 * softness(tree, id)
 
-/** What to draw: only one layer if it is exported alone, and what is behind the design. */
-type Task = { doc: Doc; alone: string | null; background: string }
+/** What to draw: only one layer if it is exported alone, what is behind the design, and whether it becomes an SVG. */
+type Task = { doc: Doc; alone: string | null; background: string; vector: boolean }
 
 /** How many times smaller the picture is that shows what is behind words. */
 const SMALLER = 2
@@ -89,6 +91,17 @@ function pane(el: HTMLElement, pixels: ImageData, picture: HTMLElement): HTMLEle
   return box
 }
 
+/** The photos in the design, with all that is in them. One that is missing is left out. */
+async function photos(tree: Tree, world: HTMLElement): Promise<Record<string, Photo>> {
+  const found: Record<string, Photo> = {}
+  for (const { node } of tree.branches.values()) {
+    const img = node.type === 'frame' && node.picture && world.querySelector<HTMLImageElement>(`[data-id="${node.id}"] > .photo img`)
+    if (!img || !img.naturalWidth || found[node.picture!.file]) continue
+    found[node.picture!.file] = { data: await invoke<string>('look_photo', { file: node.picture!.file }), w: img.naturalWidth, h: img.naturalHeight }
+  }
+  return found
+}
+
 async function look() {
   const task = await invoke<Task>('look_design')
   const picture = document.getElementById('picture')!, world = document.getElementById('world')!
@@ -113,6 +126,10 @@ async function look() {
   await Promise.all([document.fonts.ready, ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
   const drawing = measure()
   const { crop, unclear } = await invoke<{ crop: Crop; unclear: string[] }>('look_measured', { drawing, beyond: Object.fromEntries([...tree.branches.keys()].map((id) => [id, beyond(tree, id)])) })
+  if (task.vector) {
+    await invoke('look_vector', { text: svg(tree, crop, place(tree, world), await photos(tree, world)) })
+    return
+  }
   await frost(tree, drawing, picture, crop)
   if (unclear.length) {
     // Without these words, to see what is behind them. All at once, because they seldom lie over each other.

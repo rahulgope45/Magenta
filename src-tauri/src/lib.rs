@@ -86,6 +86,8 @@ pub fn run() {
             look::look_behind,
             look::look_words,
             look::look_ready,
+            look::look_vector,
+            look::look_photo,
             look::look_failed,
         ])
         .register_asynchronous_uri_scheme_protocol("picture", |context, request, responder| {

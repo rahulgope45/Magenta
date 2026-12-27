@@ -99,6 +99,13 @@ const MAX_EXPORT_SIDE: f64 = 32_000.0;
 pub type Beyond = BTreeMap<String, f64>;
 
 impl Area {
+    /// All of it, as large as in the design.
+    #[must_use]
+    pub fn whole(self) -> Crop {
+        let Self { x, y, w, h } = self;
+        Crop { x, y, w, h, scale: 1.0 }
+    }
+
     /// A picture of this part, `scale` times as large.
     ///
     /// # Errors
@@ -110,9 +117,8 @@ impl Area {
             w * h <= MAX_EXPORT && w.max(h) <= MAX_EXPORT_SIDE
         };
         if fits(scale) {
-            let Self { x, y, w, h } = self;
             let scale = f64::from(scale);
-            return Ok(Crop { x, y, w, h, scale });
+            return Ok(Crop { scale, ..self.whole() });
         }
         let (w, h) = size(scale);
         let advice = (1..scale).rev().find(|scale| fits(*scale)).map_or_else(

@@ -114,12 +114,7 @@ pub fn answer_preview(app: AppHandle, request: &Request<Vec<u8>>, responder: Uri
 fn response(picture: Result<Vec<u8>, String>) -> Response<Vec<u8>> {
     match picture {
         Ok(bytes) => {
-            // What it is, whatever its name says: the small copy of a WebP is not one.
-            let kind = if bytes.starts_with(b"\x89PNG") {
-                "image/png"
-            } else {
-                "image/jpeg"
-            };
+            let kind = kind(&bytes);
             let mut response = Response::new(bytes);
             response
                 .headers_mut()
@@ -131,6 +126,15 @@ fn response(picture: Result<Vec<u8>, String>) -> Response<Vec<u8>> {
             *response.status_mut() = StatusCode::NOT_FOUND;
             response
         }
+    }
+}
+
+/// What a small copy is, whatever its name says: that of a WebP is not one.
+pub fn kind(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"\x89PNG") {
+        "image/png"
+    } else {
+        "image/jpeg"
     }
 }
 

@@ -16,3 +16,14 @@ export function silhouette(thick: number, start: boolean, end: boolean): string 
     ...(start ? [`${long} ${under}`, `${long} 100%`] : [`0px ${under}`]),
   ].join(', ')})`
 }
+
+/** The same outline in pixels, for a file. The line itself is from 0 to `thick`, and the heads reach outside that. */
+export function points(long: number, thick: number, start: boolean, end: boolean): { x: number; y: number }[] {
+  const { w, h } = head(thick), room = Math.min(w, start && end ? long / 2 : long), back = long - room
+  const middle = thick / 2, top = middle - h / 2, bottom = middle + h / 2, at = (x: number, y: number) => ({ x, y })
+  return [
+    ...(start ? [at(0, middle), at(room, top), at(room, 0)] : [at(0, 0)]),
+    ...(end ? [at(back, 0), at(back, top), at(long, middle), at(back, bottom), at(back, thick)] : [at(long, 0), at(long, thick)]),
+    ...(start ? [at(room, thick), at(room, bottom)] : [at(0, thick)]),
+  ]
+}

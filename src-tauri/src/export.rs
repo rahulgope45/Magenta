@@ -22,6 +22,7 @@ use webkit2gtk::glib;
 pub enum Format {
     Png,
     Jpeg,
+    Svg,
 }
 
 impl Format {
@@ -30,6 +31,7 @@ impl Format {
         match self {
             Self::Png => &["png"],
             Self::Jpeg => &["jpg", "jpeg"],
+            Self::Svg => &["svg"],
         }
     }
 }
@@ -43,7 +45,7 @@ const MAX_SCALE: u8 = 4;
 /// File systems allow 255 bytes, and the ending and a temporary name need some.
 const MAX_NAME: usize = 100;
 
-/// Draws a node, or everything, and saves it where the user wants it. Answers with that place, or with nothing if the user
+/// Draws a node, or everything, and saves it where the user wants it. The scale of an SVG makes no difference. Answers with that place, or with nothing if the user
 /// changed their mind.
 ///
 /// It is drawn first, so that whatever goes wrong is said before the user chooses a place. On a thread of its own: see
@@ -63,6 +65,7 @@ pub async fn export_design(
         let kind = match format {
             Format::Png => Export::Png(scale),
             Format::Jpeg => Export::Jpeg(scale),
+            Format::Svg => Export::Svg,
         };
         let bytes = app.state::<Look>().export(&app, sight, kind)?;
         let Some(path) = ask(&app, &name, format)? else {
@@ -194,6 +197,7 @@ mod tests {
         assert_eq!(of("/a/Page.JPEG", Format::Jpeg), "/a/Page.JPEG");
         assert_eq!(of("/a/Page", Format::Jpeg), "/a/Page.jpg");
         assert_eq!(of("/a/v1.2", Format::Png), "/a/v1.2.png");
+        assert_eq!(of("/a/Logo", Format::Svg), "/a/Logo.svg");
         assert_eq!(of("/a/Page.png", Format::Jpeg), "/a/Page.png.jpg");
     }
 }

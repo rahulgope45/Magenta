@@ -3,15 +3,20 @@
 //! Hidden, so that the user sees nothing of it, and a window of its own, because the canvas shows only a part of the
 //! design at the size the user chose. It can take 175 MB, so there is never more than one.
 
-use crate::{MAIN, state::Sight};
+use crate::{
+    MAIN,
+    pictures::{kind, shrink},
+    state::Sight,
+};
 use cairo::{Context, Extend, Format, ImageSurface};
 use gdk_pixbuf::{Colorspace, Pixbuf};
 use magenta_agent::{Answer, Reply};
 use magenta_core::{Area, Beyond, Crop, Doc, Drawing, Findings, Id};
+use magenta_store::Pictures;
 use serde::Serialize;
 use std::{
     sync::{
-        Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
         mpsc::{self, Sender},
     },
@@ -52,7 +57,14 @@ struct Job {
     doc: Doc,
     view: View,
     measured: Option<Measured>,
-    done: Sender<Result<Pixels, String>>,
+    done: Sender<Result<Made, String>>,
+}
+
+/// What the page made of a design.
+enum Made {
+    Picture(Pixels),
+    /// The text of an SVG.
+    Vector(String),
 }
 
 /// What the picture is for.
@@ -71,6 +83,8 @@ enum View {
 pub enum Export {
     Png(u8),
     Jpeg(u8),
+    /// It has no size of its own: it is drawn as large as one wants.
+    Svg,
 }
 
 impl View {
@@ -78,7 +92,7 @@ impl View {
     fn background(&self) -> &'static str {
         match self {
             Self::Agent(_) | Self::Card => "#ecece8",
-            Self::File(_, Export::Png(_)) => "transparent",
+            Self::File(_, Export::Png(_) | Export::Svg) => "transparent",
             // It has nothing to see through.
             Self::File(_, Export::Jpeg(_)) => "#ffffff",
         }
@@ -130,6 +144,8 @@ pub struct Task {
     /// Only this one is in the picture, without what is around it.
     alone: Option<String>,
     background: &'static str,
+    /// Whether to write it as an SVG, for `look_vector`, and not to show it for a picture.
+    vector: bool,
 }
 
 struct Measured {
@@ -172,7 +188,7 @@ impl Job {
 impl Look {
     /// Draws a design and says what may be wrong with it. Waits for its turn, and for the window.
     pub fn take(&self, app: &AppHandle, sight: Sight) -> Reply {
-        let (pixels, measured) = self.draw(app, sight.doc, View::Agent(sight.id))?;
+        let (pixels, measured) = self.picture(app, sight.doc, View::Agent(sight.id))?;
         let checked = measured.checked.ok_or_else(|| failed("it was not checked"))?;
         let seen = Seen {
             design: sight.design.as_str(),
@@ -187,21 +203,29 @@ impl Look {
 
     /// Draws a design for the list, as a PNG.
     pub fn card(&self, app: &AppHandle, doc: Doc) -> Result<Vec<u8>, String> {
-        let (pixels, _) = self.draw(app, doc, View::Card)?;
+        let (pixels, _) = self.picture(app, doc, View::Card)?;
         pixels.png().map_err(|e| failed(&e))
     }
 
     /// Draws a design, or one node of it, as a file.
     pub fn export(&self, app: &AppHandle, sight: Sight, export: Export) -> Result<Vec<u8>, String> {
-        let (pixels, _) = self.draw(app, sight.doc, View::File(sight.id, export))?;
-        match export {
-            Export::Png(_) => pixels.png(),
-            Export::Jpeg(_) => pixels.jpeg(),
+        let (made, _) = self.draw(app, sight.doc, View::File(sight.id, export))?;
+        match (made, export) {
+            (Made::Vector(text), _) => Ok(text.into_bytes()),
+            (Made::Picture(pixels), Export::Jpeg(_)) => pixels.jpeg(),
+            (Made::Picture(pixels), Export::Png(_) | Export::Svg) => pixels.png(),
         }
         .map_err(|e| failed(&e))
     }
 
-    fn draw(&self, app: &AppHandle, doc: Doc, view: View) -> Result<(Pixels, Measured), String> {
+    fn picture(&self, app: &AppHandle, doc: Doc, view: View) -> Result<(Pixels, Measured), String> {
+        match self.draw(app, doc, view)? {
+            (Made::Picture(pixels), measured) => Ok((pixels, measured)),
+            (Made::Vector(_), _) => Err(failed("it is not a picture")),
+        }
+    }
+
+    fn draw(&self, app: &AppHandle, doc: Doc, view: View) -> Result<(Made, Measured), String> {
         let _turn = self.wait_for_turn(TURN_TIME)?;
         let time = view.time();
         let label = format!("{LABEL}{}", self.count.fetch_add(1, Ordering::Relaxed));
@@ -231,15 +255,15 @@ impl Look {
             // Closed while this window opened, so nobody else would close it.
             return Err(failed("it is closing"));
         }
-        let Ok(pixels) = drawn.recv_timeout(time) else {
+        let Ok(made) = drawn.recv_timeout(time) else {
             if let Some(window) = app.get_webview_window(&label) {
                 end_page(&window);
             }
             return Err(TOO_SLOW.to_owned());
         };
-        let pixels = pixels?;
+        let made = made?;
         let measured = lock(&self.job).as_mut().and_then(|job| job.measured.take());
-        Ok((pixels, measured.ok_or_else(|| failed("it was not measured"))?))
+        Ok((made, measured.ok_or_else(|| failed("it was not measured"))?))
     }
 
     /// Refuses a turn that comes later than `limit`, so a line of slow pictures ends as soon as nobody waits for them.
@@ -312,6 +336,7 @@ pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Tas
                 View::Agent(_) | View::Card => None,
             },
             background: job.view.background(),
+            vector: matches!(job.view, View::File(_, Export::Svg)),
         })
     })
 }
@@ -333,10 +358,13 @@ pub fn look_measured(
             (crop, Some(Checked { findings, drawing }))
         }
         View::Card => (doc.card(&drawing).map_err(|e| e.to_string())?, None),
-        View::File(id, Export::Png(scale) | Export::Jpeg(scale)) => {
+        View::File(id, export) => {
             let area = doc.exported(id.as_deref(), &drawing, &beyond);
             let area = area.map_err(|_| NOTHING_TO_SEE.to_owned());
-            let crop = area.and_then(|area| area.picture(scale));
+            let crop = area.and_then(|area| match export {
+                Export::Png(scale) | Export::Jpeg(scale) => area.picture(scale),
+                Export::Svg => Ok(area.whole()),
+            });
             // Said as it is. What the page says goes behind "could not draw this".
             let crop = crop.inspect_err(|error| {
                 let _ = look.job(&window, |job| {
@@ -377,7 +405,25 @@ pub fn look_words(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) ->
 #[tauri::command(async)]
 pub fn look_ready(window: WebviewWindow, look: Managed<'_, Look>) -> Result<(), String> {
     let (crop, layer, done) = look.job(&window, |job| Ok((job.crop()?, job.view.layer(), job.done.clone())))?;
-    snapshot(&window, crop, layer, done)
+    snapshot(&window, crop, layer, move |pixels| {
+        // Nobody waits any more when it took too long.
+        let _ = done.send(pixels.map(Made::Picture));
+    })
+}
+
+/// Takes the text of an SVG.
+#[tauri::command(async)]
+pub fn look_vector(window: WebviewWindow, look: Managed<'_, Look>, text: String) -> Result<(), String> {
+    look.job(&window, |job| {
+        job.done.send(Ok(Made::Vector(text))).map_err(|e| e.to_string())
+    })
+}
+
+/// A picture of the design as an address that holds all of it, for in an SVG.
+#[tauri::command(async)]
+pub fn look_photo(pictures: Managed<'_, Arc<Pictures>>, file: String) -> Result<String, String> {
+    let bytes = pictures.small(&file, shrink).map_err(|e| e.to_string())?;
+    Ok(format!("data:{};base64,{}", kind(&bytes), glib::base64_encode(&bytes)))
 }
 
 /// What the page shows so far, as the width of the picture and its pixels: red, green, blue and alpha. The page puts it
@@ -391,7 +437,10 @@ fn small_picture(window: &WebviewWindow, look: &Look, shrink: u8) -> Result<Pixe
     let (mut crop, layer) = look.job(window, |job| Ok((job.crop()?, job.view.layer())))?;
     crop.scale /= f64::from(shrink.max(1));
     let (done, drawn) = mpsc::channel();
-    snapshot(window, crop, layer, done)?;
+    snapshot(window, crop, layer, move |pixels| {
+        // As above.
+        let _ = done.send(pixels);
+    })?;
     drawn.recv_timeout(DRAW_TIME).map_err(|_| TOO_SLOW.to_owned())?
 }
 
@@ -400,14 +449,12 @@ fn snapshot(
     window: &WebviewWindow,
     crop: Crop,
     layer: Layer,
-    done: Sender<Result<Pixels, String>>,
+    done: impl FnOnce(Result<Pixels, String>) + Send + 'static,
 ) -> Result<(), String> {
     let take = move |view: tauri::webview::PlatformWebview| {
         let taken = move |surface: Result<cairo::Surface, glib::Error>| {
             let pixels = surface.map_err(|e| failed(&e.to_string()));
-            // Nobody waits any more when it took too long.
-            let _ = done
-                .send(pixels.and_then(|surface| Pixels::cut(surface, crop, layer).map_err(|e| failed(&e.to_string()))));
+            done(pixels.and_then(|surface| Pixels::cut(surface, crop, layer).map_err(|e| failed(&e.to_string()))));
         };
         let region = SnapshotRegion::FullDocument;
         view.inner()
