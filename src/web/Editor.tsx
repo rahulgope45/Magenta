@@ -266,7 +266,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
           // Emptied, so that the same file can be chosen again.
           onChange={(e) => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; if (files.length) addPhotos(files) }} />
       </Canvas>
-      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} group={group} ungroup={ungroup} />
+      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} group={group} ungroup={ungroup} />
     </div>
   )
 }

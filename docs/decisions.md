@@ -249,6 +249,22 @@ A new type of layer, `group`. The format is version 8; older files open, and are
 | 350 MB with 500 simple layers | 295 MB, and 296 MB before this stage. With shapes and lines 301 MB, and 297 MB before. One run of each |
 | 60 frames a second with 400 layers selected | Median 17 ms for drawing the box, dragging the layers, and dragging and resizing their group; 95% under 21 ms |
 
+## 35. Export (2026-12-27)
+See [export](features/export.md) and the [plan](plans/10d-export.md).
+
+- **The hidden window that draws for agents also draws the files.** So a file looks like the canvas, and there is one way to draw.
+- **The SVG has real elements,** and not a picture or a web page inside it. Other programs can edit those. The window measures each line of text, because only WebKit knows where lines break.
+- **It is drawn before the save window opens,** so that whatever goes wrong is said before someone chooses a place.
+- **`gtk` is a direct dependency,** only for the save window. It is a part of Tauri already, so nothing new is downloaded.
+- **At most 64 megapixels, and 32,000 px on a side.** WebKit fails at 32,768 px, and each pixel takes 8 bytes while the file is made. An SVG has no limit.
+- **Tests that start a program do not run beside those that check the lock on the folder.** `gdk-pixbuf` starts one to read a picture, and for a moment that holds the lock too. See `turns` in `src-tauri/src/lib.rs`.
+
+| Limit | Result |
+|---|---|
+| 350 MB with 500 simple layers | 296 MB, and 295 MB before. One run of each, in the finished app |
+| Memory for a page of 1920 x 1080 at 4x | At most 203 MB more for a PNG and 327 MB more for a JPEG. All of it is given back. One run of each, in a debug build |
+| Time for that | 2.4 s for a PNG and 5.4 s for a JPEG in the same runs, with the save window |
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

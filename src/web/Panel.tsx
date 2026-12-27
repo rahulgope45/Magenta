@@ -3,14 +3,15 @@ import type { Writing } from './accents.ts'
 import { Accents, type Mark } from './Accents.tsx'
 import type { Painted } from './Canvas.tsx'
 import { Design } from './Design.tsx'
-import type { Change, Fail, Save } from './Editor.tsx'
+import type { Change, Fail, Run, Save } from './Editor.tsx'
+import { Export } from './Export.tsx'
 import { fields } from './fields.ts'
 import { Row } from './Row.tsx'
 import { layoutAround, type Preview, type Tree } from './tree.ts'
 
-type Props = { tree: Tree; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; group: () => void; ungroup: () => void }
+type Props = { tree: Tree; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; run: Run; group: () => void; ungroup: () => void }
 
-export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, group, ungroup }: Props) {
+export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, run, group, ungroup }: Props) {
   const node = selection.length === 1 ? tree.branches.get(selection[0]!)?.node : undefined
   const inside = tree.branches.get(tree.parents.get(node?.id ?? '') ?? '')?.node.type
   const grouped = selection.some((id) => tree.branches.get(id)?.node.type === 'group')
@@ -38,6 +39,7 @@ export const Panel = memo(function Panel({ tree, selection, change, setPreview, 
           )))}
         </div>
       ) : <Design tokens={tree.tokens} styles={tree.styles} save={save} fail={fail} />}
+      {tree.roots.length > 0 && <Export tree={tree} id={node?.id ?? null} hidden={selection.length > 1} run={run} />}
     </aside>
   )
 })

@@ -15,4 +15,4 @@
 - Cargo says where it put the programs, because it can be set to build elsewhere. That is why its output goes to the script.
 - `scripts/install.ts`, decision 31. To try it, give it another home: `HOME=/tmp/home XDG_DATA_HOME= npm run install-app`, with `CARGO_HOME` and `RUSTUP_HOME` set to the real folders.
 - The menu entry is called `magenta.desktop` because the window calls itself `magenta` on Wayland. With another name, the desktop shows no icon for the window.
-- **The icon** was drawn in Magenta: `assets/icon/Magenta icon.json`. `magenta.svg` next to it has the same paths, and `src-tauri/icons/icon.png` was made from that with `rsvg-convert -w 512`. Until Magenta can export, a change to the design has to be copied to the SVG by hand.
+- **The icon** was drawn in Magenta: `assets/icon/Magenta icon.json`. `magenta.svg` next to it has the same paths, and `src-tauri/icons/icon.png` was made from that with `rsvg-convert -w 512`. After a change to the design, export it as SVG to `magenta.svg` and make the icon again.

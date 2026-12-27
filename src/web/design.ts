@@ -47,6 +47,15 @@ export const redo = () => change('redo')
 export const keepPicture = (path: string) => invoke<string>('keep_picture', { path })
 /** The same for one that is not a file. */
 export const keepPasted = (bytes: ArrayBuffer) => invoke<string>('keep_pasted', bytes)
+export type Format = 'png' | 'jpeg' | 'svg'
+/**
+ * Saves one layer, or everything for null, where the user chooses. Answers with that place, or with null if they changed their mind.
+ * It has all changes that were made before, but holds up none while the user chooses.
+ */
+export const exportDesign = async (id: string | null, format: Format, scale: number) => {
+  await inOrder(async () => {})
+  return invoke<string | null>('export_design', { id, format, scale })
+}
 /** Tells agents what is selected. Nothing changes in the design. */
 export const select = (ids: readonly string[]) => change('select', { ids })
 

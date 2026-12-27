@@ -2,7 +2,7 @@
 
 **Goal:** someone without an agent gets a design out of Magenta as a file that others can open.
 
-**State:** agreed with the user on 2026-12-27. Shipped together with the fixes from the second review of grouping.
+**State:** built on 2026-12-27, and agreed with the user on the same day. Shipped together with the fixes from the second review of grouping.
 
 ## What you get
 - An **Export** part at the bottom of the side panel, as in Figma: the format, the size, and an Export button.
