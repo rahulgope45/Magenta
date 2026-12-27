@@ -34,7 +34,8 @@ export const Pages = memo(function Pages({ tree, run, save, fail, tabbing }: Pro
     if (e.key === 'F2') return setNaming({ id, typed: null })
     if (e.key !== 'Delete' && e.key !== 'Backspace') return
     // Only someone who came here with the keyboard means the page.
-    if (pages.length === 1 || !tabbing.current) return
+    // One that is held down takes one page, and not the next ones too.
+    if (pages.length === 1 || !tabbing.current || e.repeat) return
     const at = pages.findIndex((one) => one.id === id), next = pages[at - 1] ?? pages[at + 1]!
     void remove(id).then((worked) => { if (worked) focusOn(next.id) })
   }
@@ -103,9 +104,10 @@ export const Pages = memo(function Pages({ tree, run, save, fail, tabbing }: Pro
           {naming?.id === id ? <Name name={name} label="Page name" typed={naming.typed} done={(...done) => named(id, ...done)} /> : (
             <>
               <button aria-current={id === page ? 'page' : 'false'} title={name}>{name}</button>
+              {/* By the second press of a double-click, the cross of the next page is there. */}
               {pages.length > 1 && (
                 <button className="remove" aria-label={`Delete ${name}`} title="Delete this page. Ctrl+Z brings it back" onDoubleClick={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); void remove(id) }}>
+                  onClick={(e) => { e.stopPropagation(); if (e.detail < 2) void remove(id) }}>
                   <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 4l6 6M10 4l-6 6" /></svg>
                 </button>
               )}

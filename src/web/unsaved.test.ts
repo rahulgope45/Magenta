@@ -49,3 +49,12 @@ test('another page is held back in the same way, in its own words', async () => 
   await assert.rejects(work.save(refused))
   assert.equal(work.objection('page'), null, 'the user was told')
 })
+test('someone who was told about another page is still told before closing', async () => {
+  const work = unsaved()
+  work.closing(true)
+  assert.match(work.objection('page') ?? '', /^This page stays open/)
+  work.closing(true)
+  assert.match(work.objection('close') ?? '', /^Not closed/)
+  work.closing(true)
+  assert.equal(work.objection('close'), null, 'the user was told')
+})
