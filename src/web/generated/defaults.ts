@@ -82,6 +82,7 @@ export const DEFAULTS = {
     "h": "hug",
     "opacity": 1,
     "rotation": 0,
+    "strokeCap": "butt",
     "strokeWidth": 1,
     "w": "hug",
     "x": 0,

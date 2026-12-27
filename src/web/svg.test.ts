@@ -12,13 +12,13 @@ const text = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type:
 /** The drawing without the first line, which has its size. Places are those of the layers, unless others are given. */
 const draw = (nodes: { id: string; x: number; y: number; w: unknown; h?: unknown; children?: string[]; [more: string]: unknown }[], places: Record<string, Partial<Placed>> = {}, photos = {}) => {
   const inside = new Set(nodes.flatMap(({ children }) => children ?? []))
-  const tree = grow({ version: 9, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
+  const tree = grow({ version: 10, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
   const placed = Object.fromEntries(nodes.map(({ id, x, y, w, h }) => [id, { x, y, w: Number(w) || 0, h: Number(h) || 0, ...places[id] }]))
   return svg(tree, { x: -10, y: 5, w: 200, h: 100.5 }, placed, photos).split('\n').slice(1, -2).map((line) => line.trim())
 }
 
 test('the file is as large as what is exported', () => {
-  const file = svg(grow({ version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
+  const file = svg(grow({ version: 10, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
   assert.equal(file, '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100.5" viewBox="-10 5 200 100.5">\n</svg>\n')
 })
 test('a shape is one element that can be edited, in its place', () => {
@@ -86,6 +86,11 @@ test('an icon with a large drawing area gets its exact size', () => {
   assert.match(draw([{ ...vector, viewBox: [0, 0, 60_000, 60_000] }]).join(), /transform="scale\(0\.00026666667\)"/)
   const cut = draw([frame('b', [], { fill: '#FFFFFF', clip: { path: 'M0 0h9v9z', viewBox: [0, 0, 30_000, 30_000] } })])
   assert.ok(cut.some((line) => line.includes('scale(0.0033333333 0.0016666667)')), cut.join('\n'))
+})
+test('round ends of a stroke are in the file, and flat ones are what an SVG has anyway', () => {
+  const line = { ...EVERY, id: 'v', type: 'vector', w: 10, h: 10, path: 'M1 1L9 9', viewBox: [0, 0, 10, 10], fillRule: 'nonzero', stroke: '#000000', strokeWidth: 2 }
+  assert.match(draw([{ ...line, strokeCap: 'round' }]).join(), /stroke-linecap="round" stroke-linejoin="round"/)
+  assert.doesNotMatch(draw([{ ...line, strokeCap: 'butt' }]).join(), /stroke-line/)
 })
 test('the blur of an icon has room for a stroke outside its box', () => {
   const vector = { ...EVERY, id: 'v', type: 'vector', w: 24, h: 24, path: 'M0 0H24V24H0Z', viewBox: [0, 0, 24, 24], fillRule: 'nonzero', stroke: '#000000', strokeWidth: 20, blur: 1 }

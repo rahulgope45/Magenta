@@ -2,6 +2,7 @@
 import type { Blend } from "./Blend.ts";
 import type { Fill } from "./Fill.ts";
 import type { FillRule } from "./FillRule.ts";
+import type { StrokeCap } from "./StrokeCap.ts";
 
 /**
  * One SVG path, such as an icon.
@@ -15,6 +16,10 @@ blur: number, blend: Blend,
  * Clockwise around the middle, in degrees. Does not change the layout.
  */
 rotation: number, fill?: Fill, stroke?: Fill, strokeWidth: number | string, 
+/**
+ * How the stroke ends, and how it goes around a corner.
+ */
+strokeCap: StrokeCap, 
 /**
  * Left, top, width and height.
  */

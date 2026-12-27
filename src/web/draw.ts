@@ -74,7 +74,8 @@ export function words(text: string): string {
   return `${line.slice(0, cut > 0 ? cut : LONGEST).join('')}…`
 }
 
-const EVERY = { opacity: 1, blur: 0, blend: 'normal', rotation: 0 } as const
+/** What every layer has. */
+export const EVERY = { opacity: 1, blur: 0, blend: 'normal', rotation: 0 } as const
 
 export const frame = (id: string, name: string, box: Box): Node => ({
   ...EVERY, id, name, type: 'frame', ...box, fill: '#FFFFFF', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0,

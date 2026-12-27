@@ -278,6 +278,9 @@ pub struct VectorNode {
     pub(crate) stroke: Option<Fill>,
     #[serde(default = "one_px")]
     pub(crate) stroke_width: Measure,
+    /// How the stroke ends, and how it goes around a corner.
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) stroke_cap: StrokeCap,
     /// Left, top, width and height.
     #[serde(deserialize_with = "view_box")]
     pub(crate) view_box: [Number; 4],
@@ -497,6 +500,15 @@ pub enum FillRule {
     Evenodd,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum StrokeCap {
+    #[default]
+    Butt,
+    Round,
+}
+
 /// What a box paints itself, and not what is in it. A group paints nothing.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Surface<'a> {
@@ -684,7 +696,7 @@ impl Node {
                 "weight", "lineHeight", "letterSpacing", "italic", "textAlign", "accents",
             ],
             Self::Vector(_) => &[
-                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "viewBox", "path",
+                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "strokeCap", "viewBox", "path",
                 "fillRule",
             ],
             Self::Shape(_) => &[
@@ -962,6 +974,7 @@ mod tests {
         }
         let mut vector = with("vector", shape);
         vector["fillRule"] = json!("evenodd");
+        vector["strokeCap"] = json!("round");
         let ellipse = json!({
             "x": 1, "y": 2, "w": "fill", "h": 80, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": 12.5, "kind": "ellipse", "fill": "$brand", "stroke": "#112233",
             "strokeWidth": 2, "radius": "$radius", "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }],
@@ -1158,6 +1171,7 @@ mod tests {
             ("frame", "justify", "end"),
             ("text", "textAlign", "right"),
             ("vector", "fillRule", "evenodd"),
+            ("vector", "strokeCap", "round"),
             ("shape", "kind", "ellipse"),
             ("line", "end", "arrow"),
         ];

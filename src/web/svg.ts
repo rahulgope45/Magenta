@@ -173,7 +173,7 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
     const steps = [...translate((w - wide * scale) / 2, (h - high * scale) / 2), ...(Math.abs(scale - 1) > 1e-4 ? [scaled(scale)] : []), ...translate(-left, -top)]
     return [make('path', {
       transform: listed(steps), d: node.path, ...(node.fill === undefined ? { fill: 'none' } : paint('fill', node.fill, box)), 'fill-rule': node.fillRule === 'evenodd' ? 'evenodd' : undefined,
-      ...(node.stroke !== undefined && { ...paint('stroke', node.stroke, box), 'stroke-width': resolve(tokens, node.strokeWidth) }),
+      ...(node.stroke !== undefined && { ...paint('stroke', node.stroke, box), 'stroke-width': resolve(tokens, node.strokeWidth), ...(node.strokeCap === 'round' && { 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }) }),
     })]
   }
 
