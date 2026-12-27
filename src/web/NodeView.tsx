@@ -8,6 +8,7 @@ import type { TextNode } from './generated/TextNode.ts'
 import { pieces, type Writing } from './accents.ts'
 import { css, even, line } from './gradient.ts'
 import { head } from './drag.ts'
+import type { New } from './draw.ts'
 import { address } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
 import { letters, resolve, type Styles, type Tokens } from './token.ts'
@@ -39,6 +40,8 @@ const effects = ({ blur, rotation }: Node): CSSProperties => ({
 
 export type TextEdit = {
   id: string
+  /** Where it goes if it is new, and not in the design before something is typed. */
+  fresh?: New
   /** What was typed so far, kept here in case the field has to be made again. Null as long as nothing was. */
   typed: string | null
   writing: Writing

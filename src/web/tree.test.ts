@@ -78,3 +78,21 @@ test('a layer blends with the frames around it', () => {
   const tree = grow(make({ blend: 'normal' })), of = (id: string) => ['a', 'a1', 'b'].map((other) => blends(overlay(tree, { id, props: { blend: 'screen' } }), other))
   assert.deepEqual([of('a'), of('a1'), of('b')], [[true, true, false], [false, true, false], [false, false, true]])
 })
+test('a layer that is not saved yet is drawn in its place', () => {
+  const tree = grow(make()), node = { id: 'new', name: 'New' }
+  const ids = (t: Tree, id: string) => t.branches.get(id)!.children.map((c) => c.node.id)
+  const between = overlay(tree, { id: 'new', props: node, place: { parent: 'a', index: 1 } })
+  assert.deepEqual(ids(between, 'a'), ['a1', 'new', 'a2'])
+  assert.equal(between.roots[0], between.branches.get('a'))
+  assert.equal(between.parents.get('new'), 'a')
+  assert.equal(at(between, b), at(tree, b))
+  assert.deepEqual(ids(overlay(tree, { id: 'new', props: node, place: { parent: 'a' } }), 'a'), ['a1', 'a2', 'new'])
+  assert.deepEqual(overlay(tree, { id: 'new', props: node, place: { parent: null } }).roots.map((r) => r.node.id), ['a', 'b', 'new'])
+  assert.equal(tree.branches.has('new'), false)
+})
+test('a new layer is not drawn in a frame that is gone, and only once when it is saved', () => {
+  const tree = grow(make())
+  assert.equal(overlay(tree, { id: 'new', props: {}, place: { parent: 'gone' } }), tree)
+  const saved = overlay(tree, { id: 'a1', props: { name: 'Mine' }, place: { parent: 'a' } })
+  assert.deepEqual(saved.branches.get('a')!.children.map((c) => c.node.name), ['Mine', 'a2'])
+})
