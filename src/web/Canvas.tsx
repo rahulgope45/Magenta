@@ -638,10 +638,10 @@ export function Canvas(props: Props) {
     // Before the editor hears it, which would clear the selection.
     const escape = (e: KeyboardEvent) => {
       const grouping = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g'
-      if (!press.current || !(grouping || ['Escape', 'Delete', 'Backspace'].includes(e.key))) return
+      if (!press.current || !(grouping || ['Escape', 'Delete', 'Backspace'].includes(e.key) || e.key.startsWith('Arrow'))) return
       e.stopPropagation()
       if (grouping) e.preventDefault()
-      // A layer is not deleted or grouped while it is dragged.
+      // A layer is not deleted, grouped or moved with the keys while it is dragged.
       if (e.key === 'Escape') cancel()
     }
     // Also while the pointer rests.

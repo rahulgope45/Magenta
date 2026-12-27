@@ -1,6 +1,6 @@
 # 10G Drawing and handling
 
-**State:** waiting for the user to approve it.
+**State:** approved by the user on 2026-12-28, being built.
 
 Goal: the things that people try in the first minute work, and they can draw by hand.
 It joins the old steps 5 and 7 of the [plan for version 1](10-v1-for-people.md). Where Figma has a rule for it, Magenta works in the same way.
@@ -9,7 +9,7 @@ It joins the old steps 5 and 7 of the [plan for version 1](10-v1-for-people.md).
 
 **Arrow keys**
 - They move the selected layers by 1 px, and by 10 px with Shift. In a row or column they change the order.
-- Holding a key down is one undo step, saved when it is let go.
+- Holding a key down is one undo step, saved when it is let go. In a row or column each press is one place.
 
 **Copy, cut, paste and duplicate** (Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D, and dragging with Alt)
 - They work with one layer, several, groups and whole screens, and each is one undo step.

@@ -4,6 +4,7 @@ import { moved, typist, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
 import { Canvas, type Painted, type Spots, type View } from './Canvas.tsx'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
+import type { Point } from './drag.ts'
 import { beside, frame, freeId, next as another, toolFor, type New, type Tool } from './draw.ts'
 import type { Accent } from './generated/Accent.ts'
 import type { Node } from './generated/Node.ts'
@@ -16,6 +17,7 @@ import { photoOps } from './picture.ts'
 import { Layers } from './Layers.tsx'
 import { around } from './layers.ts'
 import { Pages } from './Pages.tsx'
+import { arrow, nudged, stepped } from './nudge.ts'
 import { onPage } from './pages.ts'
 import { Panel } from './Panel.tsx'
 import { Toolbar } from './Toolbar.tsx'
@@ -167,6 +169,37 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     setChosen((now) => (now.some((id) => ids.includes(id)) ? now.filter((id) => !ids.includes(id)) : now))
     if (!(await send(fit(ids.map((id) => ({ op: 'delete', id })))))) setChosen((now) => (now.length ? now : ids))
   }, [send, fit])
+  /** An arrow key that is held down: the design as it was, and how far the layers have gone. */
+  const held = useRef<{ tree: Tree; ids: readonly string[]; by: Point } | null>(null)
+  const nudge = useCallback((by: Point, repeat: boolean) => {
+    const { tree, selection } = choice.current
+    if (!held.current) {
+      const moves = stepped(tree, selection, by)
+      // One place for each press, because nobody can see where a row goes at the speed of a key.
+      if (moves.length) { if (!repeat) reorder(moves); return }
+      held.current = { tree, ids: selection, by: { x: 0, y: 0 } }
+    }
+    const { x, y } = held.current.by
+    held.current.by = { x: x + by.x, y: y + by.y }
+    setPreview(nudged(held.current.tree, held.current.ids, held.current.by))
+  }, [reorder, setPreview])
+  /** Saves where the arrow keys have moved the layers, as one step. */
+  const settle = useCallback(() => {
+    const { tree, ids, by } = held.current ?? {}
+    held.current = null
+    // An agent can have deleted some of them.
+    if (tree && ids && by) void changeAll(nudged(tree, ids, by).filter(({ id }) => saved.current.branches.has(id)))
+  }, [changeAll])
+  useEffect(() => {
+    const up = (e: KeyboardEvent) => { if (e.key.startsWith('Arrow')) settle() }
+    // Whatever else the user does comes after it.
+    const other = (e: KeyboardEvent) => { if (!e.key.startsWith('Arrow') && e.key !== 'Shift') settle() }
+    addEventListener('keyup', up)
+    addEventListener('keydown', other, true)
+    addEventListener('pointerdown', settle, true)
+    addEventListener('blur', settle)
+    return () => { removeEventListener('keyup', up); removeEventListener('keydown', other, true); removeEventListener('pointerdown', settle, true); removeEventListener('blur', settle) }
+  }, [settle])
   /** Selects what the user pressed on the canvas, and shows it in the layer list even if it was selected already. */
   const [picked, setPicked] = useState(0)
   const pick = useCallback((ids: readonly string[]) => { setSelection(ids); setPicked((times) => times + 1) }, [setSelection])
@@ -252,6 +285,12 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         e.preventDefault()
         return void remove(ids)
       }
+      const by = arrow(e)
+      if (by && selection.length && !target.closest('input, textarea, select, aside, dialog, .pages, .tools') && field.current?.isConnected !== false) {
+        // The list of layers would scroll.
+        e.preventDefault()
+        return nudge(by, e.repeat)
+      }
       const chosen = toolFor(e)
       // Also not in a list, where a letter goes to a word, or after the field that was typed in went away.
       if (chosen && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return choose(chosen)
@@ -268,7 +307,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [run, remove, group, ungroup, selection, setSelection, tree, tool, choose])
+  }, [run, remove, nudge, group, ungroup, selection, setSelection, tree, tool, choose])
 
   return (
     <div className="app">
