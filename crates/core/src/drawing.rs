@@ -265,7 +265,9 @@ impl Doc {
     pub(crate) fn painted(&self, node: &Node, drawing: &Drawing) -> Option<Rect> {
         match node {
             Node::Text(_) => self.words(node, drawing),
-            Node::Frame(_) | Node::Vector(_) | Node::Shape(_) | Node::Line(_) => self.area(node.id(), drawing),
+            Node::Frame(_) | Node::Vector(_) | Node::Shape(_) | Node::Line(_) | Node::Group(_) => {
+                self.area(node.id(), drawing)
+            }
         }
     }
 
@@ -320,7 +322,10 @@ impl Doc {
             let Some(seen) = clip.map_or(Some(whole), |clip| clip.intersection(whole)) else {
                 continue;
             };
-            all = Some(all.map_or(seen, |all| all.union(seen)));
+            // A group paints nothing itself, and its box is also around what nobody can see.
+            if !matches!(**node, Node::Group(_)) {
+                all = Some(all.map_or(seen, |all| all.union(seen)));
+            }
             let clip = if node.cuts() { Some(seen) } else { clip };
             left.extend(node.children().iter().map(|child| (child, clip, blur)));
         }

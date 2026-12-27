@@ -34,8 +34,10 @@ main { position: relative; overflow: clip; background: #ecece8; user-select: non
 .world { position: absolute; transform-origin: 0 0; }
 /* The colors of a layer mix with those of its own page, and not with the canvas. */
 .world > * { isolation: isolate; }
+[data-group] > * { pointer-events: auto; }
 #picture { position: relative; overflow: hidden; background: #ecece8; }
-.hint { position: absolute; border: 1px solid var(--accent); pointer-events: none; }
+.sweep { position: absolute; border: 1px solid var(--accent); background: #d6006c14; pointer-events: none; }
+.hint { position: absolute; top: 0; left: 0; border: 1px solid var(--accent); pointer-events: none; }
 .outline { position: absolute; top: 0; left: 0; border: 2px solid var(--accent); pointer-events: none; }
 .aim { position: absolute; top: 0; left: 0; pointer-events: none; }
 .aim b { position: absolute; height: 2px; margin-top: -1px; transform-origin: 0 50%; background: #fff; box-shadow: 0 0 0 1px #0006; }
@@ -88,6 +90,8 @@ main[data-tool] .outline *, main[data-tool] .aim * { visibility: hidden; pointer
 [data-narrow] [data-handle^='0 '], [data-low] [data-handle$=' 0'] { display: none; }
 .typing { display: block; field-sizing: content; margin: 0; border: 0; padding: 0; outline: 0; resize: none; overflow: hidden; background: none; user-select: text; -webkit-user-select: text; }
 .empty { margin: 48px; color: var(--quiet); }
+aside .acts { display: flex; gap: 6px; margin: 0 0 8px; }
+aside .acts button { padding: 3px 10px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
 aside h2 { margin: 0 0 8px; color: var(--ink); font-size: 13px; }
 aside h2::first-letter { text-transform: uppercase; }
 aside h2:not(:first-child) { margin-top: 20px; }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { blends, grow, isSlow, overlay, turn, withNew, type Tree } from './tree.ts'
+import type { Node } from './generated/Node.ts'
+import type { Op } from './generated/Op.ts'
+import { applied, blends, grow, isSlow, overlay, turn, withNew, type Tree } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', children, ...props })
 const make = (props: object = {}, tokens = { brand: '#D6006C' }, textStyles = { body: { font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false } }) => ({
@@ -106,4 +108,21 @@ test('layers that are still being saved stay, whatever else is changed', () => {
   // The design has the last word on a layer that it has.
   assert.deepEqual(names(withNew(tree, [{ ...made('a1'), props: { name: 'Mine' } }])), ['a1', 'a2'])
   assert.equal(withNew(tree, []), tree)
+})
+test('a preview can change several nodes', () => {
+  const tree = grow(make()), shown = overlay(tree, [{ id: 'a1', props: { x: 1 } }, { id: 'gone', props: {} }, { id: 'a2', props: { x: 2 } }, { id: 'b', props: { x: 3 } }])
+  assert.deepEqual([at(shown, a, 0), at(shown, a, 1), at(shown, b)].map(({ node }) => node.x), [1, 2, 3])
+  assert.equal(shown.branches.get('a'), at(shown, a))
+  assert.equal(shown.branches.get('a1'), at(shown, a, 0))
+  assert.equal(at(tree, a, 0).node.x, undefined)
+  assert.equal(overlay(tree, []), tree)
+})
+test('knows how the design will be after operations, as Rust does them', () => {
+  const tree = grow(make()), of = (ops: Op[]) => { const { roots } = applied(tree, ops), all = (list: typeof roots): unknown => list.map(({ node, children }) => (children.length ? [node.id, all(children)] : node.id)); return all(roots) }
+  assert.deepEqual(of([{ op: 'move', id: 'a1', parent: 'a', index: 1 }]), [['a', ['a2', 'a1']], 'b'])
+  assert.deepEqual(of([{ op: 'move', id: 'a1', parent: null, index: 1 }, { op: 'delete', id: 'b' }]), [['a', ['a2']], 'a1'])
+  const node = { ...at(tree, b).node, id: 'new' } as Node
+  assert.deepEqual(of([{ op: 'create', node, parent: 'b' }, { op: 'move', id: 'a', parent: 'new' }]), [['b', [['new', [['a', ['a1', 'a2']]]]]]])
+  assert.equal(applied(tree, [{ op: 'update', id: 'a1', props: { x: 9, name: null } }]).branches.get('a1')!.node.x, 9)
+  assert.deepEqual(applied(tree, []).branches.get('a')!.node, at(tree, a).node)
 })

@@ -4,13 +4,18 @@ import type { Writing } from './accents.ts'
 import { CropBar } from './CropBar.tsx'
 import { around, between, dropIndex, dropLine, far, moved, resized, tips, turned, type Box, type Handle, type Point } from './drag.ts'
 import { draw, freeId, text as blank, UNSAVED, words, type Drawable, type New, type Place, type Tool } from './draw.ts'
-import type { Change, Create } from './Editor.tsx'
+import type { Change, ChangeAll, Create } from './Editor.tsx'
 import type { Gradient } from './generated/Gradient.ts'
+import type { GroupNode } from './generated/GroupNode.ts'
 import type { Layout } from './generated/Layout.ts'
 import type { Node } from './generated/Node.ts'
+import type { Move } from './generated/Move.ts'
 import type { Picture } from './generated/Picture.ts'
 import { aim, css, ends } from './gradient.ts'
+import { bounds, meant, sameLayers, snug, stretched, type Where } from './group.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
+import { boxOf } from './measure.ts'
+import { gathered, isEmpty, joined, toggled, touched } from './several.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
 import { isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
@@ -29,6 +34,8 @@ export type View = {
   spot: (at: Point | null, many: boolean) => Spot | null
   /** Where the pages are on the canvas. */
   pages: () => Box[]
+  /** Where a layer is on the canvas. */
+  where: Where
   /** Moves the canvas, and zooms out if it has to, so that all of a layer can be seen. */
   show: (id: string) => void
 }
@@ -47,7 +54,13 @@ type Press = {
   view: typeof START
   /** The layer under the pointer, which a click selects. */
   under: string | null
-  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null; end: End | null; /** Where it was turned to, when that is what is dragged. */ turned: number | null; /** The picture in it, when that is. */ crop: Picture | null; /** The end of a line that is dragged. */ tip: -1 | 1 | null; /** How it was turned before. */ angle: number } | null
+  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null; end: End | null; /** Where it was turned to, when that is what is dragged. */ turned: number | null; /** The picture in it, when that is. */ crop: Picture | null; /** The end of a line that is dragged. */ tip: -1 | 1 | null; /** How it was turned before. */ angle: number; /** The design as it was with a box that fits, when a group is resized. */ fitting: Tree | null } | null
+  /** Several layers that are dragged: all that are selected, and those that move, which are either in one row or column or where they can be anywhere. */
+  several: { all: string[]; flow: { parent: string; layout: 'row' | 'column'; ids: string[] } | null; free: { id: string; parent: string | null; x: number; y: number }[] } | null
+  /** What was selected before a box is drawn to select others. */
+  sweep: readonly string[] | null
+  /** Whether Shift was down at the start, which adds to the selection. */
+  more: boolean
   /** What is drawn: where it goes, and the point there where the drag began. */
   fresh: { tool: Drawable | 'text'; place: Place; from: Point; /** How far the frame there is turned. */ outside: number } | null
   dragging: boolean
@@ -82,13 +95,14 @@ const World = memo(function World({ tree }: { tree: Tree }) {
 type Props = {
   tree: Tree
   /** What the user is changing, drawn over the saved design. */
-  preview: Preview | null
-  setPreview: (preview: Preview | null) => void
+  preview: Preview | Preview[] | null
+  setPreview: (preview: Preview | Preview[] | null) => void
   change: Change
+  changeAll: ChangeAll
   /** Follows what the user does in a text while it is edited. */
   writing: (id: string) => Writing
-  /** Puts a layer in another place in the frame it is in. */
-  reorder: (id: string, parent: string, index: number) => void
+  /** Puts layers in another place in the frame they are in. */
+  reorder: (moves: Move[]) => void
   /** Saves a new layer and selects it. Says whether it worked. */
   create: Create
   /** What a press does. */
@@ -99,48 +113,78 @@ type Props = {
   children: ReactNode
   /** Shows a message about something that could not go on. */
   fail: (message: string) => void
-  selected: string | null
+  selection: readonly string[]
   /** What of the selected layer has its gradient open in the panel. */
   painted: Painted | null
-  select: (id: string | null) => void
+  select: (ids: readonly string[]) => void
   /** Selects what a press was on, once it ends. */
-  pick: (id: string | null) => void
+  pick: (ids: readonly string[]) => void
   /** Shows how far the canvas is zoomed. */
   percent: RefObject<HTMLElement | null>
   ref: Ref<View>
 }
 
 export function Canvas(props: Props) {
-  const { tree, preview, selected, painted, pick, percent, tool, children, ref } = props
+  const { tree, preview, selection, painted, pick, percent, tool, children, ref } = props
   const shown = useMemo(() => overlay(tree, preview), [tree, preview])
+  /** The layer, if it is the only one. */
+  const selected = selection.length === 1 ? selection[0]! : null
   const canvas = useRef<HTMLElement>(null), world = useRef<HTMLDivElement>(null), outline = useRef<HTMLDivElement>(null)
   const line = useRef<HTMLDivElement>(null), hint = useRef<HTMLDivElement>(null), aimed = useRef<HTMLDivElement>(null)
+  const others = useRef<HTMLDivElement>(null), sweeping = useRef<HTMLDivElement>(null)
   // Not React state: moving the canvas must not render anything again.
   const view = useRef(START), frame = useRef(0), press = useRef<Press | null>(null)
   /** The frame whose picture is being cropped. */
   const [cropping, setCropping] = useState<string | null>(null)
   // What the handlers of the pointer see, which outlive the render they were made in.
-  const now = useRef({ ...props, shown, cropping })
-  useLayoutEffect(() => { now.current = { ...props, shown, cropping } })
+  const now = useRef({ ...props, shown, selected, cropping })
+  useLayoutEffect(() => { now.current = { ...props, shown, selected, cropping } })
 
   const element = (id: string) => canvas.current!.querySelector<HTMLElement>(`[data-id="${id}"]`)
-  /** The box of a layer on the screen as if it was upright, and how far it is turned around its middle. */
-  const upright = (el: Element, id: string): Box & { angle: number } => {
+  /** All of them at once, for when many are needed. */
+  const elements = () => new Map(Array.from(world.current!.querySelectorAll<HTMLElement>('[data-id]'), (el) => [el.dataset.id!, el]))
+  /** The box around what is in a group, from the top left corner of the group. */
+  const fitted = (id: string): Box | null => bounds(now.current.shown.branches.get(id)!.children.flatMap(({ node }) => {
+    const el = element(node.id)
+    if (!el) return []
+    const own = getComputedStyle(el), w = parseFloat(own.width), h = parseFloat(own.height), box = (node.type === 'group' && fitted(node.id)) || { x: 0, y: 0, w, h }
+    return { ...box, x: node.x + box.x, y: node.y + box.y, rotation: node.rotation, middle: { x: node.x + w / 2, y: node.y + h / 2 } }
+  }))
+  /** The box of a layer on the screen as if it was upright, and how far it is turned around its middle. The box of a group can be off. */
+  const own = (el: Element, id: string): Box & { angle: number } => {
     const { x, y, width, height } = el.getBoundingClientRect(), angle = turn(now.current.shown, id)
     if (!angle) return { x, y, w: width, h: height, angle }
     // What the window measures is the upright box around it. That has the same middle, but not the same size.
-    const own = getComputedStyle(el), { zoom } = view.current, w = parseFloat(own.width) * zoom, h = parseFloat(own.height) * zoom
+    const css = getComputedStyle(el), { zoom } = view.current, w = parseFloat(css.width) * zoom, h = parseFloat(css.height) * zoom
     return { x: x + (width - w) / 2, y: y + (height - h) / 2, w, h, angle }
+  }
+  /** The same, but of a group the box around what is in it. */
+  const upright = (el: Element, id: string): Box & { angle: number } => {
+    const at = own(el, id), node = now.current.shown.branches.get(id)?.node, inside = node?.type === 'group' && fitted(id)
+    if (!inside) return at
+    // It is turned around the middle of the box that it has.
+    const { zoom } = view.current, w = inside.w * zoom, h = inside.h * zoom
+    const off = around({ x: (inside.x + inside.w / 2 - node.w / 2) * zoom, y: (inside.y + inside.h / 2 - node.h / 2) * zoom }, ZERO, at.angle), { x, y } = middle(at)
+    return { x: x + off.x - w / 2, y: y + off.y - h / 2, w, h, angle: at.angle }
+  }
+  const where: Where = (id) => {
+    const at = own(element(id)!, id), b = canvas.current!.getBoundingClientRect(), v = view.current
+    return { x: (at.x - b.x - v.x) / v.zoom, y: (at.y - b.y - v.y) / v.zoom, w: at.w / v.zoom, h: at.h / v.zoom, angle: at.angle }
   }
   const place = useCallback(() => {
     const { x, y, zoom } = view.current
     world.current!.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`
     percent.current!.textContent = `${Math.round(zoom * 100)}%`
-    for (const box of [outline.current!, hint.current!]) {
-      const id = box.dataset.for, target = id && element(id)
-      box.hidden = !target
-      if (!target) continue
-      const a = upright(target, id), b = canvas.current!.getBoundingClientRect()
+    const marks = [outline.current!, hint.current!, ...others.current!.children as unknown as HTMLElement[]], all = marks.length > 2 ? elements() : null
+    // All of them are measured before any is placed. WebKit would work out the whole layout again for each.
+    const b = canvas.current!.getBoundingClientRect(), places = marks.map((box) => {
+      const id = box.dataset.for, target = id && (all ? all.get(id) : element(id))
+      return target ? upright(target, id) : null
+    })
+    for (const [i, box] of marks.entries()) {
+      const a = places[i]
+      box.hidden = !a
+      if (!a) continue
       Object.assign(box.style, { left: `${a.x - b.x}px`, top: `${a.y - b.y}px`, width: `${a.w}px`, height: `${a.h}px`, rotate: `${a.angle}deg` })
       // Three handles fit from here, so a text of one line still has one for its width.
       box.toggleAttribute('data-narrow', a.w < 20)
@@ -151,7 +195,7 @@ export function Canvas(props: Props) {
     const target = selected && element(selected)
     aimed.current.hidden = !fill || !target
     if (!node || !fill || !target) return
-    const whole = upright(target, selected), box = area(node, whole), b = canvas.current!.getBoundingClientRect(), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
+    const whole = upright(target, selected), box = area(node, whole), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
     const [from, to] = ends(fill, box.w, box.h).map(([x, y]) => {
       const at = around({ x: box.x + x, y: box.y + y }, middle(whole), whole.angle)
       return [at.x - b.x, at.y - b.y]
@@ -185,10 +229,10 @@ export function Canvas(props: Props) {
     flushSync(() => now.current.setPreview({ id, props: { picture: next } }))
   }
   /** The place in a row or column at a point of the window, not counting the layer that is dragged, and the line to show there. */
-  const slot = (parent: string, layout: 'row' | 'column', at: Point, without: string | null = null) => {
+  const slot = (parent: string, layout: 'row' | 'column', at: Point, without: readonly string[] = []) => {
     const { shown } = now.current, outside = turn(shown, parent)
     // As if the frame was upright, because then a row goes to the right and a column down.
-    const siblings = shown.branches.get(parent)!.children.filter(({ node }) => node.id !== without).map(({ node }) => {
+    const siblings = shown.branches.get(parent)!.children.filter(({ node }) => !without.includes(node.id)).map(({ node }) => {
       const { w, h, ...from } = upright(element(node.id)!, node.id), { x, y } = around(middle({ ...from, w, h }), ZERO, -outside)
       return { x: x - w / 2, y: y - h / 2, w, h }
     })
@@ -217,7 +261,7 @@ export function Canvas(props: Props) {
         const { w, h } = upright(element(id)!, id), empty = !children!.length
         return { into: id, box: { w: empty && node.w === 'hug' ? null : w / v.zoom, h: empty && node.h === 'hug' ? null : h / v.zoom } }
       }
-      if (takes || node.picture) id = outer
+      if (takes || node.picture) id = frameAt(outer)
     }
     const { place, at: { x, y } } = placeAt(id, point)
     if (!id) return { parent: null, x, y, room: null }
@@ -233,8 +277,10 @@ export function Canvas(props: Props) {
     const by = around(distance(p), ZERO, -outside)
     return draw(tool, id, from, p.dragging ? { x: from.x + by.x, y: from.y + by.y } : null, p.even, place.index !== undefined)
   }
+  /** How large everything was before a group is resized. */
+  const sizes = useRef<Where>(where)
   /** What a drag has changed so far: a place in a row or column, or properties. */
-  const result = (p: Press, { id, parent, layout, box, handle, end, turned: start, crop, tip }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
+  const result = (p: Press, { id, parent, layout, box, handle, end, turned: start, crop, tip, fitting }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
     const { shown } = now.current, { node } = shown.branches.get(id)!
     if (end) {
       const whole = upright(element(id)!, id), at = area(node, whole), to = around(p.at, middle(whole), -whole.angle)
@@ -256,37 +302,57 @@ export function Canvas(props: Props) {
       return { props: rotation === start ? {} : { rotation } }
     }
     // What the frame decides stays where it is: there, a turned layer does not hold on to its other corner.
-    if (handle) return { props: resized(box, around(distance(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn) }
+    if (handle) {
+      const props = resized(box, around(distance(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn)
+      return { props, all: fitting ? Object.keys(props).length ? stretched(fitting, id, { ...box, ...props }, sizes.current) : [] : undefined }
+    }
     const outside = parent ? turn(shown, parent) : 0
     if (layout === 'none' || !parent) return { props: moved(box, around(distance(p), ZERO, -outside)) }
-    const found = slot(parent, layout, p.at, id), own = shown.branches.get(parent)!.children.findIndex((child) => child.node.id === id)
-    return { ...found, index: found.index === own ? null : found.index }
+    const found = slot(parent, layout, p.at, [id])
+    return { ...found, moves: gathered(parent, shown.branches.get(parent)!.children.map(({ node }) => node.id), [id], found.index) }
+  }
+  /** The same for several layers. */
+  const shifted = (p: Press, { flow, free }: NonNullable<Press['several']>) => {
+    const { shown } = now.current, by = distance(p)
+    if (!flow) return { props: free.map(({ id, parent, ...start }) => ({ id, props: moved(start, around(by, ZERO, parent ? -turn(shown, parent) : 0)) })).filter(({ props }) => Object.keys(props).length) }
+    const { parent, layout, ids } = flow, found = slot(parent, layout, p.at, ids)
+    return { ...found, moves: gathered(parent, shown.branches.get(parent)!.children.map(({ node }) => node.id), ids, found.index) }
+  }
+  /** What the box selects that is drawn, and where it is in the window. */
+  const swept = (p: Press, before: readonly string[]) => {
+    const { shown } = now.current, { zoom } = view.current, went = distance(p), all = elements()
+    // From where it was pressed, on the canvas as it is now.
+    const from = { x: p.at.x - went.x * zoom, y: p.at.y - went.y * zoom }
+    const box = { x: Math.min(from.x, p.at.x), y: Math.min(from.y, p.at.y), w: Math.abs(from.x - p.at.x), h: Math.abs(from.y - p.at.y) }
+    const ids = touched(shown, box, (id) => boxOf(all.get(id)!))
+    return { box, ids: p.more ? joined(shown, before, ids) : ids }
   }
   /** What a drag has changed so far. Properties are drawn at once, so that the layer and the pointer are in the same picture. */
   const follow = (p: Press, dragged: NonNullable<Press['drag']>) => {
     const { id, handle, layout } = dragged, found = result(p, dragged)
-    const draw = (props: Preview['props']) => flushSync(() => { now.current.select(id); now.current.setPreview({ id, props }) })
+    const draw = (preview: Preview | Preview[]) => flushSync(() => { now.current.select([id]); now.current.setPreview(preview) })
     if (!found.props) return found
-    draw(found.props)
-    if (!handle || layout !== 'none' || !now.current.shown.branches.get(id)!.node.rotation) return found
+    draw(found.all ?? { id, props: found.props })
+    if (!handle || found.all || layout !== 'none' || !now.current.shown.branches.get(id)!.node.rotation) return found
     // How large a turned layer is by now decides where it has to be for its other corner to stay.
     const { width, height } = getComputedStyle(element(id)!), again = result(p, dragged, { w: parseFloat(width), h: parseFloat(height) })
     if (!again.props || JSON.stringify(again.props) === JSON.stringify(found.props)) return found
-    draw(again.props)
+    draw({ id, props: again.props })
     return again
   }
   /** Ends the press, whatever came of it. The preview stays for whoever saves it. */
   const release = () => {
     const p = press.current
     press.current = null
-    line.current!.hidden = true
+    line.current!.hidden = sweeping.current!.hidden = true
     canvas.current!.removeAttribute('data-dragging')
-    if (p?.drag) element(p.drag.id)?.removeAttribute('data-dragged')
+    for (const el of world.current!.querySelectorAll('[data-dragged]')) el.removeAttribute('data-dragged')
     if (p && canvas.current!.hasPointerCapture(p.pointer)) canvas.current!.releasePointerCapture(p.pointer)
   }
   const cancel = () => {
-    const { dragging, drag } = press.current ?? {}
-    if (dragging) now.current.setPreview(drag?.crop ? { id: drag.id, props: { picture: drag.crop } } : null)
+    const { dragging, drag, sweep } = press.current ?? {}
+    if (dragging && sweep) now.current.select(sweep)
+    else if (dragging) now.current.setPreview(drag?.crop ? { id: drag.id, props: { picture: drag.crop } } : null)
     release()
   }
   const drag = () => {
@@ -296,14 +362,22 @@ export function Canvas(props: Props) {
       const { place } = p.fresh, props = drawing(p, p.fresh)
       return flushSync(() => now.current.setPreview({ id: UNSAVED, props, place }))
     }
-    if (!p?.drag || !(p.dragging ||= far(p.from, p.at))) return
-    const { id, handle, layout } = p.drag, found = follow(p, p.drag)
+    if (!p || !(p.sweep || p.several || p.drag) || !(p.dragging ||= far(p.from, p.at))) return
+    const { x, y } = canvas.current!.getBoundingClientRect()
+    if (p.sweep) {
+      const { box, ids } = swept(p, p.sweep)
+      sweeping.current!.hidden = false
+      Object.assign(sweeping.current!.style, { left: `${box.x - x}px`, top: `${box.y - y}px`, width: `${box.w}px`, height: `${box.h}px` })
+      return now.current.select(ids)
+    }
     canvas.current!.dataset.dragging = ''
+    const { several } = p, dragged = several ? several.flow?.ids ?? [] : [p.drag!.id], found = several ? shifted(p, several) : follow(p, p.drag!)
+    if (several) flushSync(() => { now.current.select(several.all); if (found.props) now.current.setPreview(found.props as Preview[]) })
     if (found.props) return
-    if (now.current.selected !== id) now.current.select(id)
-    if (!handle && layout !== 'none') element(id)?.setAttribute('data-dragged', '')
-    const box = line.current!, { x, y } = canvas.current!.getBoundingClientRect(), at = found.line
-    box.hidden = found.index === null
+    if (!several) now.current.select(dragged)
+    for (const id of dragged) element(id)?.setAttribute('data-dragged', '')
+    const box = line.current!, at = found.line
+    box.hidden = !found.moves.length
     Object.assign(box.style, { left: `${at.x - x - 1}px`, top: `${at.y - y - 1}px`, width: `${at.w + 2}px`, height: `${at.h + 2}px`, rotate: `${found.outside}deg` })
   }
   // However many events arrive, the canvas and what is dragged move once per frame.
@@ -327,35 +401,62 @@ export function Canvas(props: Props) {
 
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || press.current) return
-    const target = e.target as Element, under = idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
+    const { shown } = now.current
+    const target = e.target as Element, under = tool === 'select' ? meant(shown, idOf(target), selection.at(-1) ?? null) : idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
     const which = target.getAttribute('data-end'), tip = target.getAttribute('data-tip'), turning = target.closest('[data-turn]') !== null, held = turning || (grip ?? which ?? tip)
     // A color that is still being typed belongs to the gradient that is dragged.
     if (which) leaveField()
-    const { shown } = now.current
+    const start: Press = { pointer: e.pointerId, from: { x: e.clientX, y: e.clientY }, at: { x: e.clientX, y: e.clientY }, view: view.current, under, drag: null, several: null, sweep: null, more: e.shiftKey, fresh: null, dragging: false, even: e.shiftKey }
     if (tool !== 'select') {
-      const from = { x: e.clientX, y: e.clientY }, frame = frameAt(under), { place, at } = placeAt(frame, from)
-      press.current = { pointer: e.pointerId, from, at: from, view: view.current, under, drag: null, dragging: false, even: e.shiftKey,
+      const frame = frameAt(under), { place, at } = placeAt(frame, start.from)
+      press.current = { ...start,
         fresh: { tool, place, from: at, outside: frame ? turn(shown, frame) : 0 } }
       return canvas.current!.setPointerCapture(e.pointerId)
+    }
+    if (!held && !cropping) {
+      const holder = selection.find((id) => element(id)?.contains(target))
+      if (!holder && isEmpty(shown, under, selection)) {
+        press.current = { ...start, sweep: selection }
+        return canvas.current!.setPointerCapture(e.pointerId)
+      }
+      // One that Shift adds goes along at once.
+      const all = holder ? [...selection] : e.shiftKey ? toggled(shown, selection, under!) : [], main = holder ?? under!
+      if (all.length > 1) {
+        const parent = tree.parents.get(main) ?? null, layout = layoutAround(tree, main)
+        press.current = { ...start, several: {
+          all,
+          flow: parent && layout !== 'none' ? { parent, layout, ids: all.filter((id) => tree.parents.get(id) === parent) } : null,
+          free: all.filter((id) => layoutAround(tree, id) === 'none').map((id) => { const { x, y } = shown.branches.get(id)!.node; return { id, parent: tree.parents.get(id) ?? null, x, y } }),
+        } }
+        return canvas.current!.setPointerCapture(e.pointerId)
+      }
     }
     // Inside the selected layer, that one is meant. It may be hidden under what is in it.
     const inside = selected && element(selected)?.contains(target), id = held || inside ? selected : under
     const crop = cropping && inside && !held ? cropped(cropping)?.picture ?? null : null
     const node = id ? shown.branches.get(id)?.node : undefined, el = id && node ? element(id) : null
-    const at = { x: e.clientX, y: e.clientY }
-    let dragged: Press['drag'] = null
+    let dragged: Press['drag'] = null, fit: Box | null = null
     if (id && node && el) {
       const r = upright(el, id), { zoom } = view.current, [x, y] = (grip ?? '0 0').split(' ').map(Number)
-      const box = {
+      let base: Tree | null = null
+      if (grip && node.type === 'group') {
+        const before = new Map(Array.from(el.querySelectorAll<HTMLElement>('[data-id]'), ({ dataset }) => [dataset.id!, where(dataset.id!)]))
+        sizes.current = (one) => before.get(one)!
+        // As if its box had been right from the start.
+        base = snug(tree, id, where)
+        const { x, y, w, h } = base.branches.get(id)!.node as GroupNode
+        fit = { x, y, w, h }
+      }
+      const box = fit ?? {
         x: node.x, y: node.y,
         // Rounded, because a zoomed box has a few thousandths too much.
         w: typeof node.w === 'number' ? node.w : Math.round(r.w / zoom * 100) / 100,
         h: 'h' in node && typeof node.h === 'number' ? node.h : Math.round(r.h / zoom * 100) / 100,
       }
       dragged = { id, parent: tree.parents.get(id) ?? null, layout: layoutAround(tree, id), box, handle: grip ? { x, y } as Handle : null,
-        end: which && painted ? { which: Number(which) as 0 | 1, painted, fill: gradientOf(node, painted)! } : null, turned: turning ? node.rotation : null, crop, tip: tip ? Number(tip) as -1 | 1 : null, angle: node.rotation }
+        end: which && painted ? { which: Number(which) as 0 | 1, painted, fill: gradientOf(node, painted)! } : null, turned: turning ? node.rotation : null, crop, tip: tip ? Number(tip) as -1 | 1 : null, angle: node.rotation, fitting: base }
     }
-    press.current = { pointer: e.pointerId, from: at, at, view: view.current, under: held ? selected : under, drag: dragged, fresh: null, dragging: false, even: e.shiftKey }
+    press.current = { ...start, under: held ? selected : under, drag: dragged, more: e.shiftKey && !held }
     canvas.current!.setPointerCapture(e.pointerId)
   }
   const go = (e: PointerEvent) => {
@@ -382,26 +483,50 @@ export function Canvas(props: Props) {
       if (tool !== 'text') return void props.create({ node, place })
       if (!p.under || tree.branches.get(p.under)?.node.type !== 'text') return compose({ node, place })
       // On a text, that one is meant.
-      pick(p.under)
+      pick([p.under])
       return write(p.under)
     }
-    if (!p.dragging && !far(p.from, p.at)) { release(); return p.drag?.crop ? undefined : pick(p.under) }
+    if (!p.dragging && !far(p.from, p.at)) {
+      release()
+      if (p.drag?.crop) return
+      if (!p.more) return pick(p.under ? [p.under] : [])
+      // Someone who misses a layer in a page does not mean the page.
+      const { shown } = now.current
+      if (p.under && !(p.sweep && p.sweep.some((id) => element(p.under!)?.contains(element(id))))) pick(toggled(shown, selection, p.under))
+      return
+    }
+    if (p.sweep) {
+      const { ids } = swept(p, p.sweep)
+      release()
+      return pick(ids)
+    }
+    if (p.several) {
+      const found = shifted(p, p.several)
+      release()
+      pick(p.several.all)
+      if (found.props) void props.changeAll(found.props)
+      else if (found.moves.length) props.reorder(found.moves)
+      return
+    }
     const found = p.drag && (p.drag.handle || p.drag.crop ? follow : result)(p, p.drag)
     release()
     if (!p.drag || !found) return
-    const { id, parent } = p.drag
+    const { id } = p.drag
     // It is saved once the cropping ends.
     if (p.drag.crop) return
-    pick(id)
-    if (found.props) void props.change(id, found.props)
-    else if (parent && found.index !== null) props.reorder(id, parent, found.index)
+    pick([id])
+    if (found.all) void props.changeAll(found.all)
+    else if (found.props) void props.change(id, found.props)
+    else if (found.moves.length) props.reorder(found.moves)
   }
   useEffect(() => {
     // Before the editor hears it, which would clear the selection.
     const escape = (e: KeyboardEvent) => {
-      if (!press.current || !['Escape', 'Delete', 'Backspace'].includes(e.key)) return
+      const grouping = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g'
+      if (!press.current || !(grouping || ['Escape', 'Delete', 'Backspace'].includes(e.key))) return
       e.stopPropagation()
-      // A layer is not deleted while it is dragged.
+      if (grouping) e.preventDefault()
+      // A layer is not deleted or grouped while it is dragged.
       if (e.key === 'Escape') cancel()
     }
     // Also while the pointer rests.
@@ -421,12 +546,21 @@ export function Canvas(props: Props) {
       cancel()
       return now.current.fail('The frame you were drawing in was deleted.')
     }
+    if (p?.several) {
+      const { all, flow, free } = p.several
+      const same = all.every((id) => tree.branches.has(id)) && free.every(({ id, parent }) => tree.parents.get(id) === parent && layoutAround(tree, id) === 'none')
+        && (!flow || flow.ids.every((id) => tree.parents.get(id) === flow.parent && layoutAround(tree, id) === flow.layout))
+      if (same) return
+      const { dragging } = p
+      cancel()
+      if (dragging) now.current.fail('A layer was deleted or moved while you were dragging it.')
+    }
     if (!p?.drag) return
-    const { id, parent, layout } = p.drag
-    if (tree.branches.has(id) && (tree.parents.get(id) ?? null) === parent && layoutAround(tree, id) === layout) return
+    const { id, parent, layout, fitting } = p.drag, whole = !fitting || sameLayers(fitting, tree, id)
+    if (whole && tree.branches.has(id) && (tree.parents.get(id) ?? null) === parent && layoutAround(tree, id) === layout) return
     const { dragging } = p
     cancel()
-    if (dragging) now.current.fail('This layer was deleted or moved while you were dragging it.')
+    if (dragging) now.current.fail(whole ? 'This layer was deleted or moved while you were dragging it.' : 'A layer in this group was added, deleted or moved while you were resizing it.')
   }, [tree])
 
   const [editing, setEditing] = useState<TextEdit | null>(null)
@@ -445,7 +579,7 @@ export function Canvas(props: Props) {
   /** Lets the user type a new text, which is in the design once there are words in it. */
   const compose = (fresh: New, typed: string | null = null) => {
     const { node, place } = fresh, { id } = node
-    now.current.select(null)
+    now.current.select([])
     now.current.setPreview({ id, props: node, place })
     setEditing({
       id, fresh, typed, writing: now.current.writing(id),
@@ -471,9 +605,11 @@ export function Canvas(props: Props) {
     // The press has just tried to save this one. It could not be, so it is open again.
     if (typeof editing?.typed === 'string') return
     // Not the target of the event, which is the canvas itself while it has the pointer.
-    const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest(KNOBS) ? selected : idOf(at)
+    const at = document.elementFromPoint(e.clientX, e.clientY), knob = at?.closest(KNOBS), id = knob ? selected : idOf(at)
+    // In a group it goes one level in.
+    if (id && !knob && tree.branches.get(selected ?? '')?.node.type === 'group') return pick([meant(tree, id, selected, true)!])
     if (id && tree.branches.get(id)?.node.type === 'text') write(id)
-    else if (id && !cropping && cropped(id)) { pick(id); setCropping(id) }
+    else if (id && !cropping && cropped(id)) { pick([id]); setCropping(id) }
   }
   const crop = (id: string, save: boolean) => {
     const picture = cropped(id)?.picture
@@ -507,22 +643,22 @@ export function Canvas(props: Props) {
     reset: () => move(START),
     point: (id) => { hint.current!.dataset.for = id ?? ''; place() },
     // These only read what is current, so an old one does as well.
-    spot,
+    spot, where,
     pages: () => {
       const { x, y, zoom } = view.current, b = canvas.current!.getBoundingClientRect()
-      return now.current.shown.roots.map(({ node: { id } }) => element(id)!.getBoundingClientRect()).map((r) => ({ x: (r.x - b.x - x) / zoom, y: (r.y - b.y - y) / zoom, w: r.width / zoom, h: r.height / zoom }))
+      return now.current.shown.roots.map(({ node: { id } }) => boxOf(element(id)!)).map((r) => ({ x: (r.x - b.x - x) / zoom, y: (r.y - b.y - y) / zoom, w: r.w / zoom, h: r.h / zoom }))
     },
     show: (id) => {
       const el = element(id)
       if (!el) return
-      const r = el.getBoundingClientRect(), b = canvas.current!.getBoundingClientRect(), v = view.current, bottom = b.bottom - TOOLS
-      if (r.left >= b.left && r.top >= b.top && r.right <= b.right && r.bottom <= bottom) return
-      const box = { x: (r.x - b.x - v.x) / v.zoom, y: (r.y - b.y - v.y) / v.zoom, w: r.width / v.zoom, h: r.height / v.zoom }
+      const r = boxOf(el), b = canvas.current!.getBoundingClientRect(), v = view.current, bottom = b.bottom - TOOLS
+      if (r.x >= b.left && r.y >= b.top && r.x + r.w <= b.right && r.y + r.h <= bottom) return
+      const box = { x: (r.x - b.x - v.x) / v.zoom, y: (r.y - b.y - v.y) / v.zoom, w: r.w / v.zoom, h: r.h / v.zoom }
       const room = { w: b.width - 2 * EDGE, h: b.height - TOOLS - 2 * EDGE }, zoom = Math.max(SMALLEST, Math.min(v.zoom, room.w / box.w, room.h / box.h))
       move({ zoom, x: b.width / 2 - (box.x + box.w / 2) * zoom, y: (b.height - TOOLS) / 2 - (box.y + box.h / 2) * zoom })
     },
   }), [move, place])
-  useLayoutEffect(place, [place, selected, painted, shown, editing])
+  useLayoutEffect(place, [place, selection, painted, shown, editing])
   useEffect(() => {
     const el = canvas.current!
     // Added by hand because React's wheel listener cannot stop the page from zooming.
@@ -568,6 +704,8 @@ export function Canvas(props: Props) {
         {plain && !lined && <i data-turn title="Turn" />}
       </div>
       {aiming && <div ref={aimed} className="aim"><b /><i data-end="0" style={{ background: css(shown.tokens, aiming.stops[0]!.color) }} /><i data-end="1" style={{ background: css(shown.tokens, aiming.stops.at(-1)!.color) }} /></div>}
+      <div ref={others}>{selection.length > 1 && selection.map((id) => <div key={id} className="hint" data-for={id} hidden />)}</div>
+      <div ref={sweeping} className="sweep" hidden />
       <div ref={hint} className="hint" hidden />
       <div ref={line} className="drop" hidden />
       {cropping && photo?.type === 'frame' && photo.picture && <CropBar key={cropping} picture={photo.picture} zoom={(next) => zoomPicture(cropping, () => next)} done={(save) => crop(cropping, save)} />}

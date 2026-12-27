@@ -177,6 +177,8 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     const thick = resolve(tokens, node.strokeWidth) as number, cut = silhouette(thick, node.start === 'arrow', node.end === 'arrow'), high = cut ? head(thick).h : thick
     return mixed(<div {...own} className="line" style={style}><b style={{ top: (thick - high) / 2, height: high, background: css(tokens, node.stroke), clipPath: cut }} /></div>)
   }
+  // Between the layers in it, a press goes to what is behind it.
+  if (node.type === 'group') return mixed(<div {...own} data-group="" style={{ ...style, pointerEvents: 'none' }}>{children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} />)}</div>)
   const shape = typeof node.clip === 'object' ? node.clip : null
   const inside: CSSProperties = {
     background: css(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: resolve(tokens, node.padding),

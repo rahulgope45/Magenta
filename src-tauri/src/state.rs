@@ -16,6 +16,12 @@ const MAX_READ: usize = 40_000;
 /// Room in that for the name of the design and the selection.
 const MAX_READ_HEAD: usize = 1_000;
 
+/// How much of that the selection can take. A box can select every layer there is.
+const MAX_SELECTED: usize = 600;
+
+/// The most operations an agent can send at once: enough for a whole screen, and small enough to answer quickly.
+const MAX_OPS: usize = 500;
+
 /// One folder, and at most one open design. Errors are messages for the user.
 pub struct State {
     path: PathBuf,
@@ -24,8 +30,8 @@ pub struct State {
     session: Option<Session>,
     /// Goes up with every change, also when a design is opened or closed.
     revision: u64,
-    /// The node the user selected. It may be deleted since, and can come back with undo.
-    selected: Option<String>,
+    /// The nodes the user selected. They may be deleted since, and can come back with undo.
+    selected: Vec<String>,
     when_held: Option<WhenHeld>,
 }
 
@@ -35,9 +41,17 @@ type WhenHeld = Box<dyn Fn(&Path) + Send>;
 #[derive(Serialize)]
 struct Reading<'a> {
     design: &'a DesignName,
-    selected: Option<&'a str>,
+    selected: Vec<&'a str>,
+    /// How many more are selected.
+    #[serde(rename = "selectedNotShown", skip_serializing_if = "is_zero")]
+    not_shown: usize,
     #[serde(flatten)]
     outline: Outline<'a>,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks for a reference")]
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 /// What an agent wants to see: a copy, so that the user can go on while it is drawn.
@@ -80,7 +94,7 @@ impl State {
             folder: None,
             session: None,
             revision: 0,
-            selected: None,
+            selected: Vec::new(),
             when_held: None,
         }
     }
@@ -170,7 +184,7 @@ impl State {
 
     fn show(&mut self, session: Option<Session>) {
         self.session = session;
-        self.selected = None;
+        self.selected.clear();
         self.revision += 1;
     }
 
@@ -210,8 +224,8 @@ impl State {
     }
 
     /// Remembers what the user selected, for agents. Not a change: it is not saved or drawn.
-    pub fn select(&mut self, id: Option<String>) {
-        self.selected = id.filter(|_| self.session.is_some());
+    pub fn select(&mut self, ids: Vec<String>) {
+        self.selected = if self.session.is_some() { ids } else { Vec::new() };
     }
 
     /// Says so when the design that an agent means is not the open one.
@@ -250,9 +264,24 @@ impl State {
             Request::Read(part) => {
                 let doc = session.doc();
                 let outline = doc.outline(part, MAX_READ - MAX_READ_HEAD);
+                let mut selected: Vec<_> = self
+                    .selected
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|id| doc.contains(id))
+                    .collect();
+                let count = selected.len();
+                let mut length = 0;
+                let fits = selected.iter().take_while(|id| {
+                    length += id.len() + 3;
+                    length <= MAX_SELECTED
+                });
+                let shown = fits.count().max(1);
+                selected.truncate(shown);
                 let reading = Reading {
                     design: &name,
-                    selected: self.selected.as_deref().filter(|id| doc.contains(id)),
+                    not_shown: count - selected.len(),
+                    selected,
                     outline: outline.map_err(|e| e.to_string())?,
                 };
                 serde_json::to_string(&reading).map_err(|e| e.to_string())
@@ -261,6 +290,9 @@ impl State {
                 Err(another_is_open(&design, &name))
             }
             Request::Edit { ops, .. } => {
+                if let Some(count) = ops.as_array().map(Vec::len).filter(|count| *count > MAX_OPS) {
+                    return Err(format!("Send at most {MAX_OPS} operations per batch; got {count}"));
+                }
                 self.edit(ops)?;
                 let count = self.session.as_ref().map_or(0, |session| session.doc().node_count());
                 let nodes = if count == 1 { "node" } else { "nodes" };
@@ -644,7 +676,7 @@ mod tests {
         let text = state.answer(read(None)).expect("reads");
         assert_eq!(
             text,
-            r#"{"design":"Brand","selected":null,"tokens":{},"textStyles":{},"nodes":[{"id":"a","name":"A","type":"frame"}]}"#
+            r#"{"design":"Brand","selected":[],"tokens":{},"textStyles":{},"nodes":[{"id":"a","name":"A","type":"frame"}]}"#
         );
         assert!(
             state
@@ -699,24 +731,67 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(&text).expect("JSON")["selected"].clone()
         };
         // Arrives late when the user closes the design right after a click.
-        state.select(Some("a".to_owned()));
+        state.select(vec!["a".to_owned()]);
         state.create("Brand").expect("creates");
-        assert_eq!(selected(state), json!(null));
+        assert_eq!(selected(state), json!([]));
         state.edit(frame()).expect("edits");
         let before = state.revision();
-        state.select(Some("a".to_owned()));
-        assert_eq!(selected(state), json!("a"));
+        state.select(vec!["a".to_owned()]);
+        assert_eq!(selected(state), json!(["a"]));
         assert_eq!(state.revision(), before, "nothing to draw again");
 
         state.edit(json!([{ "op": "delete", "id": "a" }])).expect("deletes");
-        assert_eq!(selected(state), json!(null), "it is gone");
+        assert_eq!(selected(state), json!([]), "it is gone");
         state.undo().expect("brings it back, still selected in the window");
-        assert_eq!(selected(state), json!("a"));
-        state.select(None);
-        assert_eq!(selected(state), json!(null));
-        state.select(Some("a".to_owned()));
+        assert_eq!(selected(state), json!(["a"]));
+        state.select(Vec::new());
+        assert_eq!(selected(state), json!([]));
+        state.select(vec!["a".to_owned()]);
         state.open("Brand").expect("opens again");
-        assert_eq!(selected(state), json!(null));
+        assert_eq!(selected(state), json!([]));
+    }
+
+    /// A person can group every layer of a page at once.
+    #[test]
+    fn only_an_agent_has_a_limit_for_one_batch() {
+        let mut scratch = Scratch::new("agent-batch");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        let ops = |count: usize| {
+            let node = |n| json!({ "op": "create", "node": { "id": format!("n{n}"), "name": "A", "type": "shape" } });
+            json!((0..count).map(node).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            state.answer(agent_edit("Brand", ops(501))),
+            Err("Send at most 500 operations per batch; got 501".to_owned())
+        );
+        state.answer(agent_edit("Brand", ops(500))).expect("fits");
+        state.undo().expect("undoes");
+        state.edit_by_hand(ops(1_200)).expect("a person has no limit");
+    }
+
+    /// A box can select every layer, and the answer has to stay small enough for the design itself.
+    #[test]
+    fn an_agent_gets_the_first_of_very_many_selected() {
+        let mut scratch = Scratch::new("agent-many");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        let ids: Vec<String> = (0..500).map(|n| format!("layer-{n}")).collect();
+        let ops: Vec<_> = ids
+            .iter()
+            .map(|id| json!({ "op": "create", "parent": null, "node": { "id": id, "name": "A", "type": "shape" } }))
+            .collect();
+        state.edit(json!(ops)).expect("edits");
+        state.select(ids);
+        let text = state.answer(read(None)).expect("reads");
+        assert!(text.len() < MAX_READ, "{}", text.len());
+        let answer: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        let shown = answer["selected"].as_array().expect("a list").len();
+        assert!(shown > 20, "{shown}");
+        assert_eq!(answer["selectedNotShown"], json!(500 - shown));
+        state.select(vec!["layer-3".to_owned(), "layer-1".to_owned()]);
+        let text = state.answer(read(None)).expect("reads");
+        assert!(text.contains(r#""selected":["layer-3","layer-1"],"tokens""#), "{text}");
     }
 
     #[test]

@@ -154,7 +154,7 @@ fn create_refuses_bad_ids_and_parents() {
     assert!(refused(&card(), create(Value::Null, frame("card"))).contains("already exists"));
     assert!(
         refused(&card(), create(json!("title"), frame("a")))
-            .contains(r#""title" is a text; only frames have children"#)
+            .contains(r#""title" is a text; only frames and groups have children"#)
     );
     assert!(refused(&card(), create(json!("nope"), frame("a"))).contains(r#"No node "nope""#));
     let mut parent = frame("a");
@@ -211,7 +211,7 @@ fn a_batch_cannot_nest_deeper_than_a_file_may() {
 }
 
 #[test]
-fn a_batch_has_1_to_500_operations() {
+fn a_batch_is_a_list_with_something_in_it() {
     let ops = |n: usize| {
         Value::Array(
             (0..n)
@@ -221,10 +221,9 @@ fn a_batch_has_1_to_500_operations() {
     };
     let empty = untitled();
     assert!(refused(&empty, ops(0)).contains("at least one operation"));
-    assert!(run(&empty, ops(500)).is_ok());
-    assert_eq!(
-        refused(&empty, ops(501)),
-        "Send at most 500 operations per batch; got 501"
+    assert!(
+        run(&empty, ops(1_200)).is_ok(),
+        "a person can change every layer at once"
     );
     assert!(refused(&empty, json!({ "op": "delete", "id": "a" })).contains("list of operations"));
 }

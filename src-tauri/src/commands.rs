@@ -171,9 +171,9 @@ pub fn stay(closing: Managed<'_, Closing>) {
 }
 
 #[tauri::command(async)]
-pub fn select(state: Shared<'_>, id: Option<String>) -> Result<(), String> {
+pub fn select(state: Shared<'_>, ids: Vec<String>) -> Result<(), String> {
     with(&state, |state| {
-        state.select(id);
+        state.select(ids);
         Ok(())
     })
 }

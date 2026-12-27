@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { moved, typist, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
 import { Canvas, type Painted, type View } from './Canvas.tsx'
@@ -6,18 +7,25 @@ import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import { beside, frame, freeId, toolFor, type New, type READY, type Tool } from './draw.ts'
 import type { Accent } from './generated/Accent.ts'
 import type { Node } from './generated/Node.ts'
+import type { GroupNode } from './generated/GroupNode.ts'
+import type { Move } from './generated/Move.ts'
 import type { Op } from './generated/Op.ts'
+import { fitted, grouped, inGroup, snug, stretched, ungrouped } from './group.ts'
 import { PHOTOS, usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
 import { Layers } from './Layers.tsx'
 import { Panel } from './Panel.tsx'
 import { Toolbar } from './Toolbar.tsx'
+import { outermost, toggled } from './several.ts'
 import { overlay, withNew, type Preview } from './tree.ts'
 
 /** Does an action, and shows why if it fails. Says whether it worked. */
 export type Run = (action: Promise<unknown>) => Promise<boolean>
 /** Saves properties of one node. Says whether it worked. */
 export type Change = (id: string, props: Record<string, unknown>) => Promise<boolean>
+
+/** Saves properties of several nodes as one step. Says whether it worked. */
+export type ChangeAll = (changes: Preview[]) => Promise<boolean>
 
 /** Saves a new layer, which is drawn at once, and selects it. Says whether it worked. */
 export type Create = (made: New) => Promise<boolean>
@@ -26,14 +34,13 @@ export type Save = (ops: Op[]) => Promise<boolean>
 /** Tells the user what went wrong. */
 export type Fail = (message: string) => void
 
-type Pending = { preview: Preview; until: number; saving: boolean }
+type Pending = { preview: Preview | Preview[]; until: number; saving: boolean }
 
 export function Editor({ design, revision, run }: { design: NonNullable<Shown['design']>; revision: number; run: Run }) {
   const { name } = design
   // New layers, each until the revision that has it is shown. Apart from `pending`, so that they stay when the user goes on at once.
   const [made, setMade] = useState<{ preview: Preview; until: number }[]>([])
   const tree = useMemo(() => withNew(design.tree, made.filter(({ until }) => revision < until).map(({ preview }) => preview)), [design.tree, made, revision])
-  const [selected, setSelected] = useState<string | null>(null)
   /** What has its color open in the panel, the last one opened at the end. */
   const [painted, setPainted] = useState<readonly Painted[]>([])
   // `until` is the revision that has the change. Until it is shown, the preview stays, so that nothing jumps back.
@@ -43,7 +50,14 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const saving = pending?.saving ? preview : null, settled = useMemo(() => overlay(tree, saving), [tree, saving])
   const view = useRef<View>(null), percent = useRef<HTMLButtonElement>(null)
 
-  const setPreview = useCallback((next: Preview | null) => setPending(next && { preview: next, until: Infinity, saving: false }), [])
+  const [chosen, setChosen] = useState<readonly string[]>([])
+  /** The same list for as long as the same layers are selected, because the window is drawn again for another one. */
+  const setSelection = useCallback((next: readonly string[]) => setChosen((old) => (old.length === next.length && old.every((id, i) => id === next[i]) ? old : next)), [])
+  // A deleted layer comes back selected with undo.
+  const selection = useMemo(() => (chosen.every((id) => settled.branches.has(id)) ? chosen : chosen.filter((id) => settled.branches.has(id))), [chosen, settled])
+  const selected = selection.length === 1 ? selection[0]! : null
+
+  const setPreview = useCallback((next: Preview | Preview[] | null) => setPending(next && { preview: next, until: Infinity, saving: false }), [])
   const saved = useRef(tree)
   useLayoutEffect(() => { saved.current = tree }, [tree])
   const [mark, setMark] = useState<Mark | null>(null)
@@ -63,14 +77,38 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     },
     fresh: () => { written.current = null },
   }), [])
-  /** Saves what is drawn already, and keeps drawing it until the design has it. */
-  const sent = useCallback(async (mine: Pending, ops: Op[]) => {
-    setPending(mine)
+  /** The changes that are on their way, and the revision that has the last one. */
+  const flying = useRef({ count: 0, until: 0 }), latest = useRef(revision)
+  const send = useCallback(async (ops: Op[]): Promise<number> => {
+    flying.current.count++
     const action = edit(ops), worked = await run(action), until = worked ? await action : 0
+    flying.current = { count: flying.current.count - 1, until: Math.max(flying.current.until, until) }
+    return until
+  }, [run])
+  /**
+   * Adds what makes the groups around these changes fit. `draw` shows the changes first, because only the window knows how
+   * large things are. Not on top of a change that is not shown yet, which it would undo: the next one makes up for that.
+   */
+  const fit = useCallback((ops: Op[], draw?: () => void): Op[] => {
+    const { count, until } = flying.current, ids = ops.flatMap((op) => ('id' in op ? [op.id] : []))
+    if (!view.current || count || until > latest.current || !inGroup(saved.current, ids)) return ops
+    if (draw) flushSync(draw)
+    return fitted(saved.current, ops, view.current.where)
+  }, [])
+  /** Saves changes of properties, and draws them until the design has them. */
+  const sent = useCallback(async (changes: Preview[], ops: Op[]) => {
+    const all = fit(ops, () => setPending({ preview: changes, until: Infinity, saving: true }))
+    const mine: Pending = { preview: [...changes, ...all.slice(ops.length).flatMap((op) => (op.op === 'update' ? [{ id: op.id, props: op.props as Preview['props'] }] : []))], until: Infinity, saving: true }
+    setPending(mine)
+    const until = await send(all)
     // Unless the user is already changing something else.
     setPending((now) => (now === mine ? { ...mine, until } : now))
-    return worked
-  }, [run])
+    return until > 0
+  }, [send, fit])
+  const changeAll: ChangeAll = useCallback((changes) => {
+    if (!changes.length) { setPending(null); return Promise.resolve(true) }
+    return sent(changes, changes.map(({ id, props }) => ({ op: 'update', id, props })))
+  }, [sent])
   const change: Change = useCallback(async (id, props) => {
     const node = saved.current.branches.get(id)?.node
     // Accents stay on the words they were on, which Rust cannot know.
@@ -81,14 +119,19 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     }
     const changed = Object.entries({ ...accents, ...props })
     if (!changed.length) { setPending(null); return true }
+    const { w, h } = props
+    if (node?.type === 'group' && [w, h].some((side) => typeof side === 'number' && side > 0)) {
+      const { where } = view.current!, base = snug(saved.current, id, where), { x, y, w, h } = base.branches.get(id)!.node as GroupNode
+      return changeAll(stretched(base, id, { x, y, w, h, ...props }, where))
+    }
     // Null asks for the default, which only Rust knows.
-    const mine = { preview: { id, props: Object.fromEntries(changed.filter(([, value]) => value !== null)) }, until: Infinity, saving: true }
+    const drawn = { id, props: Object.fromEntries(changed.filter(([, value]) => value !== null)) }
     // Also when it looks the same as before: an earlier change may still be on its way. Rust skips what changes nothing.
-    return sent(mine, [{ op: 'update', id, props: Object.fromEntries(changed) }])
-  }, [sent])
+    return sent([drawn], [{ op: 'update', id, props: Object.fromEntries(changed) }])
+  }, [sent, changeAll])
 
   /** Who waits for which revision to be on screen. */
-  const waiting = useRef<{ until: number; go: () => void }[]>([]), latest = useRef(revision)
+  const waiting = useRef<{ until: number; go: () => void }[]>([])
   useLayoutEffect(() => {
     latest.current = revision
     const ready = waiting.current.filter(({ until }) => until <= revision)
@@ -96,36 +139,48 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     ready.forEach(({ go }) => go())
   }, [revision])
   const save: Save = useCallback(async (ops) => {
-    const action = edit(ops)
-    if (!(await run(action))) return false
-    const until = await action
+    const until = await send(ops)
+    if (!until) return false
     // Until then a field keeps what was typed, so that the old value does not come back for a moment.
     if (until > latest.current) await new Promise<void>((go) => waiting.current.push({ until, go }))
     return true
-  }, [run])
+  }, [send])
 
   const node = selected ? settled.branches.get(selected)?.node as { [key in Painted]?: unknown } | undefined : undefined
   const aimed = painted.findLast((key) => typeof node?.[key] === 'object') ?? null
-  const reorder = useCallback((id: string, parent: string, index: number) => void run(edit([{ op: 'move', id, parent, index }])), [run])
-  /** Deletes a layer. It is selected again if that was refused. */
-  const remove = useCallback(async (id: string) => {
-    setSelected((now) => (now === id ? null : now))
-    if (!(await run(edit([{ op: 'delete', id }])))) setSelected((now) => now ?? id)
-  }, [run])
+  const reorder = useCallback((moves: Move[]) => void send(moves.map((move) => ({ op: 'move', ...move }))), [send])
+  /** Deletes layers. They are selected again if that was refused. */
+  const remove = useCallback(async (ids: string[]) => {
+    setChosen((now) => (now.some((id) => ids.includes(id)) ? now.filter((id) => !ids.includes(id)) : now))
+    if (!(await send(fit(ids.map((id) => ({ op: 'delete', id })))))) setChosen((now) => (now.length ? now : ids))
+  }, [send, fit])
   /** Selects what the user pressed on the canvas, and shows it in the layer list even if it was selected already. */
   const [picked, setPicked] = useState(0)
-  const pick = useCallback((id: string | null) => { setSelected(id); setPicked((times) => times + 1) }, [])
+  const pick = useCallback((ids: readonly string[]) => { setSelection(ids); setPicked((times) => times + 1) }, [setSelection])
+  const choice = useRef({ tree: settled, selection })
+  useLayoutEffect(() => { choice.current = { tree: settled, selection } })
+  /** Selects a layer in the list, or with `more` adds it or takes it out. */
+  const list = useCallback((id: string, more: boolean) => setSelection(more ? toggled(choice.current.tree, choice.current.selection, id) : [id]), [setSelection])
   const [tool, setTool] = useState<Tool>('select')
   const create: Create = useCallback(async ({ node, place }) => {
     const { id } = node, mine = { preview: { id, props: node, place }, until: Infinity }
     setPending(null)
     setMade((all) => [...all.filter(({ until }) => latest.current < until), mine])
-    pick(id)
-    const action = edit([{ op: 'create', ...place, node }]), worked = await run(action), until = worked ? await action : 0
+    pick([id])
+    const until = await send([{ op: 'create', ...place, node }])
     setMade((all) => all.map((one) => (one === mine ? { ...mine, until } : one)))
-    if (!worked) setSelected((now) => (now === id ? null : now))
-    return worked
-  }, [run, pick])
+    if (!until) setChosen((now) => (now.includes(id) ? now.filter((other) => other !== id) : now))
+    return until > 0
+  }, [send, pick])
+  /** Puts what is selected in a group, or takes the selected groups apart. */
+  const group = useCallback(async () => {
+    const ids = outermost(tree, selection), id = freeId(tree.branches, 'group')
+    if (ids.length && await save(fit(grouped(tree, ids, id, view.current!.where)))) pick([id])
+  }, [tree, selection, save, fit, pick])
+  const ungroup = useCallback(async () => {
+    const { ops, ids } = ungrouped(tree, outermost(tree, selection), view.current!.where)
+    if (ops.length && await save(fit(ops))) pick(ids)
+  }, [tree, selection, save, fit, pick])
   /** Adds a page of a usual size next to the others, and shows it. */
   const ready = async ({ name, w, h }: (typeof READY)[number]) => {
     const id = freeId(settled.branches, name.toLowerCase().replaceAll(' ', '-')), number = id.match(/-(\d+)$/)?.[1]
@@ -139,11 +194,11 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
 
   const addPhotos = usePhotos(view, async (spot, photos) => {
     const { ops, id } = photoOps(tree, spot, photos)
-    if (await save(ops)) pick(id)
+    if (await save(ops)) pick([id])
   }, fail)
 
   // The user is not waiting for this, and whatever breaks it also breaks their next action, which says so.
-  useEffect(() => { select(selected).catch(() => {}) }, [selected])
+  useEffect(() => { select(chosen).catch(() => {}) }, [chosen])
   /** The field that had the focus last, until the user presses something else. */
   const field = useRef<Element | null>(null)
   /** Whether the user goes through the window with Tab. `:focus-visible` is no help: any key turns it on, also after a click. */
@@ -158,7 +213,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (tool === 'select') setSelected(null)
+        if (tool === 'select') setSelection([])
         else setTool('select')
       }
       // Not the name of the key, which WebKit on Linux does not know for Shift+Tab.
@@ -167,21 +222,28 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       // In the panel these keys are for its fields. An agent can take away the one that is typed in, and then they do nothing.
       if ((e.key === 'Delete' || e.key === 'Backspace') && !target.closest('input, textarea, select, aside') && field.current?.isConnected !== false) {
         // Someone who goes through the list with the keyboard means the layer they are at.
-        const at = tabbing.current && target.closest('[data-layer]')?.getAttribute('data-layer'), id = at || selected
-        if (!id || !tree.branches.has(id)) return
+        const at = tabbing.current && target.closest('[data-layer]')?.getAttribute('data-layer'), ids = outermost(tree, at ? [at] : selection)
+        if (!ids.length) return
         e.preventDefault()
-        return void remove(id)
+        return void remove(ids)
       }
       const chosen = toolFor(e)
       // Also not in a list, where a letter goes to a word, or after the field that was typed in went away.
       if (chosen && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return choose(chosen)
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return
+      if (!(e.ctrlKey || e.metaKey)) return
+      if (e.key.toLowerCase() === 'g') {
+        e.preventDefault()
+        // Not while a field has the focus, whose change is not saved yet.
+        if (!target.closest('input, textarea, select, dialog') && !e.repeat) void (e.shiftKey ? ungroup : group)()
+        return
+      }
+      if (e.key.toLowerCase() !== 'z') return
       e.preventDefault()
       void run(e.shiftKey ? redo() : undo())
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [run, remove, selected, tree, tool, choose])
+  }, [run, remove, group, ungroup, selection, setSelection, tree, tool, choose])
 
   return (
     <div className="app">
@@ -192,16 +254,16 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <button onClick={() => run(redo())}>Redo</button>
         <button ref={percent} title="Back to 100%" onClick={() => view.current?.reset()} />
       </header>
-      <Layers tree={settled} selected={selected} picked={picked} select={setSelected} change={change} fail={fail} point={point} />
-      <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} reorder={reorder} fail={fail}
-        selected={selected} painted={aimed} select={setSelected} pick={pick} writing={writing} percent={percent}
+      <Layers tree={settled} selection={selection} picked={picked} select={list} change={change} fail={fail} point={point} />
+      <Canvas ref={view} tree={tree} preview={preview} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} fail={fail}
+        selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} percent={percent}
         create={create} tool={tool} done={() => setTool('select')}>
         <Toolbar tool={tool} choose={choose} ready={(size) => void ready(size)} />
         <input ref={chooser} type="file" hidden multiple accept={PHOTOS} aria-label="Choose images"
           // Emptied, so that the same file can be chosen again.
           onChange={(e) => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; if (files.length) addPhotos(files) }} />
       </Canvas>
-      <Panel tree={settled} selected={selected} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} />
+      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} group={group} ungroup={ungroup} />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-//! The five kinds of node. Shared properties are written out in each kind on purpose:
+//! The six kinds of node. Shared properties are written out in each kind on purpose:
 //! serde's `flatten` would drop the list of valid names from its errors.
 
 use crate::accent::{self, Accent, accents, lines};
@@ -22,6 +22,7 @@ pub enum Node {
     Vector(VectorNode),
     Shape(ShapeNode),
     Line(LineNode),
+    Group(GroupNode),
 }
 
 /// A box that can hold other nodes and lay them out.
@@ -366,6 +367,37 @@ pub struct LineNode {
     pub(crate) end: LineEnd,
 }
 
+/// Layers that are held together. It has no look of its own, only what changes all of them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GroupNode {
+    pub(crate) id: Id,
+    #[serde(deserialize_with = "name")]
+    pub(crate) name: String,
+    #[serde(default)]
+    pub(crate) x: Number,
+    #[serde(default)]
+    pub(crate) y: Number,
+    /// The box around what is in it. Only the window can measure that, so it is given.
+    #[serde(deserialize_with = "length")]
+    pub(crate) w: Number,
+    #[serde(deserialize_with = "length")]
+    pub(crate) h: Number,
+    #[serde(default = "one", deserialize_with = "opacity")]
+    pub(crate) opacity: Number,
+    /// Makes everything in it soft.
+    #[serde(default, deserialize_with = "layer_blur")]
+    pub(crate) blur: Number,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) blend: Blend,
+    /// Clockwise around the middle, in degrees. Does not change the layout.
+    #[serde(default)]
+    pub(crate) rotation: Number,
+    #[serde(default)]
+    pub(crate) children: Vec<Id>,
+}
+
 /// A shadow behind a frame or a shape.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -465,7 +497,7 @@ pub enum FillRule {
     Evenodd,
 }
 
-/// What a frame or a shape paints itself, and not what is in it.
+/// What a box paints itself, and not what is in it. A group paints nothing.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Surface<'a> {
     pub(crate) fill: Option<&'a Fill>,
@@ -491,6 +523,12 @@ impl Node {
                 shadows: &shape.shadows,
                 covered: false,
             }),
+            Self::Group(_) => Some(Surface {
+                fill: None,
+                stroke: None,
+                shadows: &[],
+                covered: false,
+            }),
             Self::Text(_) | Self::Vector(_) | Self::Line(_) => None,
         }
     }
@@ -502,6 +540,7 @@ impl Node {
             Self::Vector(node) => &node.id,
             Self::Shape(node) => &node.id,
             Self::Line(node) => &node.id,
+            Self::Group(node) => &node.id,
         }
     }
 
@@ -512,6 +551,7 @@ impl Node {
             Self::Vector(node) => &node.name,
             Self::Shape(node) => &node.name,
             Self::Line(node) => &node.name,
+            Self::Group(node) => &node.name,
         }
     }
 
@@ -522,6 +562,7 @@ impl Node {
             Self::Vector(node) => node.opacity.get(),
             Self::Shape(node) => node.opacity.get(),
             Self::Line(node) => node.opacity.get(),
+            Self::Group(node) => node.opacity.get(),
         }
     }
 
@@ -532,6 +573,7 @@ impl Node {
             Self::Vector(node) => node.blur.get(),
             Self::Shape(node) => node.blur.get(),
             Self::Line(node) => node.blur.get(),
+            Self::Group(node) => node.blur.get(),
         }
     }
 
@@ -542,6 +584,7 @@ impl Node {
             Self::Vector(node) => node.blend,
             Self::Shape(node) => node.blend,
             Self::Line(node) => node.blend,
+            Self::Group(node) => node.blend,
         }
     }
 
@@ -552,6 +595,7 @@ impl Node {
             Self::Vector(node) => node.rotation.get(),
             Self::Shape(node) => node.rotation.get(),
             Self::Line(node) => node.rotation.get(),
+            Self::Group(node) => node.rotation.get(),
         }
     }
 
@@ -570,6 +614,11 @@ impl Node {
         self.mixes_colors() || self.is_tilted() || self.has_shape()
     }
 
+    /// Only holds layers together, so the checks look at those as if the group was not there.
+    pub(crate) fn is_plain_group(&self) -> bool {
+        matches!(self, Self::Group(_)) && !self.is_artwork()
+    }
+
     /// Its box says little about where it is seen.
     pub(crate) fn has_shape(&self) -> bool {
         matches!(self, Self::Frame(frame) if matches!(frame.clip, Clip::Shape(_)))
@@ -584,7 +633,7 @@ impl Node {
     pub(crate) fn glass(&self) -> f64 {
         match self {
             Self::Frame(frame) => frame.glass.get(),
-            Self::Text(_) | Self::Vector(_) | Self::Shape(_) | Self::Line(_) => 0.0,
+            Self::Text(_) | Self::Vector(_) | Self::Shape(_) | Self::Line(_) | Self::Group(_) => 0.0,
         }
     }
 
@@ -596,14 +645,29 @@ impl Node {
             Self::Vector(_) => "vector",
             Self::Shape(_) => "shape",
             Self::Line(_) => "line",
+            Self::Group(_) => "group",
         }
     }
 
-    /// Ids of the nodes inside this one. Only frames have any.
+    pub(crate) fn has_picture(&self) -> bool {
+        matches!(self, Self::Frame(frame) if frame.picture.is_some())
+    }
+
+    /// Ids of the nodes inside this one. Only frames and groups have any.
     pub fn children(&self) -> &[Id] {
         match self {
             Self::Frame(node) => &node.children,
+            Self::Group(node) => &node.children,
             Self::Text(_) | Self::Vector(_) | Self::Shape(_) | Self::Line(_) => &[],
+        }
+    }
+
+    /// The list of what is inside it, or `None` for a node that holds nothing.
+    pub(crate) fn children_mut(&mut self) -> Option<&mut Vec<Id>> {
+        match self {
+            Self::Frame(node) => Some(&mut node.children),
+            Self::Group(node) => Some(&mut node.children),
+            Self::Text(_) | Self::Vector(_) | Self::Shape(_) | Self::Line(_) => None,
         }
     }
 
@@ -630,6 +694,9 @@ impl Node {
             Self::Line(_) => &[
                 "id", "name", "type", "x", "y", "w", "opacity", "blur", "blend", "rotation", "stroke", "strokeWidth", "start", "end",
             ],
+            Self::Group(_) => &[
+                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "children",
+            ],
         }
     }
 }
@@ -648,8 +715,9 @@ impl<'de> Deserialize<'de> for Node {
             Some("vector") => located(rest).map(Self::Vector),
             Some("shape") => located(rest).map(Self::Shape),
             Some("line") => located(rest).map(Self::Line),
+            Some("group") => located(rest).map(Self::Group),
             _ => Err(D::Error::custom(format!(
-                "{} is not a type of node; use frame, shape, line, text or vector",
+                "{} is not a type of node; use frame, group, shape, line, text or vector",
                 shown(&kind)
             ))),
         }
@@ -747,6 +815,9 @@ fn side<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D::Error> {
     }
 }
 
+fn length<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    number_where(deserializer, "from 0", |n| n >= 0.0)
+}
 fn opacity<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "from 0 to 1", |n| (0.0..=1.0).contains(&n))
 }
@@ -971,7 +1042,7 @@ mod tests {
             (
                 "rect",
                 json!({}),
-                vec!["rect", "use frame, shape, line, text or vector"],
+                vec!["rect", "use frame, group, shape, line, text or vector"],
             ),
             ("shape", json!({ "kind": "circle" }), vec!["kind", "circle", "ellipse"]),
             (
@@ -1081,7 +1152,7 @@ mod tests {
         assert!(
             parse(json!({ "id": "n", "name": "N" }))
                 .expect_err("no type")
-                .contains("frame, shape, line, text or vector")
+                .contains("frame, group, shape, line, text or vector")
         );
     }
 }

@@ -1,4 +1,5 @@
 import type { FrameNode } from './generated/FrameNode.ts'
+import type { GroupNode } from './generated/GroupNode.ts'
 import type { LineNode } from './generated/LineNode.ts'
 import type { Layout } from './generated/Layout.ts'
 import type { Node } from './generated/Node.ts'
@@ -99,7 +100,8 @@ const LINE: Table<LineNode> = {
   start: { kind: 'choice', label: 'Start', options: ENDS },
   end: { kind: 'choice', label: 'End', options: ENDS },
 }
-const TABLES: Record<Node['type'], Record<string, Field>> = { frame: FRAME, text: TEXT, vector: VECTOR, shape: SHAPE, line: LINE }
+const GROUP: Table<GroupNode> = { ...ALL, w: { kind: 'number', label: 'Width' }, h: { kind: 'number', label: 'Height' } }
+const TABLES: Record<Node['type'], Record<string, Field>> = { frame: FRAME, text: TEXT, vector: VECTOR, shape: SHAPE, line: LINE, group: GROUP }
 export const SHADOW: Record<keyof Shadow, Field> = {
   x: { kind: 'number', label: 'X' },
   y: { kind: 'number', label: 'Y' },

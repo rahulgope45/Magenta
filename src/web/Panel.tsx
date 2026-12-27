@@ -8,17 +8,24 @@ import { fields } from './fields.ts'
 import { Row } from './Row.tsx'
 import { layoutAround, type Preview, type Tree } from './tree.ts'
 
-type Props = { tree: Tree; selected: string | null; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail }
+type Props = { tree: Tree; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; group: () => void; ungroup: () => void }
 
-export const Panel = memo(function Panel({ tree, selected, change, setPreview, setPainted, mark, writing, save, fail }: Props) {
-  const node = selected ? tree.branches.get(selected)?.node : undefined
+export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, group, ungroup }: Props) {
+  const node = selection.length === 1 ? tree.branches.get(selection[0]!)?.node : undefined
+  const grouped = selection.some((id) => tree.branches.get(id)?.node.type === 'group')
   return (
     // Escape is for the field here, and does not clear the selection.
     <aside aria-label="Properties" onKeyDown={(e) => { if (e.key === 'Escape') e.stopPropagation() }}>
-      {node ? (
+      {selection.length > 1 ? (
+        <>
+          <h2>{selection.length} layers</h2>
+          <p className="acts"><button title="Ctrl+G" onClick={group}>Group</button>{grouped && <button title="Ctrl+Shift+G" onClick={ungroup}>Ungroup</button>}</p>
+        </>
+      ) : node ? (
         // A new form for another layer, so that a draft never ends up in the wrong one.
         <div key={node.id}>
           <h2>{node.type} <small>{node.id}</small></h2>
+          {grouped && <p className="acts"><button title="Ctrl+Shift+G" onClick={ungroup}>Ungroup</button></p>}
           {fields(node, layoutAround(tree, node.id)).map(([key, field]) => (node.type === 'text' && field.kind === 'accents' ? (
             <Accents key={key} node={node} mark={mark} tokens={tree.tokens} styles={tree.styles} change={change} setPreview={setPreview} />
           ) : (

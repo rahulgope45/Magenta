@@ -15,7 +15,7 @@ such as a train line that runs through a timetable. Draw it large and with care,
 - Set text styles such as heading and body next, and give texts a style instead of their own font size and weight.
 - Build with frames that have a row or column layout, gap and padding. Use x and y only at the top level.
 - Give layers short, plain names, such as Heart rate card.
-- \"This\" usually means the selected node, which read_design gives.
+- \"This\" usually means the selected nodes, which read_design gives.
 - Included fonts: Inter, Fraunces (soft serif), Instrument Serif (elegant, only weight 400), Bricolage Grotesque (bold, \
 with character), Space Grotesk (technical) and JetBrains Mono. Others may look different.
 - When the user gives you a design to follow, ask whether to copy it closely or to redesign it.
@@ -39,7 +39,7 @@ pub(crate) fn list() -> Value {
     json!([
         {
             "name": "read_design",
-            "description": "Read the open design: its name, the id of the node the user selected, its tokens \
+            "description": "Read the open design: its name, the ids of the nodes the user selected, its tokens \
                 and text styles, and its nodes as a tree. A property that is left out has its default value. In a \
                 large design, nodes that do not fit are left out, the deepest first; notShown then counts them and gives the first ids. \
                 Read one of them with id, or go on after the last one shown with after.",

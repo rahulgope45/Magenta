@@ -95,7 +95,8 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 **The bar at the bottom of the canvas** draws new layers: drag to draw a frame or a shape, or click and type for a text. The arrow next to Frame has ready sizes, such as a phone. What you draw goes into the frame where you start.
 
 **On the canvas**
-- Click a layer to select it.
+- Click a layer to select it. Hold Shift to select more, or drag a box around them from an empty spot.
+- Press Ctrl+G to group what is selected, so that it moves and resizes as one. Double-click a group to reach a layer in it, and press Ctrl+Shift+G to take it apart.
 - Drag it to move it. In a row or column, dragging changes the order.
 - Drag its handles to resize it.
 - Double-click a text to edit it. Ctrl+Enter or a click elsewhere saves.
@@ -114,7 +115,8 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 | V, F, T, I | Select, frame, text, image |
 | R, O, L, A | Rectangle, ellipse, line, arrow. Hold Shift for a square, a circle or a straight line |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo: the last 200 changes, until you close the design |
-| Delete | Deletes the selected layer and everything in it |
+| Ctrl+G, Ctrl+Shift+G | Group, take a group apart |
+| Delete | Deletes the selected layers and everything in them |
 | F2 | Renames the layer, in the list |
 | Escape | Cancels a drag or what you are typing. Otherwise clears the selection |
 | Ctrl+Enter | Saves a text of more than one line |

@@ -14,6 +14,7 @@
           "node": {
             "anyOf": [
               { "$ref": "#/$defs/frame" },
+              { "$ref": "#/$defs/group" },
               { "$ref": "#/$defs/shape" },
               { "$ref": "#/$defs/line" },
               { "$ref": "#/$defs/text" },
@@ -89,7 +90,7 @@
   },
   "$defs": {
     "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
-    "parent": { "type": ["string", "null"], "description": "The id of a frame, or null for the top level." },
+    "parent": { "type": ["string", "null"], "description": "The id of a frame or group, or null for the top level." },
     "index": {
       "type": "integer",
       "minimum": 0,
@@ -260,6 +261,25 @@
         "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] }
       },
       "required": ["id", "type", "name"],
+      "additionalProperties": false
+    },
+    "group": {
+      "type": "object",
+      "description": "Holds nodes together, so that they move as one. It has no look or layout: they keep their x and y in it. It goes away with the last one.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "group" },
+        "name": { "type": "string", "minLength": 1 },
+        "x": { "type": "number", "default": 0 },
+        "y": { "type": "number", "default": 0 },
+        "w": { "type": "number", "minimum": 0, "description": "Of the box around what is in it." },
+        "h": { "type": "number", "minimum": 0 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "blur": { "$ref": "#/$defs/blur", "default": 0 },
+        "blend": { "$ref": "#/$defs/blend", "default": "normal" },
+        "rotation": { "type": "number", "default": 0 }
+      },
+      "required": ["id", "type", "name", "w", "h"],
       "additionalProperties": false
     },
     "shape": {

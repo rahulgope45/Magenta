@@ -2,6 +2,7 @@ import type { Place } from './draw.ts'
 import type { Layout } from './generated/Layout.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
+import type { Op } from './generated/Op.ts'
 import type { Styles, Tokens } from './token.ts'
 
 /** A node with the nodes inside it. The same object for as long as nothing in it changes. */
@@ -33,15 +34,41 @@ export function grow(doc: Doc, old?: Tree): Tree {
 /** One node with other properties, before they are saved. With a `place` it is a new one, and these are all it has. */
 export type Preview = { id: string; props: Record<string, unknown>; place?: Place }
 
-/** The tree with one node changed. Only that branch and the ones around it are new objects. */
-export function overlay(tree: Tree, preview: Preview | null): Tree {
-  const old = preview ? tree.branches.get(preview.id) : undefined
-  if (!preview || (!old && !preview.place)) return tree
+/** The tree with these nodes changed. Only their branches and the ones around them are new objects. */
+export function overlay(tree: Tree, preview: Preview | readonly Preview[] | null): Tree {
+  const wanted = [preview ?? []].flat().filter(({ id, place }) => place || tree.branches.has(id))
+  if (!wanted.length) return tree
   const branches = new Map(tree.branches)
-  if (!old) return added(tree, branches, preview.id, preview.props as Node, preview.place!)
-  // Rust checks what is saved. A preview only has what the window itself made up.
-  const now: Branch = { ...old, node: { ...old.node, ...preview.props } as Node }
-  return replaced(tree, branches, old, now)
+  return wanted.reduce((now, { id, props, place }) => {
+    const old = now.branches.get(id)
+    if (!old) return added(now, branches, id, props as Node, place!)
+    // Rust checks what is saved. A preview only has what the window itself made up.
+    return replaced(now, branches, old, { ...old, node: { ...old.node, ...props } as Node })
+  }, tree)
+}
+
+/**
+ * The tree as it will be after these operations, to know before that what else has to change with them. Rust does them
+ * for real: a property that goes back to its default stays here as it was.
+ */
+export function applied(tree: Tree, ops: readonly Op[]): Tree {
+  const names = (list: Branch[]) => list.map(({ node }) => node.id), roots = names(tree.roots)
+  const nodes = new Map([...tree.branches].map(([id, { node, children }]) => [id, 'children' in node ? { ...node, children: names(children) } : node]))
+  const listOf = (parent: string | null | undefined): string[] => { const node = parent ? nodes.get(parent) : null; return node && 'children' in node ? node.children : roots }
+  const holder = (id: string) => [roots, ...[...nodes.values()].map((node) => ('children' in node ? node.children : []))].find((list) => list.includes(id))
+  const leave = (id: string) => { const list = holder(id); list?.splice(list.indexOf(id), 1) }
+  const join = (id: string, parent: string | null | undefined, index: number | undefined) => { const list = listOf(parent); list.splice(index ?? list.length, 0, id) }
+  for (const op of ops) {
+    if (op.op === 'create') { nodes.set(op.node.id, 'children' in op.node ? { ...op.node, children: [] } : op.node); join(op.node.id, op.parent, op.index) }
+    else if (op.op === 'move') { leave(op.id); join(op.id, op.parent, op.index) }
+    else if (op.op === 'delete') leave(op.id)
+    else if (op.op === 'update') nodes.set(op.id, { ...nodes.get(op.id)!, ...Object.fromEntries(Object.entries(op.props as object).filter(([, value]) => value !== null)) } as Node)
+  }
+  // As in Rust, a group goes with the last layer in it, and so does one around it that had only that group.
+  const had = [...tree.branches.values()].filter(({ node, children }) => node.type === 'group' && children.length).map(({ node }) => node.id)
+  const empty = (id: string) => { const node = nodes.get(id); return node?.type === 'group' && !node.children.length && holder(id) !== undefined }
+  for (let gone = had.find(empty); gone; gone = had.find(empty)) leave(gone)
+  return grow({ version: 8, name: '', tokens: tree.tokens, textStyles: tree.styles, roots, nodes: Object.fromEntries(nodes) } as Doc, tree)
 }
 
 /** The tree with the layers that are still being saved. What the design has already is drawn as it is there. */
