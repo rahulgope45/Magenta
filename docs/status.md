@@ -25,8 +25,8 @@ Update this when a stage or feature changes state.
 | 10C Selecting several layers and grouping them | Built: [results](decisions.md#34-groups-and-selecting-several-layers-2026-12-27), the user still tries it, [plan](plans/10c-grouping.md) |
 | 10D Export: PNG, JPEG and SVG | Built: [results](decisions.md#35-export-2026-12-27), the user still tries it, [plan](plans/10d-export.md) |
 | 10F Pages, and moving layers between frames and pages | Built: [results](decisions.md#36-pages-2026-12-28), the user still tries it, [plan](plans/10f-pages.md) |
-| 10G Drawing and handling: arrow keys, copying, snapping, pencil and brush | Next: [plan](plans/10g-handling.md) |
-| 10H Sharing Magenta: a Dockerfile for contributors, and packages | Planned |
+| 10G Drawing and handling: arrow keys, copying, snapping, pencil and brush | Built: [results](decisions.md#37-drawing-and-handling-2026-12-28), the user still tries it, [plan](plans/10g-handling.md) |
+| 10H Sharing Magenta: a Dockerfile for contributors, and packages | Next |
 | 11 Components (was 8B) | Planned |
 | 12 Export and install | Started: Magenta installs into the app menu of this computer, and exports (10D). A package for others is planned |
 
@@ -35,7 +35,7 @@ Update this when a stage or feature changes state.
 | Feature | State |
 |---|---|
 | [Home page](features/home.md) | Works |
-| [Canvas](features/canvas.md) | Works: pages, a toolbar to draw with, groups, and editing by hand, also photos |
+| [Canvas](features/canvas.md) | Works: pages, a toolbar to draw with, also by hand, groups, copying, snapping, and editing by hand, also photos |
 | [Agent tools](features/agent-tools.md) | Started: read, edit, look and undo from Claude Code |
 | [Storage](features/storage.md) | Started: many designs, autosave, undo |
 | [Tokens and text styles](features/tokens.md) | Works: color and number tokens, text styles, and a panel for them |

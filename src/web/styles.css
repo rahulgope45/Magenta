@@ -71,7 +71,7 @@ main[data-dragging] { cursor: grabbing; }
 .tools .opens .menu button { padding: 0 10px; }
 .tools .menu small { margin-left: auto; padding-left: 16px; color: var(--quiet); font-size: 12px; }
 /* Next to the two panels there is no room for the words. */
-@media (max-width: 980px) {
+@media (max-width: 1080px) {
   .tools > button span, .tools .twice span, .tools .opens > button span { display: none; }
   /* The lists start at the edge of the bar, because from their button they would not fit either. */
   .tools .pair, .tools .opens { position: static; }

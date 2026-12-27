@@ -1,6 +1,6 @@
 # 10G Drawing and handling
 
-**State:** approved by the user on 2026-12-28, being built.
+**State:** built on 2026-12-28, the user still tries it.
 
 Goal: the things that people try in the first minute work, and they can draw by hand.
 It joins the old steps 5 and 7 of the [plan for version 1](10-v1-for-people.md). Where Figma has a rule for it, Magenta works in the same way.
