@@ -71,7 +71,7 @@ fn first_ids<S: Serializer>(ids: &[Id], serializer: S) -> Result<S::Ok, S::Error
     serializer.collect_seq(ids.iter().take(MAX_NOT_CHECKED))
 }
 
-/// A node that can be seen, with the frame or group it is in.
+/// A node that can be seen, with what it is in. That is never a plain group, but what is around the group.
 struct Seen<'doc> {
     node: &'doc Node,
     parent: Option<&'doc Node>,
@@ -84,6 +84,9 @@ struct Seen<'doc> {
 /// A node that is compared with the others in the same frame.
 struct Neighbor<'doc> {
     node: &'doc Node,
+    /// That of the plain group it is in, if it is in one.
+    place: usize,
+    opacity: f64,
     asked_for: bool,
     /// It may lie over anything but words, and words may lie on its edge.
     is_drawing: bool,
@@ -95,7 +98,8 @@ struct Neighbor<'doc> {
 
 impl Neighbor<'_> {
     fn paints(&self, doc: &Doc, drawing: &Drawing) -> &Painted {
-        self.painted.get_or_init(|| doc.painted_in(self.node, drawing))
+        self.painted
+            .get_or_init(|| doc.painted_in(self.node, self.opacity, drawing))
     }
 
     fn cut_lines(&self, doc: &Doc, drawing: &Drawing) -> &[Rect] {
@@ -234,8 +238,9 @@ impl Doc {
                 asked_for,
                 tilted,
             });
+            let around = if node.is_plain_group() { parent } else { Some(node) };
             let children = node.children().iter().rev();
-            left.extend(children.map(|child| (child, Some(node), asked_for, tilted)));
+            left.extend(children.map(|child| (child, around, asked_for, tilted)));
         }
         seen
     }
@@ -245,6 +250,9 @@ impl Doc {
             return;
         };
         let name = shown(node.name());
+        if node.is_plain_group() {
+            return;
+        }
         // Nothing sticks out of a group: its box is around what is in it.
         let frame = parent.and_then(|parent| match parent {
             Node::Frame(frame) => Some(frame),
@@ -254,7 +262,7 @@ impl Doc {
             let beyond = room.beyond(area);
             // A drawing may be cut off, but not words. In a row or column it is more likely that there is no room.
             let placed = frame.layout == Layout::None && frame.clip.cuts() && room.shows_some_of(area);
-            let on_purpose = || (node.is_artwork() || placed) && self.painted_in(node, drawing).words.is_empty();
+            let on_purpose = || (node.is_artwork() || placed) && self.painted_in(node, 1.0, drawing).words.is_empty();
             if beyond != [None; 4] && !on_purpose() {
                 findings.add(Check::Overflow, node.id(), || {
                     let (holder, id, sides) = (shown(&frame.name), &frame.id, sides(beyond));
@@ -282,24 +290,53 @@ impl Doc {
         }
     }
 
+    /// The nodes in a list, with those in a plain group in its place, how much of them can be seen through the group, and
+    /// their place in the list.
+    fn without_groups<'doc>(&'doc self, list: &'doc [Id]) -> Vec<(&'doc Node, f64, usize)> {
+        let mut nodes = Vec::with_capacity(list.len());
+        let mut left: Vec<(&Id, f64, usize)> = list
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(place, id)| (id, 1.0, place))
+            .collect();
+        while let Some((id, opacity, place)) = left.pop() {
+            let node = &*self.nodes[id];
+            if node.is_plain_group() {
+                let children = node.children().iter().rev();
+                left.extend(children.map(|child| (child, opacity * node.opacity(), place)));
+            } else {
+                nodes.push((node, opacity, place));
+            }
+        }
+        nodes
+    }
+
     /// Compares the nodes in each frame, and those at the top level, with each other.
     fn overlaps(&self, seen: &[Seen<'_>], drawing: &Drawing, findings: &mut Findings) {
         let asked_for: HashMap<&Id, bool> = seen.iter().map(|seen| (seen.node.id(), seen.asked_for)).collect();
         // In a tilted frame, the boxes of layers next to each other overlap.
-        let upright = seen.iter().filter(|seen| !seen.tilted);
+        let top: HashSet<&Id> = self.roots.iter().collect();
+        // A plain group belongs to the list it is in. At the top level it has one of its own as well, because the layers in
+        // it are not pages.
+        let has_list = |node: &Node| !node.is_plain_group() || top.contains(node.id());
+        let upright = seen.iter().filter(|seen| !seen.tilted && has_list(seen.node));
         let lists = upright.map(|seen| (seen.node.children(), false));
         for (list, pages) in [(&self.roots[..], true)].into_iter().chain(lists) {
             // Every node is compared with all those before it, and few touch. That is faster in a list of only their boxes.
-            let (areas, nodes): (Vec<Rect>, Vec<Neighbor<'_>>) = list
-                .iter()
-                .filter_map(|id| {
-                    let (node, asked_for) = (&*self.nodes[id], *asked_for.get(id)?);
+            let (areas, nodes): (Vec<Rect>, Vec<Neighbor<'_>>) = self
+                .without_groups(list)
+                .into_iter()
+                .filter_map(|(node, opacity, place)| {
+                    let asked_for = *asked_for.get(node.id())?;
                     if node.surface().is_some_and(|own| !self.has_paint(own)) && node.children().is_empty() {
                         return None;
                     }
                     let area = self.painted(node, drawing)?;
                     let neighbor = Neighbor {
                         node,
+                        place,
+                        opacity,
                         asked_for,
                         is_drawing: node.is_artwork() || !pages && self.has_no_edge(node, drawing),
                         painted: OnceCell::new(),
@@ -308,11 +345,12 @@ impl Doc {
                     Some((area, neighbor))
                 })
                 .unzip();
-            for (place, (over, &top)) in nodes.iter().zip(&areas).enumerate() {
-                for (under, &bottom) in areas[..place].iter().enumerate() {
+            for (at, (over, &top)) in nodes.iter().zip(&areas).enumerate() {
+                for (under, &bottom) in areas[..at].iter().enumerate() {
                     let Some((w, h)) = top.overlap(bottom) else { continue };
                     let under = &nodes[under];
-                    if !(over.asked_for || under.asked_for) {
+                    let one_page = pages && over.place == under.place;
+                    if one_page || !(over.asked_for || under.asked_for) {
                         continue;
                     }
                     let (above, below) = (over.node, under.node);
@@ -348,10 +386,10 @@ impl Doc {
         }
     }
 
-    /// What a node paints with everything in it, without what a frame cuts off.
-    fn painted_in(&self, node: &Node, drawing: &Drawing) -> Painted {
+    /// What a node paints with everything in it, without what a frame cuts off. `opacity` is that of the group around it.
+    fn painted_in(&self, node: &Node, opacity: f64, drawing: &Drawing) -> Painted {
         let mut painted = Painted::default();
-        let mut left: Vec<(&Node, Option<Rect>, f64)> = vec![(node, None, 1.0)];
+        let mut left: Vec<(&Node, Option<Rect>, f64)> = vec![(node, None, opacity)];
         while let Some((node, clip, opacity)) = left.pop() {
             let opacity = opacity * node.opacity();
             if opacity == 0.0 {
@@ -404,7 +442,7 @@ impl Doc {
             Node::Frame(_) | Node::Shape(_) | Node::Group(_) => node.surface(),
         };
         if node.is_artwork() {
-            return self.painted_in(node, drawing).words.is_empty();
+            return self.painted_in(node, 1.0, drawing).words.is_empty();
         }
         own.is_none_or(|own| !self.has_paint(own) || self.glow(own).is_some())
             && node

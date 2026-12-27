@@ -50,3 +50,9 @@ test('several layers that are dragged in a row stay together, in their order', (
   assert.deepEqual(gathered('row', list, ['b', 'c'], 1), [])
   assert.deepEqual(gathered('row', list, ['b'], 0), [{ id: 'b', parent: 'row', index: 0 }])
 })
+test('a box does not select what the page cuts off', () => {
+  const page = (clip: boolean) => grow({ version: 8, name: 'T', tokens: {}, textStyles: {}, roots: ['p'], nodes: { p: { ...node('p', 'frame', ['wide', 'gone']), clip }, wide: node('wide', 'shape'), gone: node('gone', 'shape') } } as unknown as Doc)
+  const boxes: Record<string, Box> = { p: { x: 0, y: 0, w: 100, h: 100 }, wide: { x: 50, y: 10, w: 300, h: 20 }, gone: { x: 200, y: 50, w: 20, h: 20 } }
+  const of = (clip: boolean, x: number) => touched(page(clip), { x, y: 0, w: 60, h: 90 }, (id) => boxes[id]!)
+  assert.deepEqual([of(true, 180), of(true, 80), of(false, 180)], [[], ['wide'], ['wide', 'gone']])
+})

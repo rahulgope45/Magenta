@@ -30,9 +30,15 @@ export function isEmpty(tree: Tree, id: string | null, selection: readonly strin
 export function touched(tree: Tree, { x, y, w, h }: Box, boxOf: (id: string) => Box): string[] {
   const touches = (b: Box) => b.x < x + w && b.x + b.w > x && b.y < y + h && b.y + b.h > y
   const covers = (b: Box) => b.x >= x && b.x + b.w <= x + w && b.y >= y && b.y + b.h <= y + h
+  /** Without what the page cuts off, which nobody sees. */
+  const within = (b: Box, page: Box): Box => { const [left, top] = [Math.max(b.x, page.x), Math.max(b.y, page.y)]; return { x: left, y: top, w: Math.min(b.x + b.w, page.x + page.w) - left, h: Math.min(b.y + b.h, page.y + page.h) - top } }
   return tree.roots.flatMap(({ node, children }) => {
-    const all = node.type === 'frame' && children.length && !covers(boxOf(node.id)) ? children.map((child) => child.node.id) : [node.id]
-    return all.filter((id) => touches(boxOf(id)))
+    const page = boxOf(node.id)
+    if (node.type !== 'frame' || !children.length || covers(page)) return touches(page) ? [node.id] : []
+    return children.map((child) => child.node.id).filter((id) => {
+      const box = node.clip ? within(boxOf(id), page) : boxOf(id)
+      return box.w >= 0 && box.h >= 0 && touches(box)
+    })
   })
 }
 

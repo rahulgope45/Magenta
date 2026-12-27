@@ -64,6 +64,10 @@ export function applied(tree: Tree, ops: readonly Op[]): Tree {
     else if (op.op === 'delete') leave(op.id)
     else if (op.op === 'update') nodes.set(op.id, { ...nodes.get(op.id)!, ...Object.fromEntries(Object.entries(op.props as object).filter(([, value]) => value !== null)) } as Node)
   }
+  // As in Rust, a group goes with the last layer in it, and so does one around it that had only that group.
+  const had = [...tree.branches.values()].filter(({ node, children }) => node.type === 'group' && children.length).map(({ node }) => node.id)
+  const empty = (id: string) => { const node = nodes.get(id); return node?.type === 'group' && !node.children.length && holder(id) !== undefined }
+  for (let gone = had.find(empty); gone; gone = had.find(empty)) leave(gone)
   return grow({ version: 8, name: '', tokens: tree.tokens, textStyles: tree.styles, roots, nodes: Object.fromEntries(nodes) } as Doc, tree)
 }
 

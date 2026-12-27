@@ -614,6 +614,11 @@ impl Node {
         self.mixes_colors() || self.is_tilted() || self.has_shape()
     }
 
+    /// Only holds layers together, so the checks look at those as if the group was not there.
+    pub(crate) fn is_plain_group(&self) -> bool {
+        matches!(self, Self::Group(_)) && !self.is_artwork()
+    }
+
     /// Its box says little about where it is seen.
     pub(crate) fn has_shape(&self) -> bool {
         matches!(self, Self::Frame(frame) if matches!(frame.clip, Clip::Shape(_)))

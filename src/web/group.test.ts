@@ -4,7 +4,7 @@ import type { Doc } from './generated/Doc.ts'
 import type { Box } from './drag.ts'
 import { around as turned } from './drag.ts'
 import type { Op } from './generated/Op.ts'
-import { bounds, fitted, grouped, meant, stretched, ungrouped, type Where } from './group.ts'
+import { bounds, fitted, grouped, meant, sameLayers, snug, stretched, ungrouped, type Where } from './group.ts'
 import { applied, grow, type Tree } from './tree.ts'
 
 const node = (id: string, type: string, children?: string[]) => ({ id, name: id, type, ...(children && { children }) })
@@ -142,4 +142,36 @@ test('turned layers get longer along the side that is stretched, and a line keep
 test('a group in a group is stretched with what is in it', () => {
   const { inner, deep } = wider({ inner: box('inner', 'group', [50, 0, 50, 50], { children: ['deep'] }), deep: box('deep', 'shape', [10, 10, 20, 20]) })
   assert.deepEqual([inner, deep], [{ x: 100, y: 0, w: 100, h: 50 }, { x: 20, y: 10, w: 40, h: 20 }])
+})
+
+test('a group with a box that is off fits before it is stretched, and nothing else moves', () => {
+  const tree = grow({ version: 8, name: 'T', tokens: {}, textStyles: {}, roots: ['g'], nodes: { g: box('g', 'group', [100, 0, 100, 40], { children: ['s', 'in'] }), s: box('s', 'shape', [30, 0, 70, 40]), in: box('in', 'group', [30, 0, 5, 5], { children: ['t'] }), t: box('t', 'shape', [10, 0, 20, 40]) } } as unknown as Doc)
+  const base = snug(tree, 'g', seen(tree)), of = (all: Tree, id: string) => { const { x, y, w, h } = all.branches.get(id)!.node as unknown as Box; return { x, y, w, h } }
+  assert.deepEqual(['g', 's', 'in', 't'].map((id) => of(base, id)), [{ x: 130, y: 0, w: 70, h: 40 }, { x: 0, y: 0, w: 70, h: 40 }, { x: 10, y: 0, w: 20, h: 40 }, { x: 0, y: 0, w: 20, h: 40 }])
+  const wide = stretched(base, 'g', { ...of(base, 'g'), w: 140 }, seen(tree)), after = applied(tree, wide.map(({ id, props }) => ({ op: 'update', id, props })))
+  assert.deepEqual(['g', 's', 'in', 't'].map((id) => { const { x, w } = seen(after)(id); return [x, w] }), [[130, 140], [130, 140], [150, 40], [150, 40]])
+  assert.equal(snug(base, 'g', seen(base)), base)
+})
+test('fitting one group leaves the group around it as it was, because its place would change with it', () => {
+  const tree = page({ inner: { x: 90 } }), base = snug(tree, 'inner', seen(tree))
+  assert.deepEqual(base.branches.get('outer')!.node, { ...tree.branches.get('outer')!.node })
+})
+test('a layer that fills its group stays at its edge when the group is stretched', () => {
+  assert.deepEqual(wider({ a: { ...box('a', 'shape', [0, 0, 0, 20]), w: 'fill' } }), { g: { w: 200 }, a: { x: 0, y: 0, h: 20 } })
+})
+test('a group that goes away with its last layer takes no room in the group around it', () => {
+  const tree = page(), after = applied(tree, fitted(tree, [{ op: 'delete', id: 'e' }], seen(tree)))
+  assert.deepEqual([kids(after, 'outer'), after.branches.has('inner')], [['d'], false])
+  const { w, h } = after.branches.get('outer')!.node as unknown as Box
+  assert.deepEqual([w, h], [40, 20])
+})
+test('a group is made where its layers are seen, also when the last change is not saved yet', () => {
+  const tree = page(), where = seen(applied(tree, [{ op: 'update', id: 'a', props: { x: 50 } }]))
+  const update = grouped(tree, ['a'], 'group', where).find((op) => op.op === 'update' && op.id === 'a')
+  assert.deepEqual(update, { op: 'update', id: 'a', props: { x: 0, y: 0, rotation: 0 } })
+})
+test('knows when other layers are in a group than before', () => {
+  const tree = page(), same = (ops: Op[]) => sameLayers(tree, applied(tree, ops), 'outer')
+  assert.equal(same([{ op: 'update', id: 'e', props: { x: 1 } }, { op: 'delete', id: 'a' }]), true)
+  assert.deepEqual([same([{ op: 'delete', id: 'e' }]), same([{ op: 'move', id: 'd', parent: 'page' }]), same([{ op: 'move', id: 'a', parent: 'inner' }])], [false, false, false])
 })

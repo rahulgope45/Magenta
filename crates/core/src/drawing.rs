@@ -322,7 +322,10 @@ impl Doc {
             let Some(seen) = clip.map_or(Some(whole), |clip| clip.intersection(whole)) else {
                 continue;
             };
-            all = Some(all.map_or(seen, |all| all.union(seen)));
+            // A group paints nothing itself, and its box is also around what nobody can see.
+            if !matches!(**node, Node::Group(_)) {
+                all = Some(all.map_or(seen, |all| all.union(seen)));
+            }
             let clip = if node.cuts() { Some(seen) } else { clip };
             left.extend(node.children().iter().map(|child| (child, clip, blur)));
         }

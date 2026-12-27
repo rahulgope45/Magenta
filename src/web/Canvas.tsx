@@ -12,13 +12,13 @@ import type { Node } from './generated/Node.ts'
 import type { Move } from './generated/Move.ts'
 import type { Picture } from './generated/Picture.ts'
 import { aim, css, ends } from './gradient.ts'
-import { bounds, fitted as fitting, meant, stretched, type Where } from './group.ts'
+import { bounds, meant, sameLayers, snug, stretched, type Where } from './group.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { boxOf } from './measure.ts'
 import { gathered, isEmpty, joined, toggled, touched } from './several.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
-import { applied, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
+import { isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
 /** How long after its last move the canvas counts as still, in milliseconds. */
@@ -261,7 +261,7 @@ export function Canvas(props: Props) {
         const { w, h } = upright(element(id)!, id), empty = !children!.length
         return { into: id, box: { w: empty && node.w === 'hug' ? null : w / v.zoom, h: empty && node.h === 'hug' ? null : h / v.zoom } }
       }
-      if (takes || node.picture) id = outer
+      if (takes || node.picture) id = frameAt(outer)
     }
     const { place, at: { x, y } } = placeAt(id, point)
     if (!id) return { parent: null, x, y, room: null }
@@ -304,7 +304,7 @@ export function Canvas(props: Props) {
     // What the frame decides stays where it is: there, a turned layer does not hold on to its other corner.
     if (handle) {
       const props = resized(box, around(distance(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn)
-      return { props, all: fitting ? stretched(fitting, id, props, sizes.current) : undefined }
+      return { props, all: fitting ? Object.keys(props).length ? stretched(fitting, id, { ...box, ...props }, sizes.current) : [] : undefined }
     }
     const outside = parent ? turn(shown, parent) : 0
     if (layout === 'none' || !parent) return { props: moved(box, around(distance(p), ZERO, -outside)) }
@@ -440,12 +440,11 @@ export function Canvas(props: Props) {
       const r = upright(el, id), { zoom } = view.current, [x, y] = (grip ?? '0 0').split(' ').map(Number)
       let base: Tree | null = null
       if (grip && node.type === 'group') {
-        const before = new Map(Array.from(el.querySelectorAll<HTMLElement>('[data-id]'), ({ dataset }) => [dataset.id!, where(dataset.id!)])).set(id, where(id))
+        const before = new Map(Array.from(el.querySelectorAll<HTMLElement>('[data-id]'), ({ dataset }) => [dataset.id!, where(dataset.id!)]))
         sizes.current = (one) => before.get(one)!
-        base = applied(tree, fitting(tree, [{ op: 'update', id, props: {} }], where))
+        // As if its box had been right from the start.
+        base = snug(tree, id, where)
         const { x, y, w, h } = base.branches.get(id)!.node as GroupNode
-        before.set(id, { ...before.get(id)!, w, h })
-        // For what follows, as if it had been so.
         fit = { x, y, w, h }
       }
       const box = fit ?? {
@@ -523,9 +522,11 @@ export function Canvas(props: Props) {
   useEffect(() => {
     // Before the editor hears it, which would clear the selection.
     const escape = (e: KeyboardEvent) => {
-      if (!press.current || !['Escape', 'Delete', 'Backspace'].includes(e.key)) return
+      const grouping = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g'
+      if (!press.current || !(grouping || ['Escape', 'Delete', 'Backspace'].includes(e.key))) return
       e.stopPropagation()
-      // A layer is not deleted while it is dragged.
+      if (grouping) e.preventDefault()
+      // A layer is not deleted or grouped while it is dragged.
       if (e.key === 'Escape') cancel()
     }
     // Also while the pointer rests.
@@ -555,11 +556,11 @@ export function Canvas(props: Props) {
       if (dragging) now.current.fail('A layer was deleted or moved while you were dragging it.')
     }
     if (!p?.drag) return
-    const { id, parent, layout } = p.drag
-    if (tree.branches.has(id) && (tree.parents.get(id) ?? null) === parent && layoutAround(tree, id) === layout) return
+    const { id, parent, layout, fitting } = p.drag, whole = !fitting || sameLayers(fitting, tree, id)
+    if (whole && tree.branches.has(id) && (tree.parents.get(id) ?? null) === parent && layoutAround(tree, id) === layout) return
     const { dragging } = p
     cancel()
-    if (dragging) now.current.fail('This layer was deleted or moved while you were dragging it.')
+    if (dragging) now.current.fail(whole ? 'This layer was deleted or moved while you were dragging it.' : 'A layer in this group was added, deleted or moved while you were resizing it.')
   }, [tree])
 
   const [editing, setEditing] = useState<TextEdit | null>(null)
@@ -645,14 +646,14 @@ export function Canvas(props: Props) {
     spot, where,
     pages: () => {
       const { x, y, zoom } = view.current, b = canvas.current!.getBoundingClientRect()
-      return now.current.shown.roots.map(({ node: { id } }) => element(id)!.getBoundingClientRect()).map((r) => ({ x: (r.x - b.x - x) / zoom, y: (r.y - b.y - y) / zoom, w: r.width / zoom, h: r.height / zoom }))
+      return now.current.shown.roots.map(({ node: { id } }) => boxOf(element(id)!)).map((r) => ({ x: (r.x - b.x - x) / zoom, y: (r.y - b.y - y) / zoom, w: r.w / zoom, h: r.h / zoom }))
     },
     show: (id) => {
       const el = element(id)
       if (!el) return
-      const r = el.getBoundingClientRect(), b = canvas.current!.getBoundingClientRect(), v = view.current, bottom = b.bottom - TOOLS
-      if (r.left >= b.left && r.top >= b.top && r.right <= b.right && r.bottom <= bottom) return
-      const box = { x: (r.x - b.x - v.x) / v.zoom, y: (r.y - b.y - v.y) / v.zoom, w: r.width / v.zoom, h: r.height / v.zoom }
+      const r = boxOf(el), b = canvas.current!.getBoundingClientRect(), v = view.current, bottom = b.bottom - TOOLS
+      if (r.x >= b.left && r.y >= b.top && r.x + r.w <= b.right && r.y + r.h <= bottom) return
+      const box = { x: (r.x - b.x - v.x) / v.zoom, y: (r.y - b.y - v.y) / v.zoom, w: r.w / v.zoom, h: r.h / v.zoom }
       const room = { w: b.width - 2 * EDGE, h: b.height - TOOLS - 2 * EDGE }, zoom = Math.max(SMALLEST, Math.min(v.zoom, room.w / box.w, room.h / box.h))
       move({ zoom, x: b.width / 2 - (box.x + box.w / 2) * zoom, y: (b.height - TOOLS) / 2 - (box.y + box.h / 2) * zoom })
     },

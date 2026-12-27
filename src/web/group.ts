@@ -46,12 +46,14 @@ function moved(where: Where, id: string, parent: string | null): Box & { rotatio
   const turn = hundredth(at.angle - home.angle), rotation = 180 - (((180 - turn) % 360) + 360) % 360
   return { x: x - at.w / 2 - home.x, y: y - at.h / 2 - home.y, w: at.w, h: at.h, rotation: hundredth(rotation) }
 }
-/** Gives a layer these properties, if it does not have them. In a group nothing fills what is around it. */
-function changed(node: Node, { w, h, ...props }: Box & { rotation: number }): Op[] {
-  const all = { x: hundredth(props.x), y: hundredth(props.y), rotation: props.rotation, ...(node.w === 'fill' && { w: hundredth(w) }), ...('h' in node && node.h === 'fill' && { h: hundredth(h) }) }
-  const other = Object.entries(all).filter(([key, value]) => (node as Record<string, unknown>)[key] !== value)
-  return other.length ? [{ op: 'update', id: node.id, props: Object.fromEntries(other) }] : []
-}
+/**
+ * Gives a layer these properties, also when it seems to have them: a change that is seen already can still be on its way.
+ * In a group nothing fills what is around it.
+ */
+const changed = (node: Node, { x, y, w, h, rotation }: Box & { rotation: number }): Op => ({
+  op: 'update', id: node.id,
+  props: { x: hundredth(x), y: hundredth(y), rotation, ...(node.w === 'fill' && { w: hundredth(w) }), ...('h' in node && node.h === 'fill' && { h: hundredth(h) }) },
+})
 
 /** Puts layers in a new group, in the frame and at the place of the front one. */
 export function grouped(tree: Tree, ids: readonly string[], id: string, where: Where): Op[] {
@@ -65,7 +67,7 @@ export function grouped(tree: Tree, ids: readonly string[], id: string, where: W
   const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, children: [] }
   return [
     { op: 'create', parent, index: list.findIndex((branch) => branch.node.id === front) + 1, node },
-    ...at.flatMap((one, index): Op[] => [{ op: 'move', id: one.id, parent: id, index }, ...changed(tree.branches.get(one.id)!.node, { ...one, x: one.x - x, y: one.y - y })]),
+    ...at.flatMap((one, index): Op[] => [{ op: 'move', id: one.id, parent: id, index }, changed(tree.branches.get(one.id)!.node, { ...one, x: one.x - x, y: one.y - y })]),
   ]
 }
 
@@ -78,7 +80,7 @@ export function ungrouped(tree: Tree, ids: readonly string[], where: Where): { o
     if (node.type !== 'group') return [id]
     const parent = tree.parents.get(id) ?? null, list = parent ? now.branches.get(parent)!.children : now.roots, place = list.findIndex((branch) => branch.node.id === id)
     const own = children.flatMap(({ node: child }, i): Op[] => [
-      { op: 'move', id: child.id, parent, index: place + i }, ...changed(child, moved(where, child.id, parent)),
+      { op: 'move', id: child.id, parent, index: place + i }, changed(child, moved(where, child.id, parent)),
       // As much of the look of the group as each of them can have.
       ...(node.opacity !== 1 ? [{ op: 'update' as const, id: child.id, props: { opacity: hundredth(child.opacity * node.opacity) } }] : []),
     ])
@@ -90,24 +92,37 @@ export function ungrouped(tree: Tree, ids: readonly string[], where: Where): { o
   return { ops, ids: left }
 }
 
+/** How large a layer is. The box of a group can be fitted already, while the window still has the old one. */
+const sizeOf = (node: Node, where: Where): { w: number; h: number } => {
+  const { w } = node, h = 'h' in node ? node.h : undefined
+  return typeof w === 'number' && typeof h === 'number' ? { w, h } : where(node.id)
+}
+
+/** Whether a group has the same layers in both, also in the groups in it. */
+export function sameLayers(one: Tree, other: Tree, id: string): boolean {
+  const list = (tree: Tree) => tree.branches.get(id)?.children.map(({ node }) => node.id) ?? [], [a, b] = [list(one), list(other)]
+  return a.length === b.length && a.every((child, i) => child === b[i] && (one.branches.get(child)!.node.type !== 'group' || sameLayers(one, other, child)))
+}
+
 /** Whether one of them is a group or in one, at any depth. */
 export const inGroup = (tree: Tree, ids: readonly string[]): boolean => ids.some((id) => [id, ...outside(tree, id)].some((at) => tree.branches.get(at)?.node.type === 'group'))
 
-/** Gives a group another box, and stretches what is in it. The size of letters, corners and strokes stays the same. */
+/** Gives a group another box, and stretches what is in it. Its own box has to fit: see `snug`. The size of letters, corners and strokes stays the same. */
 export function stretched(tree: Tree, id: string, to: Partial<Box>, where: Where): Preview[] {
   const { node, children } = tree.branches.get(id)!
   if (node.type !== 'group' || !Object.keys(to).length) return []
   const across = (to.w ?? node.w) / (node.w || 1), down = (to.h ?? node.h) / (node.h || 1)
   return [{ id, props: to }, ...children.flatMap(({ node: child }): Preview[] => {
-    const angle = child.rotation * Math.PI / 180, [cos, sin] = [Math.cos(angle), Math.sin(angle)], size = where(child.id)
+    const angle = child.rotation * Math.PI / 180, [cos, sin] = [Math.cos(angle), Math.sin(angle)], size = sizeOf(child, where)
     // Along its own sides, which can be turned.
     const w = size.w * Math.hypot(cos * across, sin * down), h = size.h * Math.hypot(sin * across, cos * down)
     // What is as large as its content stays so, except for a picture made of lines.
-    const wide = typeof child.w === 'number' || child.type === 'vector', high = 'h' in child && (typeof child.h === 'number' || child.type === 'vector')
-    const next = { w: wide ? hundredth(w) : size.w, h: high ? hundredth(h) : size.h }
+    const grows = (side: unknown) => typeof side === 'number' || side === 'fill' || child.type === 'vector', tall = 'h' in child ? child.h : null
+    const next = { w: grows(child.w) ? hundredth(w) : size.w, h: grows(tall) ? hundredth(h) : size.h }
     const props = {
       x: hundredth((child.x + size.w / 2) * across - next.w / 2), y: hundredth((child.y + size.h / 2) * down - next.h / 2),
-      ...(wide && { w: next.w }), ...(high && { h: next.h }),
+      // One that fills the group follows by itself.
+      ...(grows(child.w) && child.w !== 'fill' && { w: next.w }), ...(grows(tall) && tall !== 'fill' && { h: next.h }),
       ...(child.type === 'line' && child.rotation && { rotation: hundredth(Math.atan2(sin * down, cos * across) * 180 / Math.PI) }),
     }
     return child.type === 'group' ? stretched(tree, child.id, props, where) : [{ id: child.id, props }]
@@ -122,19 +137,28 @@ export function fitted(tree: Tree, ops: Op[], where: Where): Op[] {
   const ids = ops.flatMap((op) => (op.op === 'create' ? [op.node.id] : 'id' in op ? [op.id] : []))
   const homes = ops.flatMap((op) => ((op.op === 'create' || op.op === 'move') && op.parent ? [op.parent] : []))
   if (!inGroup(tree, [...ids, ...homes])) return ops
-  const next = applied(tree, ops), groups = new Set<string>()
-  // A group that is in another one can also be off, and counts for it.
-  const add = (id: string) => { for (const { node } of next.branches.get(id)!.children) if (node.type === 'group') add(node.id); groups.add(id) }
+  const next = applied(tree, ops), groups = new Set<string>(), add = (id: string) => groupsIn(next, id).forEach((one) => groups.add(one))
   for (const id of [...ids, ...homes, ...ids.flatMap((id) => [...outside(tree, id)])]) for (const at of [id, ...outside(next, id)]) if (next.branches.get(at)?.node.type === 'group') add(at)
-  type Place = { x: number; y: number; w: number; h: number }
-  const now = new Map<string, Place>()
-  const placeOf = (node: Node): Place => {
-    const known = now.get(node.id)
-    if (known) return known
-    const { x, y, w } = node, h = 'h' in node ? node.h : undefined, size = typeof w === 'number' && typeof h === 'number' ? { w, h } : where(node.id)
-    return { x, y, w: size.w, h: size.h }
+  return [...ops, ...refit(next, groups, where)]
+}
+
+/** The design as it is with a box that fits for a group and those in it. The groups around it stay as they are, and so does its place in them. */
+export function snug(tree: Tree, id: string, where: Where): Tree {
+  const ops = refit(tree, new Set(groupsIn(tree, id)), where)
+  return ops.length ? applied(tree, ops) : tree
+}
+
+/** A group with those in it, which can also be off and count for it. */
+const groupsIn = (tree: Tree, id: string): string[] => [id, ...tree.branches.get(id)!.children.flatMap(({ node }) => (node.type === 'group' ? groupsIn(tree, node.id) : []))]
+
+/** Makes these groups fit, and leaves everything where it is on the canvas. */
+function refit(next: Tree, groups: ReadonlySet<string>, where: Where): Op[] {
+  const now = new Map<string, Box>()
+  const placeOf = (node: Node): Box => {
+    const { w, h } = sizeOf(node, where)
+    return now.get(node.id) ?? { x: node.x, y: node.y, w, h }
   }
-  // Sorted from the inside out: a group is added after those in it, but can be reached first from one of its own layers.
+  // From the inside out.
   const depth = (id: string) => [...outside(next, id)].length
   const more: Op[] = []
   for (const id of [...groups].sort((a, b) => depth(b) - depth(a))) {
@@ -152,5 +176,5 @@ export function fitted(tree: Tree, ops: Op[], where: Where): Op[] {
     const other = Object.entries(all).filter(([key, value]) => (node as unknown as Record<string, unknown>)[key] !== value)
     if (other.length) more.push({ op: 'update', id, props: Object.fromEntries(other) })
   }
-  return [...ops, ...more]
+  return more
 }

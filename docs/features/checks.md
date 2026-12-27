@@ -24,7 +24,7 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 | `fixedValue` | A color or measure is exactly the value of a token. A text has exactly the letters of a text style | A token that is only used for other kinds of measure, such as a radius for a gap. 0, and a default nobody chose: text size 16, text color `#1A1A1A`, stroke width 1 |
 | `lastLine` | A paragraph that wraps ends in a line of one word | A line the author ended with a line break |
 
-**A group** is looked through: what is in it is compared with what is around the group, and nothing sticks out of a group.
+**A group** paints nothing, so the checks look at its layers as if the group was not there. Only one that is blurred, blended or tilted counts as a layer, because it is artwork as a whole.
 
 **Artwork** is a layer with blur, a blend mode, a shape it is cut to, or a rotation that is not a quarter turn. Such layers lie over each other and stick out on purpose. Of a tilted layer only the upright box around it is measured, so what is in it cannot be compared.
 

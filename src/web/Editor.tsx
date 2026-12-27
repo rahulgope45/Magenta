@@ -7,9 +7,10 @@ import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import { beside, frame, freeId, toolFor, type New, type READY, type Tool } from './draw.ts'
 import type { Accent } from './generated/Accent.ts'
 import type { Node } from './generated/Node.ts'
+import type { GroupNode } from './generated/GroupNode.ts'
 import type { Move } from './generated/Move.ts'
 import type { Op } from './generated/Op.ts'
-import { fitted, grouped, inGroup, stretched, ungrouped } from './group.ts'
+import { fitted, grouped, inGroup, snug, stretched, ungrouped } from './group.ts'
 import { PHOTOS, usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
 import { Layers } from './Layers.tsx'
@@ -119,7 +120,10 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     const changed = Object.entries({ ...accents, ...props })
     if (!changed.length) { setPending(null); return true }
     const { w, h } = props
-    if (node?.type === 'group' && [w, h].some((side) => typeof side === 'number' && side > 0)) return changeAll(stretched(saved.current, id, props, view.current!.where))
+    if (node?.type === 'group' && [w, h].some((side) => typeof side === 'number' && side > 0)) {
+      const { where } = view.current!, base = snug(saved.current, id, where), { x, y, w, h } = base.branches.get(id)!.node as GroupNode
+      return changeAll(stretched(base, id, { x, y, w, h, ...props }, where))
+    }
     // Null asks for the default, which only Rust knows.
     const drawn = { id, props: Object.fromEntries(changed.filter(([, value]) => value !== null)) }
     // Also when it looks the same as before: an earlier change may still be on its way. Rust skips what changes nothing.

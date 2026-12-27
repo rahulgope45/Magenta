@@ -182,3 +182,120 @@ fn a_design_of_version_7_still_opens() {
     let doc = Doc::from_json(old).expect("opens");
     assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 8);
 }
+
+fn untitled() -> Doc {
+    Doc::empty("Untitled").expect("has a name")
+}
+
+/// A page with these layers, loose and in a group. The group has the box around all of them, as the window measures it.
+fn loose_and_grouped(page: Value, layers: &[(Value, [f64; 4])]) -> [(Vec<String>, Value); 2] {
+    let ids: Vec<String> = layers
+        .iter()
+        .map(|(op, _)| op["node"]["id"].as_str().expect("an id").to_owned())
+        .collect();
+    let mut ops = vec![node("frame", "page", None, page)];
+    ops.extend(layers.iter().map(|(op, _)| op.clone()));
+    let loose = edit(&untitled(), json!(ops)).expect("creates");
+    let mut into = vec![group("held", Some("page"))];
+    into.extend(ids.iter().map(|id| json!({ "op": "move", "id": id, "parent": "held" })));
+    let grouped = edit(&loose, json!(into)).expect("groups");
+    let mut around = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    for (_, [x, y, w, h]) in layers {
+        around = [
+            around[0].min(*x),
+            around[1].min(*y),
+            around[2].max(x + w),
+            around[3].max(y + h),
+        ];
+    }
+    let held = [around[0], around[1], around[2] - around[0], around[3] - around[1]];
+    let mut boxes = vec![PAGE, ("held", held)];
+    boxes.extend(ids.iter().zip(layers).map(|(id, (_, area))| (id.as_str(), *area)));
+    let words: Vec<_> = ids
+        .iter()
+        .zip(layers)
+        .filter(|(_, (op, _))| op["node"]["type"] == "text")
+        .map(|(id, (_, [x, _, w, _]))| (id.as_str(), *x, *w))
+        .collect();
+    let drawing = drawn(&boxes, &words);
+    [found(&loose, &drawing), found(&grouped, &drawing)]
+}
+
+/// A group paints nothing, so the room between its layers covers nothing.
+#[test]
+fn a_group_makes_no_difference_for_the_checks() {
+    let circle = node(
+        "shape",
+        "circle",
+        Some("page"),
+        json!({ "kind": "ellipse", "fill": "#FFCC00" }),
+    );
+    let text = |id: &str| node("text", id, Some("page"), json!({ "text": "Words" }));
+    let clipped = json!({ "w": 400, "h": 300, "fill": "#FFFFFF", "clip": true });
+    let [loose, grouped] = loose_and_grouped(
+        clipped.clone(),
+        &[
+            (circle, [340.0, 20.0, 100.0, 100.0]),
+            (text("a"), [20.0, 20.0, 60.0, 22.0]),
+        ],
+    );
+    assert_eq!((&loose.0, &grouped), (&vec![], &loose));
+    // A mistake is still one.
+    let [loose, grouped] = loose_and_grouped(clipped, &[(text("a"), [370.0, 20.0, 60.0, 22.0])]);
+    assert_eq!((&loose.0, &grouped), (&vec!["overflow a".to_owned()], &loose));
+}
+
+#[test]
+fn groups_whose_boxes_cross_are_fine_when_their_layers_do_not() {
+    let text = |id: &str, parent: &str| node("text", id, Some(parent), json!({ "text": "Words" }));
+    let page = json!({ "w": 400, "h": 300, "fill": "#FFFFFF" });
+    let ops = |parent: Option<&str>| {
+        json!([
+            node("frame", "page", None, page.clone()),
+            group("one", parent),
+            text("a", "one"),
+            text("b", "one"),
+            group("two", parent),
+            text("c", "two"),
+            text("d", "two"),
+        ])
+    };
+    let boxes = |c: [f64; 4]| {
+        let words = [
+            ("a", 10.0, 50.0),
+            ("b", 110.0, 50.0),
+            ("c", c[0], 50.0),
+            ("d", 200.0, 50.0),
+        ];
+        let one = ("one", [10.0, 10.0, 150.0, 122.0]);
+        let two = ("two", [60.0, 10.0, 190.0, 200.0]);
+        let (a, b) = (("a", [10.0, 10.0, 50.0, 22.0]), ("b", [110.0, 110.0, 50.0, 22.0]));
+        drawn(
+            &[PAGE, one, a, b, two, ("c", c), ("d", [200.0, 180.0, 50.0, 22.0])],
+            &words,
+        )
+    };
+    for parent in [Some("page"), None] {
+        let doc = edit(&untitled(), ops(parent)).expect("creates");
+        let none: Vec<String> = vec![];
+        assert_eq!(found(&doc, &boxes([110.0, 10.0, 50.0, 22.0])).0, none, "in {parent:?}");
+        let crossing = found(&doc, &boxes([100.0, 105.0, 50.0, 22.0])).0;
+        assert_eq!(crossing, ["overlap c"], "said once, in {parent:?}");
+    }
+}
+
+/// Of the window, the box of a group is around everything in it, also what nobody can see.
+#[test]
+fn an_invisible_layer_in_a_group_does_not_make_the_picture_larger() {
+    let far = node("shape", "far", Some("button"), json!({ "opacity": 0 }));
+    let hidden = edit(&button(), json!([far])).expect("creates");
+    let wide = ("button", [0.0, 0.0, 5_010.0, 40.0]);
+    let drawing = drawn(&[PAGE, wide, BOX, LABEL, ("far", [5_000.0, 0.0, 10.0, 10.0])], &[]);
+    let near = drawn(&[PAGE, GROUP, BOX, LABEL], &[]);
+    for id in [None, Some("button")] {
+        assert_eq!(
+            hidden.crop(id, &drawing).expect("a picture"),
+            button().crop(id, &near).expect("a picture")
+        );
+    }
+}
