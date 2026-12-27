@@ -274,7 +274,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <button ref={percent} title="Back to 100%" onClick={() => view.current?.reset()} />
       </header>
       <div className="left">
-        <Pages tree={settled} run={run} save={save} fail={fail} />
+        <Pages tree={settled} run={run} save={save} fail={fail} tabbing={tabbing} />
         <Layers tree={settled} selection={selection} picked={picked} select={list} change={change} fail={fail} point={point} />
       </div>
       <Canvas key={tree.page} ref={view} spots={spots.current} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail}

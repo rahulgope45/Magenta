@@ -22,9 +22,9 @@ Agreed with the user on 2026-12-27.
    - PNG and SVG icons get a transparent background.
    - Limits of SVG: text needs the same font on the other computer, and glass cannot be kept. Magenta says so when it matters.
 5. **Pencil and brush.** The pencil draws an even, smoothed line; the brush gets thicker and thinner with speed. Each line is a normal layer with color and size.
-6. **Pages.** A list above the layers: add, rename, reorder, delete. Older designs open as "Page 1".
+6. **Pages** (built with step 4 on 2026-12-28, see the [plan](10f-pages.md)). A list above the layers: add, rename, reorder, delete. Older designs open as "Page 1".
    - Agents see the pages too and draw on the one that is open, with the same four tools as now.
-7. **Smooth handling.** Copy, paste, duplicate, drag into another frame, snap to edges, move with the arrow keys. People will try these in the first minute.
+7. **Smooth handling.** Copy, paste, duplicate, snap to edges, move with the arrow keys. Dragging into another frame came with step 6. People will try these in the first minute.
 8. **Dockerfile for contributors** (decided 2026-12-27): Ubuntu 22.04 with Node, Rust and WebKitGTK ready, to build Magenta and run all checks.
    - Step 9 builds the `.deb` in the same image, so there is only one setup to maintain.
    - The window itself is easier to try outside Docker, so the README keeps the normal steps too.

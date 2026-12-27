@@ -4,7 +4,7 @@
 
 ## Works now
 - A card for each design, the last changed first: a small picture, the name and when it changed. A press on the picture opens it.
-- The picture shows the whole design, but of a long page only the top. An empty design, or one that cannot be read, shows its first letter.
+- The picture shows the first page that has something on it, but of a long screen only the top. An empty design, or one that cannot be read, shows its first letter.
 - The menu on a card: open, rename, duplicate, delete. A double-click on the name renames it too.
 - **Rename:** Enter or a click elsewhere saves, Escape leaves it as it was. A name that is taken stays in the field, with a message.
 - **Duplicate** makes "Brand copy", then "Brand copy 2".

@@ -265,6 +265,22 @@ See [export](features/export.md) and the [plan](plans/10d-export.md).
 | Memory for a page of 1920 x 1080 at 4x | At most 203 MB more for a PNG and 327 MB more for a JPEG. All of it is given back. One run of each, in a debug build |
 | Time for that | 2.4 s for a PNG and 5.4 s for a JPEG in the same runs, with the save window |
 
+## 36. Pages (2026-12-28)
+See [canvas](features/canvas.md#pages) and the [plan](plans/10f-pages.md).
+
+- **Version 9 of the format:** `pages`, each with an id, a name and `roots`, in place of `roots`. The nodes stay in one list, so moving a layer to another page only changes who holds it.
+- **One operation, `set_page`,** like `set_token`: it adds, changes and deletes. The id of a page works as `parent`, so `create` and `move` need nothing new.
+- **`parent: null` is the open page.** The app fills in its id before the operation is done. Refusing `null` with several pages was the first plan, but then each call of an agent would need an id that it seldom cares about.
+- **The app knows which page is open,** not the window, because agents need it too. It is not saved: a design opens on its first page.
+- **Whatever draws or checks gets a design with one page.** So the pictures, the checks and the export did not have to learn about pages.
+- **The schema for agents may be 14,000 characters,** and was 13,500.
+
+| Limit | Result |
+|---|---|
+| 350 MB with 500 simple layers | 290 MB, and 287 MB before. One run of each, in the finished app |
+
+One run with the real Claude Code, asked for a second page, a text moved there and a small card: one call with six operations, right the first time, and one look at that page.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

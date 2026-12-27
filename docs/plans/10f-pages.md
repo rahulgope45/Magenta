@@ -13,7 +13,7 @@ Asked for by the user on 2026-12-28, on the same branch as export. It works as i
    - A double-click on Frame adds one to the right, as large as the one the user works in.
 2. **Pages in the format** (version 9). `pages` with an id, a name and `roots` takes the place of `roots`. An older file opens with everything on "Page 1".
    - One new operation, `set_page`: adds, renames, moves or deletes a page. The last page cannot be deleted.
-   - `parent` can be the id of a page. `null` works as before while there is one page, and is refused with the ids when there are several, so nothing lands on a page nobody meant.
+   - `parent` can be the id of a page. `null` is the top level of the page that is open in the window. The answer to an agent names that page, so it knows where its work went.
    - Everything that draws or checks gets a design with only one page, so it does not have to know about pages.
 3. **Agents.** The same four tools. `read_design` gives the open page and names the others. Ids of pages work where ids of layers do.
 4. **The window.** A list of pages above the layers: add, rename, drag to reorder, delete.

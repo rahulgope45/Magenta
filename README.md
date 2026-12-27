@@ -12,9 +12,10 @@ Everything stays on your computer: no account, no hosting, no network port. Desi
 |---|---|
 | Frames, text, shapes, lines, arrows, icons, photos, gradients, glass, shadows, row and column layout | Components, such as one button used in many places |
 | Drawing frames, shapes, lines and text, and adding photos, from a toolbar | Pencil and brush |
-| Selecting several layers, grouping them, moving, resizing, turning, reordering, renaming, deleting and editing by hand, and dropping and cropping photos | Dragging into another frame |
+| Selecting several layers, grouping them, moving, resizing, turning, reordering, renaming, deleting and editing by hand, and dropping and cropping photos | Snapping, and copying layers |
 | Color and number tokens, text styles, and words in a text that look different | Light and dark values |
-| Export as PNG, JPEG and SVG | Several pages in one design |
+| Several pages in one design, and dragging layers between frames and pages | Copying a page |
+| Export as PNG, JPEG and SVG | Export as PDF |
 | Reading, drawing and checking by an agent | Export to code, and a package for other computers |
 
 The plan and its state are in [docs/status.md](docs/status.md).

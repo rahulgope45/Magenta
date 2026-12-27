@@ -4,7 +4,7 @@
 
 ## Works now
 - An **Export** part at the bottom of the side panel: the format, the size and a button.
-- **One layer selected:** only that layer and what is in it, without what lies behind it. **Nothing selected:** everything on the canvas.
+- **One layer selected:** only that layer and what is in it, without what lies behind it. **Nothing selected:** everything on the open page. With several pages its name is in the name of the file, such as `Shop - Checkout.png`.
 - **PNG** at 1x to 4x, see-through where there is nothing. **JPEG** at 1x to 4x, white where there is nothing.
 - **SVG** with real shapes, lines, texts, gradients and photos, to edit in another program.
 - The save window of the desktop asks where, and before it replaces a file. The next export starts in the same folder.
@@ -13,7 +13,7 @@
 
 ## To do
 - Tokens as CSS variables
-- Several layers at once, PDF, text as outlines, and a tool for agents: not planned yet
+- All pages or several layers at once, PDF, text as outlines, and a tool for agents: not planned yet
 
 ## Limits
 - Texts in an SVG stay texts, so they need their font on the other computer. The fonts that come with Magenta are not installed on this one either.

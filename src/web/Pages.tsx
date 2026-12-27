@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { showPage } from './design.ts'
 import { far, type Point } from './drag.ts'
 import type { Fail, Run, Save } from './Editor.tsx'
@@ -7,19 +7,37 @@ import { newPage, reordered } from './pages.ts'
 import { boxOf } from './measure.ts'
 import { ids, type Tree } from './tree.ts'
 
-type Props = { tree: Tree; run: Run; save: Save; fail: Fail }
+type Props = {
+  tree: Tree
+  run: Run
+  save: Save
+  fail: Fail
+  /** Whether the focus was moved with the Tab key, and not with a press. */
+  tabbing: RefObject<boolean>
+}
 /** A page that is pressed, and that is dragged once the pointer goes far enough. */
 type Press = { pointer: number; id: string; from: Point; dragging: boolean; to: number | null }
 
 /** The pages of the design, above the layers of the one that is open. */
-export const Pages = memo(function Pages({ tree, run, save, fail }: Props) {
+export const Pages = memo(function Pages({ tree, run, save, fail, tabbing }: Props) {
   const { pages, page } = tree, list = useRef<HTMLElement>(null), line = useRef<HTMLDivElement>(null), press = useRef<Press | null>(null), focus = useRef<string | null>(null)
   const [naming, setNaming] = useState<{ id: string; typed: string | null } | null>(null)
   const rows = () => [...list.current!.querySelectorAll<HTMLElement>('[data-page]')]
+  const focusOn = (id: string) => rows().find((el) => el.dataset.page === id)?.querySelector<HTMLElement>('[aria-current]')?.focus()
   const show = (id: string) => { if (id !== page) void run(showPage(id)) }
   const add = async () => {
     const { id, name } = newPage(pages, ids(tree))
     if (await save([{ op: 'set_page', id, page: { name } }]) && await run(showPage(id))) focus.current = id
+  }
+  const remove = (id: string) => save([{ op: 'set_page', id, page: null }])
+  const key = (e: KeyboardEvent<HTMLElement>, id: string) => {
+    if (e.key === 'F2') return setNaming({ id, typed: null })
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return
+    // Not for the layers on the canvas. And only someone who came here with the keyboard means the page.
+    e.stopPropagation()
+    if (pages.length === 1 || !tabbing.current) return
+    const at = pages.findIndex((one) => one.id === id), next = pages[at - 1] ?? pages[at + 1]!
+    void remove(id).then((worked) => { if (worked) focusOn(next.id) })
   }
   const named = (id: string, ...[name, how]: Parameters<Done>) => {
     setNaming(null)
@@ -73,7 +91,7 @@ export const Pages = memo(function Pages({ tree, run, save, fail }: Props) {
   }
   useEffect(() => {
     // Before the editor hears it, which would clear the selection.
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape' && press.current?.dragging) { e.stopPropagation(); end() } }
+    const escape = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && press.current?.dragging) { e.stopPropagation(); end() } }
     addEventListener('keydown', escape, true)
     return () => removeEventListener('keydown', escape, true)
   }, [])
@@ -85,10 +103,10 @@ export const Pages = memo(function Pages({ tree, run, save, fail }: Props) {
         <div key={id} className="layer page" data-page={id} data-selected={id === page || undefined} onClick={() => show(id)} onDoubleClick={() => setNaming({ id, typed: null })}>
           {naming?.id === id ? <Name name={name} label="Page name" typed={naming.typed} done={(...done) => named(id, ...done)} /> : (
             <>
-              <button aria-current={id === page ? 'page' : 'false'} title={name} onKeyDown={(e) => { if (e.key === 'F2') setNaming({ id, typed: null }) }}>{name}</button>
+              <button aria-current={id === page ? 'page' : 'false'} title={name} onKeyDown={(e) => key(e, id)}>{name}</button>
               {pages.length > 1 && (
                 <button className="remove" aria-label={`Delete ${name}`} title="Delete this page. Ctrl+Z brings it back" onDoubleClick={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); void save([{ op: 'set_page', id, page: null }]) }}>
+                  onClick={(e) => { e.stopPropagation(); void remove(id) }}>
                   <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 4l6 6M10 4l-6 6" /></svg>
                 </button>
               )}

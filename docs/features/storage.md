@@ -10,9 +10,10 @@
 - Pictures in `pictures/`: the originals untouched and each stored once, and small copies in `pictures/small/` that can be made again
 - One copy of Magenta at a time (decision 16)
 - Closing the window waits for a change that is being saved
+- Several pages in one design. A file from an older Magenta opens, and is written in the new format at its first change. After that the older Magenta cannot open it
 
 ## To do
-- Pages
+- Nothing planned
 
 ## Done when
 Several designs can be managed without restarting.

@@ -12,7 +12,7 @@ A **frame** is a screen, a card or any other box that holds layers. A **page** i
 - Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is at the top level, or has opacity, blur, blending or rotation itself
 - Pan (scroll), zoom (Ctrl+scroll)
 - Selecting one or several layers, and grouping them, as follows
-- A layer list, as follows
+- Pages and a layer list, as follows
 - Photos in frames, as follows
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z)
 - Editing by hand, as follows
@@ -50,9 +50,20 @@ It works as in Figma, so that nobody has to learn rules of our own.
 - The box of a group fits what is in it. After a change by an agent or of a token it can be off until the next change by hand in the group. The outline is measured, so it is always right.
 - A group goes away with the last layer in it. When a group is taken apart, its opacity goes to its layers; its blur and blending are lost.
 
+## Pages
+Each page is a canvas of its own. The list is above the layers, with the open page marked. Older designs open with everything on "Page 1".
+
+- **+** adds a page and opens it. A click opens a page. Double-click a name, or press F2 on it, to change it.
+- **Order:** drag a name up or down. A line shows the place.
+- **Delete** with the cross on a row, or with the Delete key on a name that was reached with Tab. Ctrl+Z brings the page back with all its layers. The last page cannot be deleted.
+- **Move layers to another page:** drag them from the canvas onto its name, which gets an outline. They keep their place on the canvas and land on top. Groups go whole, and several layers together. A layer of an opened group leaves it, as between frames.
+- Undo and redo open the page that they changed. Each page remembers where its canvas was until the design is closed.
+- Tokens and text styles are the same on all pages.
+- At most 100 pages. Copying a page is not there yet.
+
 ## Layer list
 - An icon says what a layer is, and how a frame lays out what is in it.
-- A design opens folded to its frames at the top level. Selecting a layer on the canvas opens the frames around it and scrolls to its row.
+- It has the layers of the open page, folded to the frames at the top level. Selecting a layer on the canvas opens the frames around it and scrolls to its row.
 - **Order:** where layers can cover each other, the front one is at the top. A row or column is in reading order, because nothing in it overlaps.
 - Pointing at a row outlines that layer on the canvas.
 - Double-click a name, or press F2 on it, to change it. Enter or a click elsewhere saves, Escape or an empty name leaves it as it was. A name that could not be saved opens again with what was typed. If the layer goes away meanwhile, Magenta says so.
@@ -112,7 +123,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. `Toolbar.tsx` has the tools, `draw.ts` what they make and `arrow.ts` the outline of an arrow; a new layer is a preview with a `place` until it is saved (`tree.ts`). `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. `several.ts` has the rules for selecting, and `group.ts` those for groups: `fitted` adds to a change what makes the groups around it fit. `drop.ts` has those for another frame. Over one, the canvas shows copies of what is dragged and hides the layers themselves, because in their own frame they could be cut off. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+Code: `src/web`. `Toolbar.tsx` has the tools, `draw.ts` what they make and `arrow.ts` the outline of an arrow; a new layer is a preview with a `place` until it is saved (`tree.ts`). `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. `Pages.tsx` has the pages and `pages.ts` its rules; a tree is always one page, and the canvas is made anew for each. `several.ts` has the rules for selecting, and `group.ts` those for groups: `fitted` adds to a change what makes the groups around it fit. `drop.ts` has those for another frame. Over one, the canvas shows copies of what is dragged and hides the layers themselves, because in their own frame they could be cut off. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
 
 Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 
