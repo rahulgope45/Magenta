@@ -17,6 +17,7 @@ import { bounds, meant, sameLayers, snug, stretched, type Where } from './group.
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { boxOf } from './measure.ts'
 import { gathered, isEmpty, joined, toggled, touched } from './several.ts'
+import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
@@ -69,12 +70,20 @@ type Press = {
   /** Whether Shift was down at the start, which adds to the selection. */
   more: boolean
   /** What is drawn: where it goes, and the point there where the drag began. */
-  fresh: { tool: Drawable | 'text'; place: Place; from: Point; /** How far the frame there is turned. */ outside: number } | null
+  fresh: { tool: Drawable | 'text'; place: Place; from: Point; /** The same, level with what is near it. */ start: Point | null; /** How far the frame there is turned. */ outside: number } | null
   dragging: boolean
   /** Whether Shift is down, which keeps things straight or square. */
   even: boolean
   /** Whether Alt is down, which leaves the layers where they are and drags copies. */
   copy: boolean
+  /** Whether Ctrl is down, which lets nothing stick. */
+  loose: boolean
+  /** What is dragged, as it was on the canvas, and which sides of it. Null for what sticks to nothing, such as a turned layer that is resized. */
+  held?: { box: Box; sides: Sides } | null
+  /** What it can stick to. It is measured once for each frame that it is dragged to. */
+  there?: { key: string; sticks: Sticks }
+  /** How much further it is than the pointer went, because it sticks to something. */
+  pull: Point
 }
 
 const idOf = (el: Element | null | undefined) => el?.closest('[data-id]')?.getAttribute('data-id') ?? null
@@ -90,6 +99,8 @@ function area(node: Node, { x, y, w: width, h: height }: Box): Box {
 }
 const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
 const ZERO = { x: 0, y: 0 }
+/** From how near something sticks, on the screen. */
+const REACH = 6
 /** How far what is shown stays from the edges of the canvas, and how much the tools take at the bottom. */
 const EDGE = 40, TOOLS = 60
 const gradientOf = (node: Node | undefined, painted: Painted | null): Gradient | null => {
@@ -147,7 +158,7 @@ export function Canvas(props: Props) {
   const selected = selection.length === 1 ? selection[0]! : null
   const canvas = useRef<HTMLElement>(null), world = useRef<HTMLDivElement>(null), outline = useRef<HTMLDivElement>(null)
   const line = useRef<HTMLDivElement>(null), hint = useRef<HTMLDivElement>(null), aimed = useRef<HTMLDivElement>(null)
-  const others = useRef<HTMLDivElement>(null), sweeping = useRef<HTMLDivElement>(null), carrier = useRef<HTMLDivElement>(null)
+  const guides = useRef<HTMLDivElement>(null), others = useRef<HTMLDivElement>(null), sweeping = useRef<HTMLDivElement>(null), carrier = useRef<HTMLDivElement>(null)
   // Not React state: moving the canvas must not render anything again.
   const view = useRef(spots.get(tree.page) ?? START), frame = useRef(0), press = useRef<Press | null>(null)
   /** The frame whose picture is being cropped. */
@@ -228,6 +239,13 @@ export function Canvas(props: Props) {
       y: (at.y - y - v.y) / v.zoom - (from.y - y - old.y) / old.zoom,
     }
   }
+  /** The same for what is dragged, which can stick to something near the pointer. */
+  const went = (p: Press): Point => { const { x, y } = distance(p); return { x: x + p.pull.x, y: y + p.pull.y } }
+  /** A box of the window as one on the canvas. */
+  const onCanvas = ({ x, y, w, h }: Box): Box => {
+    const b = canvas.current!.getBoundingClientRect(), v = view.current
+    return { x: (x - b.x - v.x) / v.zoom, y: (y - b.y - v.y) / v.zoom, w: w / v.zoom, h: h / v.zoom }
+  }
   /** What cropping needs to know: the picture as it is drawn, how large it is, and how large its frame. */
   const cropped = (id: string) => {
     const node = now.current.shown.branches.get(id)?.node, el = element(id), img = el?.querySelector<HTMLImageElement>('.photo img')
@@ -289,10 +307,10 @@ export function Canvas(props: Props) {
     return { ...place, x, y, room }
   }
   /** What is drawn so far. */
-  const drawing = (p: Press, { tool, place, from, outside }: NonNullable<Press['fresh']>, id = UNSAVED): Node => {
+  const drawing = (p: Press, { tool, place, from, start, outside }: NonNullable<Press['fresh']>, id = UNSAVED): Node => {
     if (tool === 'text') return blank(id, from)
-    const by = around(distance(p), ZERO, -outside)
-    return draw(tool, id, from, p.dragging ? { x: from.x + by.x, y: from.y + by.y } : null, p.even, place.index !== undefined)
+    const by = around(went(p), ZERO, -outside)
+    return draw(tool, id, (p.dragging && start) || from, p.dragging ? { x: from.x + by.x, y: from.y + by.y } : null, p.even, place.index !== undefined)
   }
   /** How large everything was before a group is resized or turned. */
   const sizes = useRef<Where>(where)
@@ -310,7 +328,7 @@ export function Canvas(props: Props) {
       return { props: { picture: found ? panned(crop, found.photo, found.frame, around(distance(p), ZERO, -turn(shown, id))) : crop } }
     }
     if (tip) {
-      const outside = parent ? turn(shown, parent) : 0, [left, right] = tips(box, node.type === 'line' ? p.drag!.angle : 0), by = around(distance(p), ZERO, -outside)
+      const outside = parent ? turn(shown, parent) : 0, [left, right] = tips(box, node.type === 'line' ? p.drag!.angle : 0), by = around(went(p), ZERO, -outside)
       const [stays, goes] = tip === 1 ? [left, right] : [right, left]
       return { props: between(stays, { x: Math.round(goes.x + by.x), y: Math.round(goes.y + by.y) }, box.h, tip, p.even) }
     }
@@ -323,11 +341,11 @@ export function Canvas(props: Props) {
     }
     // What the frame decides stays where it is: there, a turned layer does not hold on to its other corner.
     if (handle) {
-      const props = resized(box, around(distance(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn)
+      const props = resized(box, around(went(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn)
       return { props, all: fitting ? stretch(fitting, id, box, props) : undefined }
     }
     const outside = parent ? turn(shown, parent) : 0
-    if (layout === 'none' || !parent) return { props: moved(box, around(distance(p), ZERO, -outside)) }
+    if (layout === 'none' || !parent) return { props: moved(box, around(went(p), ZERO, -outside)) }
     const found = slot(parent, layout, p.at, [id])
     return { ...found, moves: gathered(parent, shown.branches.get(parent)!.children.map(({ node }) => node.id), [id], found.index) }
   }
@@ -363,9 +381,60 @@ export function Canvas(props: Props) {
     const line = slot(parent, layout, p.at, without)
     return { parent, index: line.index, line }
   }
+  /** The edges and middles in a frame or group, or on the canvas. A row or column decides itself where things are. */
+  const sticksIn = (p: Press, parent: string | null, without: readonly string[]): Sticks => {
+    const key = `${parent ?? ''} ${without.length}`
+    if (p.there?.key === key) return p.there.sticks
+    const { shown } = now.current, { node, children } = parent ? shown.branches.get(parent)! : { node: null, children: shown.roots }
+    const frame = parent && node!.type === 'group' ? frameOf(shown, parent) : parent, flows = node?.type === 'frame' && node.layout !== 'none', all = elements()
+    const ids = flows ? [] : [...(frame ? [frame] : []), ...children.map(({ node }) => node.id).filter((id) => !without.includes(id))]
+    p.there = { key, sticks: sticks(ids.flatMap((id) => (all.has(id) ? [onCanvas(boxOf(all.get(id)!))] : []))) }
+    return p.there.sticks
+  }
+  /** What sticks of this drag. Before anything moves. */
+  const holding = (p: Press): NonNullable<Press['held']> | null => {
+    const { shown } = now.current, ids = carrying(p), { id, handle, tip } = p.drag ?? {}
+    if (ids.length) return { box: bounds(ids.map((id) => ({ ...onCanvas(boxOf(element(id)!)), rotation: 0, middle: ZERO })))!, sides: ALL }
+    if (id && tip) {
+      const at = where(id)
+      return { box: { ...tips(at, at.angle)[tip === 1 ? 1 : 0], w: 0, h: 0 }, sides: ALL }
+    }
+    return id && handle && turn(shown, id) % 360 === 0 ? { box: onCanvas(boxOf(element(id)!)), sides: { x: [handle.x < 0, handle.x > 0], y: [handle.y < 0, handle.y > 0] } } : null
+  }
+  /** Lets what is dragged stick to what is near it in this frame, and shows to what. */
+  const stick = (p: Press, parent: string | null, without: readonly string[], { box, sides }: NonNullable<Press['held']>, by = distance(p)) => {
+    const near = REACH / view.current.zoom
+    // Whoever goes straight to the side does not want it to go up a bit.
+    const found = pulled(box, by, sides, sticksIn(p, parent, without), { x: Math.round(by.x) ? near : 0, y: Math.round(by.y) ? near : 0 })
+    p.pull = found.by
+    guide(found.lines)
+  }
+  const unstick = (p: Press) => { p.pull = ZERO; guide([]) }
+  /** The same for what is drawn: first where it begins, then where it ends. */
+  const stickFresh = (p: Press, fresh: NonNullable<Press['fresh']>) => {
+    const { place: { parent }, outside, from } = fresh
+    if (p.loose || outside % 360) return unstick(p)
+    const box = canvas.current!.getBoundingClientRect(), at = { x: (p.from.x - box.x - p.view.x) / p.view.zoom, y: (p.from.y - box.y - p.view.y) / p.view.zoom, w: 0, h: 0 }
+    if (!fresh.start) {
+      const near = REACH / view.current.zoom, { by } = pulled(at, ZERO, ALL, sticksIn(p, parent, []), { x: near, y: near })
+      fresh.start = { x: from.x + by.x, y: from.y + by.y }
+    }
+    // The end is counted from where it was pressed. With Shift it is not where the pointer is.
+    if (p.even) unstick(p)
+    else stick(p, parent, [], { box: at, sides: ALL })
+  }
+  /** Shows with what something is level. */
+  const guide = (lines: Box[]) => {
+    const v = view.current
+    for (const [i, el] of ([...guides.current!.children] as HTMLElement[]).entries()) {
+      const at = lines[i]
+      el.hidden = !at
+      if (at) Object.assign(el.style, { left: `${Math.round(at.x * v.zoom + v.x)}px`, top: `${Math.round(at.y * v.zoom + v.y)}px`, width: `${Math.max(1, at.w * v.zoom)}px`, height: `${Math.max(1, at.h * v.zoom)}px` })
+    }
+  }
   /** Shows copies of the layers under the pointer while they are over another frame. In their own they could be cut off, and a row would close behind them. */
   const carry = (p: Press) => {
-    const { shown } = now.current, box = carrier.current!, by = distance(p)
+    const { shown } = now.current, box = carrier.current!, by = went(p)
     if (!box.childElementCount) {
       canvas.current!.dataset.carrying = ''
       for (const id of inOrder(shown, [...p.carried!.keys()])) {
@@ -392,7 +461,7 @@ export function Canvas(props: Props) {
   const aimAt = (id: string | null) => { if (hint.current!.dataset.for !== (id ?? '')) { hint.current!.dataset.for = id ?? ''; place() } }
   /** The same for several layers. */
   const shifted = (p: Press, { flow, free }: NonNullable<Press['several']>) => {
-    const { shown } = now.current, by = distance(p)
+    const { shown } = now.current, by = went(p)
     if (!flow) {
       const went = together(free.map(({ x, y, parent }) => ({ x, y, degrees: parent ? turn(shown, parent) : 0 })), by)
       return { props: free.map(({ id }, i) => ({ id, props: went[i]! })).filter(({ props }) => Object.keys(props).length) }
@@ -427,6 +496,7 @@ export function Canvas(props: Props) {
     const p = press.current
     press.current = null
     line.current!.hidden = sweeping.current!.hidden = true
+    guide([])
     if (p?.carried) { aimAt(null); aimAtPage(null) }
     canvas.current!.removeAttribute('data-dragging')
     for (const el of world.current!.querySelectorAll('[data-dragged]')) el.removeAttribute('data-dragged')
@@ -443,6 +513,7 @@ export function Canvas(props: Props) {
     const p = press.current
     if (p?.fresh) {
       if (p.fresh.tool === 'text' || !(p.dragging ||= far(p.from, p.at))) return
+      stickFresh(p, p.fresh)
       const { place } = p.fresh, props = drawing(p, p.fresh)
       return flushSync(() => now.current.setPreview({ id: UNSAVED, props, place }))
     }
@@ -458,7 +529,10 @@ export function Canvas(props: Props) {
     // Before anything moves.
     const going = p.carried ? [] : carrying(p)
     if (going.length) p.carried = new Map(going.map((id) => [id, where(id)]))
-    const to = goal(p)
+    const to = goal(p), ids = carrying(p)
+    if (p.held === undefined) p.held = holding(p)
+    if (!p.held || p.loose || to?.page || (p.drag?.tip && p.even)) unstick(p)
+    else stick(p, to ? to.parent : now.current.shown.parents.get(p.several?.main ?? p.drag!.id) ?? null, p.copy ? [] : ids.length ? ids : [p.drag!.id], p.held)
     aimAt(to?.page ? null : to?.parent ?? null)
     aimAtPage(to?.page ? to.parent : null)
     if (p.copy && !to && going.length + (p.carried?.size ?? 0)) return uncopied()
@@ -534,11 +608,11 @@ export function Canvas(props: Props) {
     const which = target.getAttribute('data-end'), tip = target.getAttribute('data-tip'), turning = target.closest('[data-turn]') !== null, held = turning || (grip ?? which ?? tip)
     // A color that is still being typed belongs to the gradient that is dragged.
     if (which) leaveField()
-    const start: Press = { pointer: e.pointerId, from: { x: e.clientX, y: e.clientY }, at: { x: e.clientX, y: e.clientY }, view: view.current, under, drag: null, several: null, carried: null, sweep: null, more: e.shiftKey, fresh: null, dragging: false, even: e.shiftKey, copy: e.altKey }
+    const start: Press = { pointer: e.pointerId, from: { x: e.clientX, y: e.clientY }, at: { x: e.clientX, y: e.clientY }, view: view.current, under, drag: null, several: null, carried: null, sweep: null, more: e.shiftKey, fresh: null, dragging: false, even: e.shiftKey, copy: e.altKey, loose: e.ctrlKey, pull: ZERO }
     if (tool !== 'select') {
       const frame = frameAt(under), { place, at } = placeAt(frame, start.from)
       press.current = { ...start,
-        fresh: { tool, place, from: at, outside: frame ? turn(shown, frame) : 0 } }
+        fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0 } }
       return canvas.current!.setPointerCapture(e.pointerId)
     }
     if (!held && !cropping) {
@@ -594,6 +668,7 @@ export function Canvas(props: Props) {
     if (!e.buttons) return cancel()
     p.at = { x: e.clientX, y: e.clientY }
     p.even = e.shiftKey
+    p.loose = e.ctrlKey
     copying(p, e.altKey)
     soon()
   }
@@ -602,10 +677,12 @@ export function Canvas(props: Props) {
     if (p?.pointer !== e.pointerId || e.button !== 0) return
     p.at = { x: e.clientX, y: e.clientY }
     p.even = e.shiftKey
+    p.loose = e.ctrlKey
     copying(p, e.altKey)
     if (p.fresh) {
       const { fresh } = p
       p.dragging ||= far(p.from, p.at)
+      if (p.dragging && fresh.tool !== 'text') stickFresh(p, fresh)
       // Its id is only chosen now, because an agent can take one while something is drawn.
       const { tool, place } = fresh, node = drawing(p, fresh, tool === 'text' ? UNSAVED : freeId(taken(now.current.shown), tool))
       release()
@@ -637,11 +714,11 @@ export function Canvas(props: Props) {
     if (to) {
       const { line: _, ...place } = to, ids = [...p.carried!.keys()]
       if (copies) {
-        const at: Where = (id) => p.carried!.get(id) ?? where(id), { shown } = now.current, made = landed(shown, clipOf(shown, ids, at, ''), place, to.page ? ZERO : distance(p), at)
+        const at: Where = (id) => p.carried!.get(id) ?? where(id), { shown } = now.current, made = landed(shown, clipOf(shown, ids, at, ''), place, to.page ? ZERO : went(p), at)
         release()
         return void props.drop(made.ops).then((worked) => { if (worked && !to.page) now.current.pick(made.ids) }).finally(settle)
       }
-      const ops = dropped(now.current.shown, ids, place, to.page ? ZERO : distance(p), (id) => p.carried!.get(id) ?? where(id))
+      const ops = dropped(now.current.shown, ids, place, to.page ? ZERO : went(p), (id) => p.carried!.get(id) ?? where(id))
       release()
       pick(ids)
       // The copies stay until the layers are there, or nothing would be seen for a moment.
@@ -678,9 +755,9 @@ export function Canvas(props: Props) {
     }
     // Also while the pointer rests.
     const shift = (e: KeyboardEvent) => {
-      if (!press.current || (e.key !== 'Shift' && e.key !== 'Alt')) return
+      if (!press.current || !['Shift', 'Alt', 'Control'].includes(e.key)) return
       if (e.key === 'Alt') copying(press.current, e.type === 'keydown')
-      else press.current.even = e.type === 'keydown'
+      else press.current[e.key === 'Shift' ? 'even' : 'loose'] = e.type === 'keydown'
       soon()
     }
     addEventListener('keydown', escape, true)
@@ -871,6 +948,7 @@ export function Canvas(props: Props) {
       {aiming && <div ref={aimed} className="aim"><b /><i data-end="0" style={{ background: css(shown.tokens, aiming.stops[0]!.color) }} /><i data-end="1" style={{ background: css(shown.tokens, aiming.stops.at(-1)!.color) }} /></div>}
       <div ref={others} className="others">{selection.length > 1 && selection.map((id) => <div key={id} className="hint" data-for={id} hidden />)}</div>
       <div ref={sweeping} className="sweep" hidden />
+      <div ref={guides} className="guides"><i hidden /><i hidden /></div>
       <div ref={hint} className="hint" hidden />
       <div ref={line} className="drop" hidden />
       {cropping && photo?.type === 'frame' && photo.picture && <CropBar key={cropping} picture={photo.picture} zoom={(next) => zoomPicture(cropping, () => next)} done={(save) => crop(cropping, save)} />}
