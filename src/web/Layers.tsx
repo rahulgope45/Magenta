@@ -57,12 +57,12 @@ function Name({ name, typed, done }: { name: string; typed: string | null; done:
   )
 }
 
-type Act = { select: (id: string) => void; fold: (id: string) => void; rename: (id: string) => void; named: (id: string, ...done: Parameters<Done>) => void }
+type Act = { select: (id: string, more: boolean) => void; fold: (id: string) => void; rename: (id: string) => void; named: (id: string, ...done: Parameters<Done>) => void }
 
 const Layer = memo(function Layer({ branch: { node }, depth, open, selected, naming, act }: { branch: Branch; depth: number; open: boolean | null; selected: boolean; naming: Naming | null; act: Act }) {
   const { id, name } = node
   return (
-    <div className="layer" data-layer={id} data-selected={selected || undefined} onClick={() => act.select(id)} onDoubleClick={() => act.rename(id)}
+    <div className="layer" data-layer={id} data-selected={selected || undefined} onClick={(e) => act.select(id, e.shiftKey)} onDoubleClick={() => act.rename(id)}
       style={{ '--depth': Math.min(depth, DEEPEST) } as object}>
       {open === null ? <i /> : (
         <button className="fold" aria-expanded={open} aria-label={`${open ? 'Fold' : 'Open'} ${name}`} onDoubleClick={(e) => e.stopPropagation()}
@@ -79,10 +79,11 @@ const Layer = memo(function Layer({ branch: { node }, depth, open, selected, nam
 
 type Props = {
   tree: Tree
-  selected: string | null
+  selection: readonly string[]
   /** Goes up each time the user selects a layer on the canvas, also the same one again. */
   picked: number
-  select: (id: string) => void
+  /** Selects a layer. With `more` it is added, or taken out again. */
+  select: (id: string, more: boolean) => void
   change: Change
   fail: Fail
   /** Shows on the canvas where a layer is. */
@@ -90,7 +91,7 @@ type Props = {
 }
 
 /** Not drawn again while something is dragged: only the preview changes then. */
-export const Layers = memo(function Layers({ tree, selected, picked, select, change, fail, point }: Props) {
+export const Layers = memo(function Layers({ tree, selection, picked, select, change, fail, point }: Props) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set()), [naming, setNaming] = useState<Naming | null>(null)
   const list = useRef<HTMLElement>(null), reveal = useRef<string | null>(null), focus = useRef<string | null>(null)
   const act = useMemo<Act>(() => ({
@@ -109,12 +110,12 @@ export const Layers = memo(function Layers({ tree, selected, picked, select, cha
     }),
   }), [select, change])
   // A layer that was selected on the canvas can be in a folded frame, or far down in the list. An agent can also move it into one.
-  const path = JSON.stringify(selected ? around(tree, selected) : [])
+  const path = JSON.stringify([...new Set(selection.flatMap((id) => around(tree, id)))]), last = selection.at(-1) ?? null, chosen = useMemo(() => new Set(selection), [selection])
   useLayoutEffect(() => {
-    reveal.current = selected
+    reveal.current = last
     const frames: string[] = JSON.parse(path)
     setOpened((old) => (frames.every((id) => old.has(id)) ? old : new Set([...old, ...frames])))
-  }, [selected, path, picked])
+  }, [last, path, picked])
   useLayoutEffect(() => {
     const row = (id: string | null) => (id ? list.current!.querySelector<HTMLElement>(`[data-layer="${id}"]`) : null)
     const shown = row(reveal.current), named = row(focus.current)?.querySelector<HTMLElement>('[aria-pressed]')
@@ -131,7 +132,7 @@ export const Layers = memo(function Layers({ tree, selected, picked, select, cha
     <nav ref={list} aria-label="Layers" onPointerLeave={() => point(null)}
       onPointerOver={(e) => point((e.target as Element).closest('[data-layer]')?.getAttribute('data-layer') ?? null)}>
       {lines.map(({ branch, depth, open }) => (
-        <Layer key={branch.node.id} branch={branch} depth={depth} open={open} selected={branch.node.id === selected} naming={branch.node.id === naming?.id ? naming : null} act={act} />
+        <Layer key={branch.node.id} branch={branch} depth={depth} open={open} selected={chosen.has(branch.node.id)} naming={branch.node.id === naming?.id ? naming : null} act={act} />
       ))}
     </nav>
   )

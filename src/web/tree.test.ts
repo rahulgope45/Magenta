@@ -107,3 +107,11 @@ test('layers that are still being saved stay, whatever else is changed', () => {
   assert.deepEqual(names(withNew(tree, [{ ...made('a1'), props: { name: 'Mine' } }])), ['a1', 'a2'])
   assert.equal(withNew(tree, []), tree)
 })
+test('a preview can change several nodes', () => {
+  const tree = grow(make()), shown = overlay(tree, [{ id: 'a1', props: { x: 1 } }, { id: 'gone', props: {} }, { id: 'a2', props: { x: 2 } }, { id: 'b', props: { x: 3 } }])
+  assert.deepEqual([at(shown, a, 0), at(shown, a, 1), at(shown, b)].map(({ node }) => node.x), [1, 2, 3])
+  assert.equal(shown.branches.get('a'), at(shown, a))
+  assert.equal(shown.branches.get('a1'), at(shown, a, 0))
+  assert.equal(at(tree, a, 0).node.x, undefined)
+  assert.equal(overlay(tree, []), tree)
+})

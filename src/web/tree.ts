@@ -33,15 +33,17 @@ export function grow(doc: Doc, old?: Tree): Tree {
 /** One node with other properties, before they are saved. With a `place` it is a new one, and these are all it has. */
 export type Preview = { id: string; props: Record<string, unknown>; place?: Place }
 
-/** The tree with one node changed. Only that branch and the ones around it are new objects. */
-export function overlay(tree: Tree, preview: Preview | null): Tree {
-  const old = preview ? tree.branches.get(preview.id) : undefined
-  if (!preview || (!old && !preview.place)) return tree
+/** The tree with these nodes changed. Only their branches and the ones around them are new objects. */
+export function overlay(tree: Tree, preview: Preview | readonly Preview[] | null): Tree {
+  const wanted = [preview ?? []].flat().filter(({ id, place }) => place || tree.branches.has(id))
+  if (!wanted.length) return tree
   const branches = new Map(tree.branches)
-  if (!old) return added(tree, branches, preview.id, preview.props as Node, preview.place!)
-  // Rust checks what is saved. A preview only has what the window itself made up.
-  const now: Branch = { ...old, node: { ...old.node, ...preview.props } as Node }
-  return replaced(tree, branches, old, now)
+  return wanted.reduce((now, { id, props, place }) => {
+    const old = now.branches.get(id)
+    if (!old) return added(now, branches, id, props as Node, place!)
+    // Rust checks what is saved. A preview only has what the window itself made up.
+    return replaced(now, branches, old, { ...old, node: { ...old.node, ...props } as Node })
+  }, tree)
 }
 
 /** The tree with the layers that are still being saved. What the design has already is drawn as it is there. */

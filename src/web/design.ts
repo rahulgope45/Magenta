@@ -48,7 +48,7 @@ export const keepPicture = (path: string) => invoke<string>('keep_picture', { pa
 /** The same for one that is not a file. */
 export const keepPasted = (bytes: ArrayBuffer) => invoke<string>('keep_pasted', bytes)
 /** Tells agents what is selected. Nothing changes in the design. */
-export const select = (id: string | null) => change('select', { id })
+export const select = (ids: readonly string[]) => change('select', { ids })
 
 /** Saves what is being typed when the user closes the window. `fail` hears why the window stays open. */
 export function useClosing(fail: (error: unknown) => void) {
