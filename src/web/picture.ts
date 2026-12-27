@@ -33,6 +33,8 @@ function missing(photo: Size, { w, h }: Room): Partial<Size> {
   }
 }
 
+const stem = (file: string) => file.replace(/\.\w+$/, '')
+
 /** What puts photos in a design, as one step, and the layer to select after that. */
 export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; id: string } {
   if ('into' in spot) {
@@ -51,7 +53,7 @@ export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; 
       return all == null ? free :Math.max(0, Math.min(free, Math.floor(all - length)))
     }
     const place = flows ? {} : { x: start(spot.x, size.w, room?.w), y: start(spot.y, size.h, room?.h) }
-    const node = { id, name: (photo.name ?? photo.file).replace(/\.\w+$/, ''), type: 'frame', ...place, ...size, picture: { file: photo.file } }
+    const node = { id, name: stem(photo.name ?? '') || stem(photo.file), type: 'frame', ...place, ...size, picture: { file: photo.file } }
     // Rust fills in the rest.
     return { op: 'create', parent, ...(flows && { index: index + i }), node } as unknown as Op
   })

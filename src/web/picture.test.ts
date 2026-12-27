@@ -85,4 +85,6 @@ test('zooming stays between all of the photo and ten times that', () => {
 test('a photo that was chosen is called what its file was, though it is kept under another name', () => {
   const { ops } = photoOps(page, { parent: null, x: 0, y: 0, room: null }, [{ ...beach, file: 'image-3.jpg', name: 'Our dog.JPG' }])
   assert.deepEqual(ops.map((op) => op.op === 'create' && op.node.name), ['Our dog'])
+  const hidden = photoOps(page, { parent: null, x: 0, y: 0, room: null }, [{ ...beach, file: 'image-3.jpg', name: '.png' }])
+  assert.deepEqual(hidden.ops.map((op) => op.op === 'create' && op.node.name), ['image-3'])
 })

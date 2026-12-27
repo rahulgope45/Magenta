@@ -55,6 +55,12 @@ main[data-dragging] { cursor: grabbing; }
 .tools .menu { position: absolute; left: 0; bottom: calc(100% + 8px); display: grid; min-width: 170px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px #0002; }
 .tools .opens .menu button { padding: 0 10px; }
 .tools .menu small { margin-left: auto; padding-left: 16px; color: var(--quiet); font-size: 12px; }
+/* Next to the two panels there is no room for the words. */
+@media (max-width: 980px) {
+  .tools > button span, .tools .pair > button span, .tools .opens > button span { display: none; }
+  /* The lists start at the edge of the bar, because from their button they would not fit either. */
+  .tools .pair, .tools .opens { position: static; }
+}
 /* What is under the pointer is what is drawn on, and not a handle. */
 main[data-tool] { cursor: crosshair; }
 main[data-tool='text'] { cursor: text; }
@@ -103,9 +109,7 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .over { position: absolute; inset: -1em; min-width: min-content; padding: 1em; color: transparent; pointer-events: none; }
 /* A line of 1 px is hard to press, so what can be pressed is wider. */
 .line::before { content: ''; position: absolute; inset: -4px 0; }
-.line b { position: absolute; top: 0; bottom: 0; }
-.line i { position: absolute; top: 50%; right: 0; clip-path: polygon(0 0, 100% 50%, 0 100%); transform: translateY(-50%); }
-.line i[data-at] { right: auto; left: 0; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.line b { position: absolute; left: 0; right: 0; }
 /* Holds the shape that a frame is cut to, and takes no room. */
 .cut { position: absolute; width: 0; height: 0; }
 /* Under what is in the frame, because it comes first. The part of the picture that does not fit is cut off here. */

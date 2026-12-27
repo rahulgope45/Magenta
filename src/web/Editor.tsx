@@ -122,7 +122,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   }, [sent, pick])
   /** Adds a page of a usual size next to the others, and shows it. */
   const ready = async ({ name, w, h }: (typeof READY)[number]) => {
-    const id = freeId(tree.branches, name.toLowerCase().replaceAll(' ', '-')), number = id.match(/-(\d+)$/)?.[1]
+    const id = freeId(settled.branches, name.toLowerCase().replaceAll(' ', '-')), number = id.match(/-(\d+)$/)?.[1]
     setTool('select')
     if (await create({ node: frame(id, number ? `${name} ${number}` : name, { ...beside(view.current!.pages()), w, h }), place: { parent: null } })) view.current?.show(id)
   }

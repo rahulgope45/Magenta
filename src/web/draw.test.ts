@@ -24,6 +24,10 @@ test('an arrow points to where the drag ended, and a line does not', () => {
   assert.deepEqual(arrow.type === 'line' && [arrow.name, arrow.w, arrow.rotation, arrow.start, arrow.end], ['Arrow', 100, 90, 'none', 'arrow'])
   assert.deepEqual(line.type === 'line' && [line.w, line.rotation, line.end], [100, 0, 'none'])
 })
+test('in a row or column a line lies flat, because turning it takes no room there', () => {
+  const line = (x: number, y: number) => { const made = draw('arrow', 'arrow', at(0, 0), at(x, y), false, true); return made.type === 'line' && [made.w, made.rotation] }
+  assert.deepEqual([line(0, 200), line(30, 40), line(-30, 40)], [[200, 0], [50, 0], [50, 180]])
+})
 test('a click instead of a drag gives something of a usual size', () => {
   const shape = draw('rectangle', 'rectangle', at(10, 10), null, false), line = draw('line', 'line', at(10, 10), null, false)
   assert.deepEqual([shape.x, shape.y, shape.w, 'h' in shape && shape.h], [10, 10, 100, 100])
@@ -38,6 +42,8 @@ test('a text is called by its first words', () => {
   assert.equal(words('  Buy now\nand save'), 'Buy now')
   assert.equal(words('A very long headline that goes on and on without an end'), 'A very long headline that goes…')
   assert.equal(words('\n \n'), 'Text')
+  // Half an emoji is no text, and could not be saved.
+  assert.equal(words(`a${'😀'.repeat(40)}`), `a${'😀'.repeat(29)}…`)
 })
 test('a ready page lands beside the others, level with the last one', () => {
   assert.deepEqual(beside([]), { x: 0, y: 0 })

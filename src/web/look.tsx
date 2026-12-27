@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { head } from './drag.ts'
+import { head } from './arrow.ts'
 import type { Crop } from './generated/Crop.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Drawn } from './generated/Drawn.ts'

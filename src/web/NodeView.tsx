@@ -1,13 +1,12 @@
 import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { Fill } from './generated/Fill.ts'
-import type { LineEnd } from './generated/LineEnd.ts'
 import type { Node } from './generated/Node.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shape } from './generated/Shape.ts'
 import type { TextNode } from './generated/TextNode.ts'
+import { head, silhouette } from './arrow.ts'
 import { pieces, type Writing } from './accents.ts'
 import { css, even, line } from './gradient.ts'
-import { head } from './drag.ts'
 import type { New } from './draw.ts'
 import { address } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
@@ -175,15 +174,8 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     return mixed(<div {...own} style={{ ...style, background: css(tokens, node.fill), borderRadius: radius, boxShadow: boxShadow(node, tokens) }}>{stroke}</div>)
   }
   if (node.type === 'line') {
-    const { w, h } = head(resolve(tokens, node.strokeWidth) as number), inset = (end: LineEnd) => (end === 'arrow' ? w / 2 : 0)
-    const color = (at: 0 | -1) => resolve(tokens, typeof node.stroke === 'object' ? node.stroke.stops.at(at)!.color : node.stroke)
-    return mixed(
-      <div {...own} className="line" style={style}>
-        <b style={{ left: inset(node.start), right: inset(node.end), background: css(tokens, node.stroke) }} />
-        {node.start === 'arrow' && <i data-at="start" style={{ width: w, height: h, background: color(0) }} />}
-        {node.end === 'arrow' && <i style={{ width: w, height: h, background: color(-1) }} />}
-      </div>,
-    )
+    const thick = resolve(tokens, node.strokeWidth) as number, cut = silhouette(thick, node.start === 'arrow', node.end === 'arrow'), high = cut ? head(thick).h : thick
+    return mixed(<div {...own} className="line" style={style}><b style={{ top: (thick - high) / 2, height: high, background: css(tokens, node.stroke), clipPath: cut }} /></div>)
   }
   const shape = typeof node.clip === 'object' ? node.clip : null
   const inside: CSSProperties = {

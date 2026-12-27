@@ -60,9 +60,6 @@ export function turned(start: number, middle: Point, from: Point, to: Point): nu
   return 180 - (((180 - whole) % 360) + 360) % 360
 }
 
-/** How large the head of an arrow is. Large enough to see on a thin line, and it grows with a thick one. */
-export const head = (thick: number) => ({ w: 6 + 3 * thick, h: 5 + 2.5 * thick })
-
 /** Where the two ends of a line are, the left one of a line that lies flat first. */
 export const tips = ({ x, y, w, h }: Box, degrees: number): [Point, Point] => {
   const middle = { x: x + w / 2, y: y + h / 2 }

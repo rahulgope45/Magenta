@@ -46,6 +46,9 @@ export function rect(start: Point, end: Point, even = false): Box {
   return { x: across < 0 ? from.x - w : from.x, y: down < 0 ? from.y - h : from.y, w, h }
 }
 
+/** The id of a layer that is still being drawn. With a space, so that no layer in a design can have it. */
+export const UNSAVED = 'not saved'
+
 export function freeId(taken: { has: (id: string) => boolean }, name: string): string {
   let id = name
   for (let n = 2; taken.has(id); n++) id = `${name}-${n}`
@@ -57,10 +60,11 @@ export const called = (id: string) => id.slice(0, 1).toUpperCase() + id.slice(1)
 
 /** The name of a text: how it begins. */
 export function words(text: string): string {
-  const line = text.trim().split('\n')[0]!.trim()
-  if (line.length <= LONGEST) return line || 'Text'
+  // Whole letters, because half an emoji cannot be saved.
+  const line = [...text.trim().split('\n')[0]!.trim()]
+  if (line.length <= LONGEST) return line.join('') || 'Text'
   const cut = line.slice(0, LONGEST + 1).lastIndexOf(' ')
-  return `${line.slice(0, cut > 0 ? cut : LONGEST)}…`
+  return `${line.slice(0, cut > 0 ? cut : LONGEST).join('')}…`
 }
 
 const EVERY = { opacity: 1, blur: 0, blend: 'normal', rotation: 0 } as const
@@ -79,11 +83,14 @@ export function text(id: string, { x, y }: Point): Node {
   }
 }
 
-/** What a drag from one point to another makes, or a click when there is no other. `even` is for Shift. */
-export function draw(tool: Drawable, id: string, from: Point, to: Point | null, even: boolean): Node {
+/** What a drag from one point to another makes, or a click when there is no other. `even` is for Shift, and `flows` for a place in a row or column. */
+export function draw(tool: Drawable, id: string, from: Point, to: Point | null, even: boolean, flows = false): Node {
   const name = called(id)
   if (tool === 'line' || tool === 'arrow') {
-    const start = whole(from), line = between(start, to ? whole(to) : { x: start.x + USUAL, y: start.y }, THICK, 1, even)
+    const start = whole(from), end = to ? whole(to) : { x: start.x + USUAL, y: start.y }
+    // Turning takes no room in a row or column, so there a line would lie over its neighbors. It can only point back.
+    const long = Math.hypot(end.x - start.x, end.y - start.y) * (end.x < start.x ? -1 : 1)
+    const line = between(start, flows ? { x: start.x + long, y: start.y } : end, THICK, 1, even)
     return { ...EVERY, id, name, type: 'line', ...line, stroke: '#1A1A1A', strokeWidth: THICK, start: 'none', end: tool === 'arrow' ? 'arrow' : 'none' }
   }
   const box = rect(from, to ?? { x: from.x + USUAL, y: from.y + USUAL }, even)

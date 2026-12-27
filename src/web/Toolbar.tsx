@@ -44,8 +44,8 @@ type Props = {
 /** The tools at the bottom of the canvas. */
 export function Toolbar({ tool, choose, ready }: Props) {
   const one = (which: Tool | 'image') => (
-    <button title={`${NAMES[which]} (${keyOf(which)})`} aria-pressed={which === 'image' ? undefined : tool === which} data-on={tool === which || undefined} onClick={() => choose(which)}>
-      <Icon of={which} />{NAMES[which]}
+    <button aria-label={NAMES[which]} title={`${NAMES[which]} (${keyOf(which)})`} aria-pressed={which === 'image' ? undefined : tool === which} data-on={tool === which || undefined} onClick={() => choose(which)}>
+      <Icon of={which} /><span>{NAMES[which]}</span>
     </button>
   )
   const shape = SHAPES.find((other) => other === tool)
@@ -58,7 +58,7 @@ export function Toolbar({ tool, choose, ready }: Props) {
           {READY.map((size) => <button key={size.name} onClick={() => ready(size)}><span>{size.name}</span><small>{size.w} × {size.h}</small></button>)}
         </Menu>
       </div>
-      <Menu label="Shapes" title="Rectangle, ellipse, line and arrow" pressed={shape !== undefined} button={<><Icon of={shape ?? 'shapes'} />{shape ? NAMES[shape] : 'Shapes'}</>}>
+      <Menu label="Shapes" title="Rectangle, ellipse, line and arrow" pressed={shape !== undefined} button={<><Icon of={shape ?? 'shapes'} /><span>{shape ? NAMES[shape] : 'Shapes'}</span></>}>
         {SHAPES.map((other) => <button key={other} onClick={() => choose(other)}><Icon of={other} /><span>{NAMES[other]}</span><small>{keyOf(other)}</small></button>)}
       </Menu>
       {one('text')}

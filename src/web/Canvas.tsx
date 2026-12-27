@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import type { Writing } from './accents.ts'
 import { CropBar } from './CropBar.tsx'
 import { around, between, dropIndex, dropLine, far, moved, resized, tips, turned, type Box, type Handle, type Point } from './drag.ts'
-import { draw, freeId, text as blank, words, type Drawable, type New, type Place, type Tool } from './draw.ts'
+import { draw, freeId, text as blank, UNSAVED, words, type Drawable, type New, type Place, type Tool } from './draw.ts'
 import type { Change, Create } from './Editor.tsx'
 import type { Gradient } from './generated/Gradient.ts'
 import type { Layout } from './generated/Layout.ts'
@@ -49,7 +49,7 @@ type Press = {
   under: string | null
   drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null; end: End | null; /** Where it was turned to, when that is what is dragged. */ turned: number | null; /** The picture in it, when that is. */ crop: Picture | null; /** The end of a line that is dragged. */ tip: -1 | 1 | null; /** How it was turned before. */ angle: number } | null
   /** What is drawn: where it goes, and the point there where the drag began. */
-  fresh: { tool: Drawable | 'text'; id: string; place: Place; from: Point; /** How far the frame there is turned. */ outside: number } | null
+  fresh: { tool: Drawable | 'text'; place: Place; from: Point; /** How far the frame there is turned. */ outside: number } | null
   dragging: boolean
   /** Whether Shift is down, which keeps things straight or square. */
   even: boolean
@@ -228,10 +228,10 @@ export function Canvas(props: Props) {
     return { ...place, x, y, room }
   }
   /** What is drawn so far. */
-  const drawing = (p: Press, { tool, id, from, outside }: NonNullable<Press['fresh']>): Node => {
+  const drawing = (p: Press, { tool, place, from, outside }: NonNullable<Press['fresh']>, id = UNSAVED): Node => {
     if (tool === 'text') return blank(id, from)
     const by = around(distance(p), ZERO, -outside)
-    return draw(tool, id, from, p.dragging ? { x: from.x + by.x, y: from.y + by.y } : null, p.even)
+    return draw(tool, id, from, p.dragging ? { x: from.x + by.x, y: from.y + by.y } : null, p.even, place.index !== undefined)
   }
   /** What a drag has changed so far: a place in a row or column, or properties. */
   const result = (p: Press, { id, parent, layout, box, handle, end, turned: start, crop, tip }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
@@ -293,8 +293,8 @@ export function Canvas(props: Props) {
     const p = press.current
     if (p?.fresh) {
       if (p.fresh.tool === 'text' || !(p.dragging ||= far(p.from, p.at))) return
-      const { id, place } = p.fresh, props = drawing(p, p.fresh)
-      return flushSync(() => now.current.setPreview({ id, props, place }))
+      const { place } = p.fresh, props = drawing(p, p.fresh)
+      return flushSync(() => now.current.setPreview({ id: UNSAVED, props, place }))
     }
     if (!p?.drag || !(p.dragging ||= far(p.from, p.at))) return
     const { id, handle, layout } = p.drag, found = follow(p, p.drag)
@@ -335,7 +335,7 @@ export function Canvas(props: Props) {
     if (tool !== 'select') {
       const from = { x: e.clientX, y: e.clientY }, frame = frameAt(under), { place, at } = placeAt(frame, from)
       press.current = { pointer: e.pointerId, from, at: from, view: view.current, under, drag: null, dragging: false, even: e.shiftKey,
-        fresh: { tool, id: freeId(shown.branches, tool), place, from: at, outside: frame ? turn(shown, frame) : 0 } }
+        fresh: { tool, place, from: at, outside: frame ? turn(shown, frame) : 0 } }
       return canvas.current!.setPointerCapture(e.pointerId)
     }
     // Inside the selected layer, that one is meant. It may be hidden under what is in it.
@@ -375,12 +375,15 @@ export function Canvas(props: Props) {
     if (p.fresh) {
       const { fresh } = p
       p.dragging ||= far(p.from, p.at)
-      const made = { node: drawing(p, fresh), place: fresh.place }
+      // Its id is only chosen now, because an agent can take one while something is drawn.
+      const { tool, place } = fresh, node = drawing(p, fresh, tool === 'text' ? UNSAVED : freeId(now.current.shown.branches, tool))
       release()
       props.done()
-      if (fresh.tool !== 'text') return void props.create(made)
+      if (tool !== 'text') return void props.create({ node, place })
+      if (!p.under || tree.branches.get(p.under)?.node.type !== 'text') return compose({ node, place })
       // On a text, that one is meant.
-      return p.under && tree.branches.get(p.under)?.node.type === 'text' ? write(p.under) : compose(made)
+      pick(p.under)
+      return write(p.under)
     }
     if (!p.dragging && !far(p.from, p.at)) { release(); return p.drag?.crop ? undefined : pick(p.under) }
     const found = p.drag && (p.drag.handle || p.drag.crop ? follow : result)(p, p.drag)
@@ -449,7 +452,8 @@ export function Canvas(props: Props) {
       done: (text) => {
         setEditing(null)
         if (!text?.trim()) return now.current.setPreview(null)
-        void now.current.create({ node: { ...node, name: words(text), text } as Node, place }).then((worked) => {
+        const own = { id: freeId(now.current.shown.branches, 'text'), name: words(text), text }
+        void now.current.create({ node: { ...node, ...own } as Node, place }).then((worked) => {
           if (!worked) setRefused((old) => [...old, { id, text, fresh }])
         })
       },
