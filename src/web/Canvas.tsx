@@ -124,6 +124,8 @@ type Props = {
   children: ReactNode
   /** Shows a message about something that could not go on. */
   fail: (message: string) => void
+  /** The same for work that went away with its page. */
+  lost: (message: string) => void
   selection: readonly string[]
   /** What of the selected layer has its gradient open in the panel. */
   painted: Painted | null
@@ -275,7 +277,8 @@ export function Canvas(props: Props) {
       if (takes || node.picture) id = frameAt(outer)
     }
     const { place, at: { x, y } } = placeAt(id, point)
-    if (!id) return { parent: null, x, y, room: null }
+    // By its name, because another page can be open once the photos are there.
+    if (!id) return { parent: shown.page, x, y, room: null }
     const el = upright(element(id)!, id), parent = shown.branches.get(id)!.node as Extract<Node, { type: 'frame' }>
     // Only a row or column keeps its padding free. One that hugs grows with the photo.
     const padding = parent.layout === 'none' ? 0 : 2 * parseFloat(getComputedStyle(element(id)!).paddingLeft)
@@ -675,13 +678,6 @@ export function Canvas(props: Props) {
     if (dragging) now.current.fail(whole ? 'This layer was deleted or moved while you were dragging it.' : 'A layer in this group was added, deleted or moved while you were resizing it.')
   }, [tree])
 
-  // The canvas goes with its page, which an agent can delete, and undo can open another one.
-  useEffect(() => () => {
-    if (press.current?.carried) aimAtPage(null)
-    if (press.current?.dragging) now.current.fail('Another page was opened while you were dragging, so nothing was changed.')
-    press.current = null
-  }, [])
-
   const [editing, setEditing] = useState<TextEdit | null>(null)
   /** What was typed but could not be saved. */
   const [refused, setRefused] = useState<{ id: string; text: string; fresh?: New }[]>([])
@@ -695,6 +691,23 @@ export function Canvas(props: Props) {
       })
     },
   })
+  /** What the user is in the middle of, and would lose if the canvas went away now. */
+  const busy = useRef<() => string | null>(() => null)
+  useLayoutEffect(() => {
+    busy.current = () => {
+      if (press.current?.dragging) return 'dragging'
+      if (cropping) return 'cropping a picture'
+      const node = tree.branches.get(editing?.id ?? '')?.node, was = node?.type === 'text' ? node.text : ''
+      return refused.length || (editing?.typed ?? was) !== was ? 'editing a text' : null
+    }
+  })
+  // It goes with its page, which an agent can delete, and undo can open another one. A field that the user leaves is saved before that.
+  useEffect(() => () => {
+    const doing = busy.current()
+    if (press.current?.carried) aimAtPage(null)
+    press.current = null
+    if (doing) now.current.lost(`Another page was opened while you were ${doing}, so that was not saved.`)
+  }, [])
   /** Lets the user type a new text, which is in the design once there are words in it. */
   const compose = (fresh: New, typed: string | null = null) => {
     const { node, place } = fresh, { id } = node
@@ -760,7 +773,7 @@ export function Canvas(props: Props) {
 
   useImperativeHandle(ref, () => ({
     reset: () => move(START),
-    point: (id) => { hint.current!.dataset.for = id ?? ''; place() },
+    point: (id) => { hint.current!.dataset.for = id && now.current.shown.branches.has(id) ? id : ''; place() },
     // These only read what is current, so an old one does as well.
     spot, where,
     frames: () => {

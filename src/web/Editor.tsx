@@ -211,9 +211,15 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const point = useCallback((id: string | null) => view.current?.point(id), [])
   const fail: Fail = useCallback((message) => void run(Promise.reject(message)), [run])
 
+  /** Whether the design is open. The canvas can go away before that, with its page. */
+  const here = useRef(false)
+  useLayoutEffect(() => { here.current = true; return () => { here.current = false } }, [])
+  const lost: Fail = useCallback((message) => { if (here.current) fail(message) }, [fail])
+
   const addPhotos = usePhotos(view, async (spot, photos) => {
     const { ops, id } = photoOps(tree, spot, photos)
-    if (await save(fit(ops))) pick([id])
+    // Another page can be open by now.
+    if (await save(fit(ops)) && saved.current.branches.has(id)) pick([id])
   }, fail)
 
   // The user is not waiting for this, and whatever breaks it also breaks their next action, which says so.
@@ -238,8 +244,8 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       // Not the name of the key, which WebKit on Linux does not know for Shift+Tab.
       if (e.code === 'Tab') tabbing.current = true
       const target = e.target instanceof Element ? e.target : document.body
-      // In the panel these keys are for its fields. An agent can take away the one that is typed in, and then they do nothing.
-      if ((e.key === 'Delete' || e.key === 'Backspace') && !target.closest('input, textarea, select, aside') && field.current?.isConnected !== false) {
+      // In the panel these keys are for its fields, and in the list of pages for a page. An agent can take away the one that is typed in, and then they do nothing.
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !target.closest('input, textarea, select, aside, .pages') && field.current?.isConnected !== false) {
         // Someone who goes through the list with the keyboard means the layer they are at.
         const at = tabbing.current && target.closest('[data-layer]')?.getAttribute('data-layer'), ids = outermost(tree, at ? [at] : selection)
         if (!ids.length) return
@@ -277,7 +283,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <Pages tree={settled} run={run} save={save} fail={fail} tabbing={tabbing} />
         <Layers tree={settled} selection={selection} picked={picked} select={list} change={change} fail={fail} point={point} />
       </div>
-      <Canvas key={tree.page} ref={view} spots={spots.current} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail}
+      <Canvas key={tree.page} ref={view} spots={spots.current} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail} lost={lost}
         selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} percent={percent}
         create={create} tool={tool} done={() => setTool('select')}>
         <Toolbar tool={tool} choose={choose} ready={(size) => void ready(size)} again={again} />

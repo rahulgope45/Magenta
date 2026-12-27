@@ -206,7 +206,7 @@ export function beyond(tree: Tree, id: string, { angle = turn(tree, id), ink }: 
   const { node } = tree.branches.get(id)!, all: Sides[] = [[0, 0, 0, 0]]
   // A blur is as wide in every direction.
   if ('shadows' in node) for (const { x, y, blur, spread } of node.shadows) all.push(turned([spread - x, spread - y, spread + x, spread + y], angle).map((side) => side + blur) as Sides)
-  if (node.type === 'line') {
+  if (node.type === 'line' && (node.start === 'arrow' || node.end === 'arrow')) {
     const thick = resolve(tree.tokens, node.strokeWidth) as number, over = (head(thick).h - thick) / 2
     all.push(turned([0, over, 0, over], angle))
   }

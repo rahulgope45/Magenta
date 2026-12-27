@@ -1,5 +1,10 @@
+const HELD = {
+  close: 'Not closed, because something could not be saved. Close again to leave without it.',
+  page: 'This page stays open, because something could not be saved. Choose the other one again to leave without it.',
+}
+
 /**
- * Knows whether closing would lose something that could not be saved. The first try to close is held back,
+ * Knows whether closing, or opening another page, would lose something that could not be saved. The first try is held back,
  * so that the user hears of it. The second goes through, because a full disk must not keep Magenta open.
  */
 export function unsaved() {
@@ -19,11 +24,11 @@ export function unsaved() {
     },
     /** Call it before the last saves are asked for. `refused` says that a field still holds a value refused earlier. */
     closing(refused: boolean) { lost = refused },
-    /** Call it after those saves. Says why not to close yet, or null to go on. */
-    objection(): string | null {
+    /** Call it after those saves. Says why not to leave yet, or null to go on. */
+    objection(leaving: keyof typeof HELD): string | null {
       const hold = lost && !told
       told = hold
-      return hold ? `Not closed, because something could not be saved. Close again to leave without it. ${why}` : null
+      return hold ? `${HELD[leaving]} ${why}` : null
     },
   }
 }

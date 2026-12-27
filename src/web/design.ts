@@ -16,15 +16,17 @@ export type Shown = { revision: number; design: { name: string; tree: Tree } | n
 const inOrder = queue()
 const change = <T = void>(command: string, args?: Record<string, unknown>) => inOrder(() => invoke<T>(command, args))
 const work = unsaved()
-/** Saves what is being typed, and then runs a command that closes something. Rejects once if that would lose work. */
-const closeWith = (command: string) => {
+/** Saves what is being typed, and then runs a command that takes it away. Rejects once if that would lose work. */
+const leaveWith = (command: string, args?: Record<string, unknown>) => {
   work.closing(document.querySelector('aside [aria-invalid="true"]') !== null)
   // Leaving a field saves what was typed in it.
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  const field = document.activeElement
+  // The list of pages keeps the focus, for the next key.
+  if (field instanceof HTMLElement && !field.matches('.pages button')) field.blur()
   return inOrder(async () => {
-    const objection = work.objection()
+    const objection = work.objection(command === 'show_page' ? 'page' : 'close')
     if (objection) throw objection
-    await invoke(command)
+    await invoke(command, args)
   })
 }
 
@@ -38,11 +40,11 @@ export const duplicateDesign = (name: string) => change('duplicate_design', { na
 export const deleteDesign = (name: string) => change('delete_design', { name })
 /** Makes the small picture of a design. Takes a moment, and holds nothing up. Answers with false if the design is empty. */
 export const drawPreview = (name: string) => invoke<boolean>('draw_preview', { name })
-export const closeDesign = () => closeWith('close_design')
+export const closeDesign = () => leaveWith('close_design')
 /** Answers with the revision that has the change. */
 export const edit = (ops: Op[]) => inOrder(() => work.save(() => invoke<number>('edit', { ops })))
 /** Shows another page. What goes to the top level goes there from now on, also from agents. */
-export const showPage = (id: string) => change('show_page', { id })
+export const showPage = (id: string) => leaveWith('show_page', { id })
 export const undo = () => change('undo')
 export const redo = () => change('redo')
 /** Keeps a photo from anywhere on this computer, and answers with its short name. Nothing changes in the design. */
@@ -64,7 +66,7 @@ export const select = (ids: readonly string[]) => change('select', { ids })
 /** Saves what is being typed when the user closes the window. `fail` hears why the window stays open. */
 export function useClosing(fail: (error: unknown) => void) {
   useEffect(() => {
-    const listening = listen('closing', () => closeWith('leave').catch((e) => { fail(e); return invoke('stay') }))
+    const listening = listen('closing', () => leaveWith('leave').catch((e) => { fail(e); return invoke('stay') }))
     return () => { listening.then((stop) => stop(), () => {}) }
   }, [fail])
 }

@@ -379,7 +379,8 @@ impl State {
             Request::Look { .. } => Err("Magenta could not draw this: no window".to_owned()),
             Request::Undo { .. } => {
                 let before = self.revision;
-                self.undo()?;
+                // Not `undo`, which would open another page while the user works on this one.
+                self.change(|session, _| session.undo(), message)?;
                 let undone = self.revision != before;
                 Ok(if undone { "Undone." } else { "There is nothing to undo." }.to_owned())
             }
@@ -1035,6 +1036,19 @@ mod tests {
         state.show_page("help").expect("is there");
         state.undo().expect("undoes");
         assert_eq!(open_page(state), "help", "the layer has just left it");
+    }
+
+    #[test]
+    fn undo_by_an_agent_does_not_change_the_page_that_the_user_sees() {
+        let mut scratch = Scratch::new("pages-agent-undo");
+        let state = shop(&mut scratch);
+        state.show_page("checkout").expect("is there");
+        state.edit(json!([{ "op": "delete", "id": "cart" }])).expect("deletes");
+        state.show_page("page-1").expect("is there");
+        assert_eq!(state.answer(agent_undo("Shop")), Ok("Undone.".to_owned()));
+        assert_eq!(open_page(state), "page-1");
+        let doc = state.current().design.expect("is open").doc;
+        assert!(!doc.pages()[1].is_empty(), "it is undone all the same");
     }
 
     #[test]

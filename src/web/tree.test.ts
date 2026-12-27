@@ -150,9 +150,9 @@ test('a layer that is exported alone keeps its size, but not its place or anythi
 })
 test('knows how far a layer paints beyond each side of its box', () => {
   const shadow = { x: -2, y: 4, blur: 16, spread: 1, color: '#000000' }
-  const tree = grow({ version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a', 'l', 't'] }], nodes: { a: frame('a', [], { blur: 9, shadows: [shadow, { ...shadow, x: 30, blur: 0, spread: -50 }] }), l: { id: 'l', type: 'line', strokeWidth: 2 }, t: { id: 't', type: 'text' } } } as unknown as Doc)
-  // An arrow on a line of 2 is 10 high. Rust counts the blur itself.
-  assert.deepEqual(['a', 'l', 't'].map((id) => beyond(tree, id)), [[19, 13, 15, 21], [0, 4, 0, 4], [0, 0, 0, 0]])
+  const tree = grow({ version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a', 'l', 'plain', 't'] }], nodes: { a: frame('a', [], { blur: 9, shadows: [shadow, { ...shadow, x: 30, blur: 0, spread: -50 }] }), l: { id: 'l', type: 'line', strokeWidth: 2, end: 'arrow' }, plain: { id: 'plain', type: 'line', strokeWidth: 2, start: 'none', end: 'none' }, t: { id: 't', type: 'text' } } } as unknown as Doc)
+  // An arrow on a line of 2 is 10 high, and a line without one has nothing outside it. Rust counts the blur itself.
+  assert.deepEqual(['a', 'l', 'plain', 't'].map((id) => beyond(tree, id)), [[19, 13, 15, 21], [0, 4, 0, 4], [0, 0, 0, 0], [0, 0, 0, 0]])
   // What the window has seen of the letters or the lines of it.
   assert.deepEqual(beyond(tree, 't', { ink: [0, 1, 2, 3] }), [0, 1, 2, 3])
 })

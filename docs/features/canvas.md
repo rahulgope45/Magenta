@@ -57,7 +57,9 @@ Each page is a canvas of its own. The list is above the layers, with the open pa
 - **Order:** drag a name up or down. A line shows the place.
 - **Delete** with the cross on a row, or with the Delete key on a name that was reached with Tab. Ctrl+Z brings the page back with all its layers. The last page cannot be deleted.
 - **Move layers to another page:** drag them from the canvas onto its name, which gets an outline. They keep their place on the canvas and land on top. Groups go whole, and several layers together. A layer of an opened group leaves it, as between frames.
-- Undo and redo open the page that they changed. Each page remembers where its canvas was until the design is closed.
+- Undo and redo open the page that they changed, unless an agent asked for it. If the open page goes away while someone types, drags or crops, Magenta says that this was not saved.
+- Something that could not be saved holds the page back once, as it does when closing.
+- Each page remembers where its canvas was until the design is closed.
 - Tokens and text styles are the same on all pages.
 - At most 100 pages. Copying a page is not there yet.
 
