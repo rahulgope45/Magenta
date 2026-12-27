@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { moved, typist, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
 import { Canvas, type Painted, type Spots, type View } from './Canvas.tsx'
+import { clipOf, KIND, pasted, readClip, type Clip } from './copy.ts'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import type { Point } from './drag.ts'
 import { beside, frame, freeId, next as another, toolFor, type New, type Tool } from './draw.ts'
@@ -225,6 +226,49 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     const { ops, ids } = ungrouped(settled, outermost(settled, selection), view.current!.where)
     if (ops.length && await save(fit(ops))) pick(ids)
   }, [settled, selection, save, fit, pick])
+  /** What was pasted last, which the next copy does not go into. */
+  const recent = useRef<readonly string[]>([])
+  const paste = useCallback(async (clip: Clip, into = true) => {
+    const { tree, selection } = choice.current
+    const { ops, ids } = pasted(tree, clip, { design: name, selection: into ? selection : [], recent: recent.current }, view.current!.where)
+    if (!(await save(fit(ops)))) return
+    recent.current = ids
+    // Another page can be open by now.
+    if (!ids.every((id) => saved.current.branches.has(id))) return
+    pick(ids)
+    view.current?.show(ids[0]!)
+  }, [name, save, fit, pick])
+  const duplicate = useCallback(() => {
+    const { tree, selection } = choice.current
+    if (selection.length) void paste(clipOf(tree, selection, view.current!.where, name), false)
+  }, [name, paste])
+  useEffect(() => {
+    /** In a field, and while words are selected in it, the window itself copies. */
+    const typing = (e: ClipboardEvent) => e.target instanceof Element && e.target.closest('input, textarea') !== null
+    const copy = (e: ClipboardEvent) => {
+      const { tree, selection } = choice.current
+      if (typing(e) || !e.clipboardData || !selection.length) return
+      // There, Delete does not mean the layers either.
+      if (e.type === 'cut' && (e.target as Element).closest?.('.pages, dialog')) return
+      e.preventDefault()
+      const clip = clipOf(tree, selection, view.current!.where, name), words = clip.layers.map(({ branch: { node } }) => (node.type === 'text' ? node.text : null))
+      e.clipboardData.setData(KIND, JSON.stringify(clip))
+      // For other programs.
+      if (words.every((text) => text !== null)) e.clipboardData.setData('text/plain', words.join('\n'))
+      // At once, because WebKit can ask twice.
+      if (e.type === 'cut') flushSync(() => void remove([...selection]))
+    }
+    const insert = (e: ClipboardEvent) => {
+      const clip = typing(e) ? null : readClip(e.clipboardData?.getData(KIND) ?? '')
+      if (!clip) return
+      e.preventDefault()
+      void paste(clip)
+    }
+    addEventListener('copy', copy)
+    addEventListener('cut', copy)
+    addEventListener('paste', insert)
+    return () => { removeEventListener('copy', copy); removeEventListener('cut', copy); removeEventListener('paste', insert) }
+  }, [name, remove, paste])
   /** Adds a frame of this size next to the others, and shows it. */
   const ready = async ({ name, w, h }: { name: string; w: number; h: number }) => {
     const { id, name: free } = another(taken(settled), name)
@@ -301,13 +345,18 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         if (!target.closest('input, textarea, select, dialog') && !e.repeat) void (e.shiftKey ? ungroup : group)()
         return
       }
+      if (e.key.toLowerCase() === 'd') {
+        e.preventDefault()
+        if (!target.closest('input, textarea, select, dialog') && !e.repeat) duplicate()
+        return
+      }
       if (e.key.toLowerCase() !== 'z') return
       e.preventDefault()
       void run(e.shiftKey ? redo() : undo())
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [run, remove, nudge, group, ungroup, selection, setSelection, tree, tool, choose])
+  }, [run, remove, nudge, duplicate, group, ungroup, selection, setSelection, tree, tool, choose])
 
   return (
     <div className="app">

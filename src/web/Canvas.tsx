@@ -19,6 +19,7 @@ import { boxOf } from './measure.ts'
 import { gathered, isEmpty, joined, toggled, touched } from './several.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
+import { clipOf, landed } from './copy.ts'
 import { ids as taken, inOrder, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
@@ -72,6 +73,8 @@ type Press = {
   dragging: boolean
   /** Whether Shift is down, which keeps things straight or square. */
   even: boolean
+  /** Whether Alt is down, which leaves the layers where they are and drags copies. */
+  copy: boolean
 }
 
 const idOf = (el: Element | null | undefined) => el?.closest('[data-id]')?.getAttribute('data-id') ?? null
@@ -348,10 +351,16 @@ export function Canvas(props: Props) {
     const area = (id: string) => { const { w, h } = p.carried!.get(id) ?? where(id); return w * h }
     // Rounded, because two pages of the same size can be measured with a few thousandths between them.
     const parent = taker(shown, idOf(at), ids, home, (id) => Math.round(area(id)))
-    if (parent === home) return null
-    const layout = parent ? (shown.branches.get(parent)!.node as Extract<Node, { type: 'frame' }>).layout : 'none'
+    // A copy also goes to the frame of the original, or the group if it is in an open one.
+    if (parent === home) return p.copy ? spotIn(p, shown.parents.get(p.several?.main ?? ids[0]!) ?? null, []) : null
+    return spotIn(p, parent, p.copy ? [] : ids)
+  }
+  /** The place in a frame or on the canvas for what is dragged, not counting these layers. */
+  const spotIn = (p: Press, parent: string | null, without: readonly string[]): Goal & { line: ReturnType<typeof slot> | null } => {
+    const { shown } = now.current, node = parent ? shown.branches.get(parent)!.node : null
+    const layout = node?.type === 'frame' ? node.layout : 'none'
     if (!parent || layout === 'none') return { parent, line: null }
-    const line = slot(parent, layout, p.at, ids)
+    const line = slot(parent, layout, p.at, without)
     return { parent, index: line.index, line }
   }
   /** Shows copies of the layers under the pointer while they are over another frame. In their own they could be cut off, and a row would close behind them. */
@@ -369,7 +378,7 @@ export function Canvas(props: Props) {
         copy.removeAttribute('data-dragged')
         holder.append(copy)
         box.append(holder)
-        el.setAttribute(layoutAround(shown, id) === 'none' ? 'data-away' : 'data-dragged', '')
+        if (!p.copy) el.setAttribute(layoutAround(shown, id) === 'none' ? 'data-away' : 'data-dragged', '')
       }
     }
     box.style.transform = `translate(${Math.round(by.x)}px, ${Math.round(by.y)}px)`
@@ -452,6 +461,7 @@ export function Canvas(props: Props) {
     const to = goal(p)
     aimAt(to?.page ? null : to?.parent ?? null)
     aimAtPage(to?.page ? to.parent : null)
+    if (p.copy && !to && going.length + (p.carried?.size ?? 0)) return uncopied()
     // They stay where they are, because on the other page they are at the same place.
     if (to?.page) {
       settle()
@@ -474,6 +484,19 @@ export function Canvas(props: Props) {
     if (!several) now.current.select(dragged)
     for (const id of dragged) element(id)?.setAttribute('data-dragged', '')
     mark(found.moves.length ? found : null)
+  }
+  /** Shows the layers where they are, with nothing under the pointer. */
+  const uncopied = () => {
+    settle()
+    line.current!.hidden = true
+    for (const el of world.current!.querySelectorAll('[data-dragged]')) el.removeAttribute('data-dragged')
+    flushSync(() => now.current.setPreview(null))
+  }
+  /** Starts or stops copying during a drag. */
+  const copying = (p: Press, copy: boolean) => {
+    if (p.copy === copy) return
+    p.copy = copy
+    if (p.dragging && carrying(p).length) uncopied()
   }
   /** Shows the line where a layer lands in a row or column. */
   const mark = (found: { line: Box; outside: number } | null) => {
@@ -511,7 +534,7 @@ export function Canvas(props: Props) {
     const which = target.getAttribute('data-end'), tip = target.getAttribute('data-tip'), turning = target.closest('[data-turn]') !== null, held = turning || (grip ?? which ?? tip)
     // A color that is still being typed belongs to the gradient that is dragged.
     if (which) leaveField()
-    const start: Press = { pointer: e.pointerId, from: { x: e.clientX, y: e.clientY }, at: { x: e.clientX, y: e.clientY }, view: view.current, under, drag: null, several: null, carried: null, sweep: null, more: e.shiftKey, fresh: null, dragging: false, even: e.shiftKey }
+    const start: Press = { pointer: e.pointerId, from: { x: e.clientX, y: e.clientY }, at: { x: e.clientX, y: e.clientY }, view: view.current, under, drag: null, several: null, carried: null, sweep: null, more: e.shiftKey, fresh: null, dragging: false, even: e.shiftKey, copy: e.altKey }
     if (tool !== 'select') {
       const frame = frameAt(under), { place, at } = placeAt(frame, start.from)
       press.current = { ...start,
@@ -571,6 +594,7 @@ export function Canvas(props: Props) {
     if (!e.buttons) return cancel()
     p.at = { x: e.clientX, y: e.clientY }
     p.even = e.shiftKey
+    copying(p, e.altKey)
     soon()
   }
   const up = (e: PointerEvent) => {
@@ -578,6 +602,7 @@ export function Canvas(props: Props) {
     if (p?.pointer !== e.pointerId || e.button !== 0) return
     p.at = { x: e.clientX, y: e.clientY }
     p.even = e.shiftKey
+    copying(p, e.altKey)
     if (p.fresh) {
       const { fresh } = p
       p.dragging ||= far(p.from, p.at)
@@ -607,9 +632,16 @@ export function Canvas(props: Props) {
     }
     // As the pointer is now, which can be further than the last picture.
     drag()
-    const to = goal(p)
+    const to = goal(p), copies = p.copy && carrying(p).length > 0
+    if (copies && !to) return cancel()
     if (to) {
-      const { line: _, ...place } = to, ids = [...p.carried!.keys()], ops = dropped(now.current.shown, ids, place, to.page ? ZERO : distance(p), (id) => p.carried!.get(id) ?? where(id))
+      const { line: _, ...place } = to, ids = [...p.carried!.keys()]
+      if (copies) {
+        const at: Where = (id) => p.carried!.get(id) ?? where(id), { shown } = now.current, made = landed(shown, clipOf(shown, ids, at, ''), place, to.page ? ZERO : distance(p), at)
+        release()
+        return void props.drop(made.ops).then((worked) => { if (worked && !to.page) now.current.pick(made.ids) }).finally(settle)
+      }
+      const ops = dropped(now.current.shown, ids, place, to.page ? ZERO : distance(p), (id) => p.carried!.get(id) ?? where(id))
       release()
       pick(ids)
       // The copies stay until the layers are there, or nothing would be seen for a moment.
@@ -637,17 +669,18 @@ export function Canvas(props: Props) {
   useEffect(() => {
     // Before the editor hears it, which would clear the selection.
     const escape = (e: KeyboardEvent) => {
-      const grouping = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g'
-      if (!press.current || !(grouping || ['Escape', 'Delete', 'Backspace'].includes(e.key) || e.key.startsWith('Arrow'))) return
+      const changing = (e.ctrlKey || e.metaKey) && ['g', 'd', 'x', 'v'].includes(e.key.toLowerCase())
+      if (!press.current || !(changing || ['Escape', 'Delete', 'Backspace'].includes(e.key) || e.key.startsWith('Arrow'))) return
       e.stopPropagation()
-      if (grouping) e.preventDefault()
-      // A layer is not deleted, grouped or moved with the keys while it is dragged.
+      if (changing) e.preventDefault()
+      // A layer is not deleted, grouped, copied or moved with the keys while it is dragged.
       if (e.key === 'Escape') cancel()
     }
     // Also while the pointer rests.
     const shift = (e: KeyboardEvent) => {
-      if (!press.current || e.key !== 'Shift') return
-      press.current.even = e.type === 'keydown'
+      if (!press.current || (e.key !== 'Shift' && e.key !== 'Alt')) return
+      if (e.key === 'Alt') copying(press.current, e.type === 'keydown')
+      else press.current.even = e.type === 'keydown'
       soon()
     }
     addEventListener('keydown', escape, true)
