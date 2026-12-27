@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blurred, rounds, shrink } from './glass.ts'
+import { blurred, clear, rounds, shrink } from './glass.ts'
 
 const at = (x: number, glass = 0) => ({ box: { x, y: 0, w: 100, h: 100 }, glass })
 
@@ -46,4 +46,8 @@ test('a blur spreads as far as asked, keeps the light, and leaves one color alon
   assert.equal(blurred(dot, side, 0.1)[middle * 4], 255)
   const plain = new Uint8ClampedArray(20 * 10 * 4).fill(90)
   assert.deepEqual(blurred(plain, 20, 6), plain)
+})
+test('what can be seen through keeps its own color once it is blurred', () => {
+  // Half of a red at half strength, as WebKit gives it: multiplied by the opacity.
+  assert.deepEqual([...clear(new Uint8ClampedArray([64, 0, 0, 64, 10, 20, 30, 255, 0, 0, 0, 0]))], [255, 0, 0, 64, 10, 20, 30, 255, 0, 0, 0, 0])
 })

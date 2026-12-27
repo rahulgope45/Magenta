@@ -256,6 +256,15 @@ impl State {
         })
     }
 
+    /// What the user exports, as it is now, and what to call the file: one node, or everything.
+    pub fn export(&self, id: Option<String>) -> Result<(Sight, String), String> {
+        let design = self.session.as_ref().ok_or(NO_DESIGN)?.name().to_string();
+        let sight = self.sight(&design, id)?;
+        let node = sight.id.as_deref().and_then(|id| sight.doc.name_of(id));
+        let name = node.map_or(design, str::to_owned);
+        Ok((sight, name))
+    }
+
     /// Does what an agent asks, except looking: see [`Self::sight`]. Its changes are the same as the user's.
     pub fn answer(&mut self, request: Request) -> Result<String, String> {
         let session = self.session.as_ref().ok_or(NO_DESIGN)?;
@@ -367,6 +376,7 @@ fn message_for_a_person(error: StoreError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::turns;
     use magenta_agent::Part;
     use magenta_store::Preview;
     use serde_json::json;
@@ -379,12 +389,16 @@ mod tests {
     };
 
     /// The app's state on a folder of its own, removed when the test ends.
-    struct Scratch(PathBuf, State);
+    struct Scratch(
+        PathBuf,
+        State,
+        #[expect(dead_code, reason = "held until the test ends")] turns::Holds,
+    );
 
     impl Scratch {
         fn new(test: &str) -> Self {
             let path = env::temp_dir().join(format!("magenta-test-{}-{test}", process::id()));
-            Self(path.clone(), State::new(path))
+            Self(path.clone(), State::new(path), turns::holds_a_lock())
         }
     }
 
@@ -840,6 +854,22 @@ mod tests {
         // The user goes on while the picture is made.
         state.edit(json!([{ "op": "delete", "id": "a" }])).expect("deletes");
         assert_eq!(seen.doc.node_count(), 1);
+    }
+
+    #[test]
+    fn an_export_is_called_as_its_layer_or_as_the_design() {
+        let mut scratch = Scratch::new("export");
+        let state = &mut scratch.1;
+        assert!(state.export(None).is_err(), "nothing is open");
+        state.create("Shop").expect("creates");
+        assert!(state.export(None).expect_err("empty").contains("is empty"));
+        state
+            .edit(json!([{ "op": "create", "node": { "id": "a", "name": "Home", "type": "frame" } }]))
+            .expect("edits");
+        let name = |id: Option<&str>| state.export(id.map(str::to_owned)).map(|(_, name)| name);
+        assert_eq!(name(None), Ok("Shop".to_owned()));
+        assert_eq!(name(Some("a")), Ok("Home".to_owned()));
+        assert!(name(Some("b")).expect_err("no such node").contains("\"b\""));
     }
 
     /// Only one copy may answer agents: the one that can save.

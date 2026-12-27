@@ -52,6 +52,11 @@ impl Doc {
         self.nodes.len()
     }
 
+    /// The name of a node, or nothing if it does not exist.
+    pub fn name_of(&self, id: &str) -> Option<&str> {
+        self.find(id).ok().map(Node::name)
+    }
+
     pub fn contains(&self, id: &str) -> bool {
         self.find(id).is_ok()
     }

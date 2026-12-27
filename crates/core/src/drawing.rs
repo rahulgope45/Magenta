@@ -89,6 +89,42 @@ impl From<Rect> for Area {
     }
 }
 
+/// The most pixels in an exported picture. While it is made, each takes 8 bytes: half a gigabyte for this many.
+const MAX_EXPORT: f64 = 64e6;
+
+/// The longest side of an exported picture. `WebKit` cannot draw one of 32,768 pixels.
+const MAX_EXPORT_SIDE: f64 = 32_000.0;
+
+/// How far layers paint beyond their boxes, such as with a shadow, by the id of the node. Only the window knows.
+pub type Beyond = BTreeMap<String, f64>;
+
+impl Area {
+    /// A picture of this part, `scale` times as large.
+    ///
+    /// # Errors
+    /// When it has too many pixels. Says which size fits.
+    pub fn picture(self, scale: u8) -> Result<Crop, String> {
+        let size = |scale: u8| (self.w * f64::from(scale), self.h * f64::from(scale));
+        let fits = |scale: u8| {
+            let (w, h) = size(scale);
+            w * h <= MAX_EXPORT && w.max(h) <= MAX_EXPORT_SIDE
+        };
+        if fits(scale) {
+            let Self { x, y, w, h } = self;
+            let scale = f64::from(scale);
+            return Ok(Crop { x, y, w, h, scale });
+        }
+        let (w, h) = size(scale);
+        let advice = (1..scale).rev().find(|scale| fits(*scale)).map_or_else(
+            || "Export one layer at a time, or everything as SVG.".to_owned(),
+            |scale| format!("Choose {scale}x."),
+        );
+        Err(format!(
+            "At {scale}x this is {w:.0} x {h:.0} pixels, which is too large. {advice}"
+        ))
+    }
+}
+
 /// A box with its sides, not its size.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Rect {
@@ -215,7 +251,10 @@ impl Rect {
 
     /// A blur of 10 px can be seen about 20 px further.
     pub(crate) fn blurred(self, blur: f64) -> Self {
-        let by = 2.0 * blur;
+        self.grown(2.0 * blur)
+    }
+
+    fn grown(self, by: f64) -> Self {
         Self {
             left: self.left - by,
             top: self.top - by,
@@ -300,8 +339,21 @@ impl Doc {
         Ok(Crop { x, y, w, h, scale })
     }
 
+    /// The part of the design that is exported: one node with what is in it, or everything. Without a margin, but with the
+    /// shadows and the blur around it.
+    ///
+    /// # Errors
+    /// When the node does not exist, or nothing can be seen.
+    pub fn exported(&self, node: Option<&str>, drawing: &Drawing, beyond: &Beyond) -> Result<Area, EditError> {
+        self.painted_by(node, drawing, beyond).map(Area::from)
+    }
+
     /// Around all that can be seen of one node with what is in it, or of everything.
     fn visible(&self, node: Option<&str>, drawing: &Drawing) -> Result<Rect, EditError> {
+        self.painted_by(node, drawing, &Beyond::new())
+    }
+
+    fn painted_by(&self, node: Option<&str>, drawing: &Drawing, beyond: &Beyond) -> Result<Rect, EditError> {
         let asked_for = node.map(|id| self.find(id).map(Node::id)).transpose()?;
         let mut left: Vec<(&Id, Option<Rect>, f64)> = match asked_for {
             Some(id) => vec![(id, None, 0.0)],
@@ -319,14 +371,17 @@ impl Doc {
             // What is in a soft frame is soft too.
             let blur = blur + node.blur();
             let whole = whole.blurred(blur);
-            let Some(seen) = clip.map_or(Some(whole), |clip| clip.intersection(whole)) else {
+            let within = |rect: Rect| clip.map_or(Some(rect), |clip| clip.intersection(rect));
+            let more = beyond.get(id.as_str()).copied().unwrap_or(0.0);
+            let Some(seen) = within(whole.grown(more)) else {
                 continue;
             };
             // A group paints nothing itself, and its box is also around what nobody can see.
             if !matches!(**node, Node::Group(_)) {
                 all = Some(all.map_or(seen, |all| all.union(seen)));
             }
-            let clip = if node.cuts() { Some(seen) } else { clip };
+            // Its shadow is outside of what it cuts to.
+            let clip = if node.cuts() { within(whole) } else { clip };
             left.extend(node.children().iter().map(|child| (child, clip, blur)));
         }
         all.ok_or_else(|| EditError::Batch("there is nothing to see. Is the opacity of everything 0?".to_owned()))

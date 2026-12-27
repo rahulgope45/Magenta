@@ -1584,6 +1584,7 @@ version = "0.0.0"
 dependencies = [
  "cairo-rs",
  "gdk-pixbuf",
+ "gtk",
  "magenta-agent",
  "magenta-core",
  "magenta-store",

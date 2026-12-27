@@ -143,6 +143,7 @@ fn name_in(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::turns;
     use gdk_pixbuf::Colorspace;
     use serde_json::json;
     use std::{env, fs, path::PathBuf, process};
@@ -182,6 +183,7 @@ mod tests {
 
     #[test]
     fn a_large_picture_gets_smaller_and_a_small_one_keeps_its_size() {
+        let _turn = turns::starts_programs();
         let of = |kind, size| picture(kind, false, size, &[]);
         assert_eq!(
             shrunk("wide", &of("jpeg", (3_000, 1_500))),
@@ -196,6 +198,7 @@ mod tests {
 
     #[test]
     fn what_can_be_seen_through_stays_so() {
+        let _turn = turns::starts_programs();
         let file = File::new("clear", &picture("png", true, (30, 20), &[]));
         let small = File::new("clear-small", &shrink(&file.0).expect("reads"));
         assert!(Pixbuf::from_file(&small.0).expect("reads").has_alpha());
@@ -204,6 +207,7 @@ mod tests {
     /// The camera held its side up, and wrote that down instead of turning the picture.
     #[test]
     fn a_turned_photo_is_put_upright() {
+        let _turn = turns::starts_programs();
         let mut photo = picture("jpeg", false, (40, 20), &[]);
         // After the first two bytes: a block with nothing in it but "orientation: 6".
         let tag = b"\xff\xe1\0\x22Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
@@ -213,6 +217,7 @@ mod tests {
 
     #[test]
     fn a_file_that_is_no_picture_says_so() {
+        let _turn = turns::starts_programs();
         let file = File::new("wrong", b"\xff\xd8\xff not a picture");
         assert!(shrink(&file.0).is_err());
     }
@@ -243,6 +248,7 @@ mod tests {
 
     #[test]
     fn an_agent_names_a_file_and_the_design_gets_its_short_name() {
+        let _turn = turns::starts_programs();
         let (scratch, pictures) = Scratch::new("photo-agent");
         let (beach, wood) = (scratch.photo("My beach.JPEG", 10), scratch.photo("wood.jpg", 20));
         let mut ops = json!([
@@ -264,6 +270,7 @@ mod tests {
 
     #[test]
     fn an_agent_hears_which_picture_is_wrong_and_why() {
+        let _turn = turns::starts_programs();
         let (scratch, pictures) = Scratch::new("photo-agent-wrong");
         let photo = scratch.photo("a.jpg", 10);
         let refused = |file: &str| {

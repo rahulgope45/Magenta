@@ -3,8 +3,9 @@ import type { Layout } from './generated/Layout.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
+import { head } from './arrow.ts'
 import { DEFAULTS } from './generated/defaults.ts'
-import type { Styles, Tokens } from './token.ts'
+import { resolve, type Styles, type Tokens } from './token.ts'
 
 /** A node with the nodes inside it. The same object for as long as nothing in it changes. */
 export type Branch = { node: Node; children: Branch[]; text: string }
@@ -141,6 +142,21 @@ export function softness(tree: Tree, id: string): number {
   let all = 0
   for (const node of outward(tree, id)) all += node.blur ?? 0
   return all
+}
+
+/** How far a layer paints beyond its box: its shadows, and the head of an arrow. Not its blur. */
+export function beyond(tree: Tree, id: string): number {
+  const { node } = tree.branches.get(id)!
+  const shadows = 'shadows' in node ? node.shadows.map((s) => Math.max(Math.abs(s.x), Math.abs(s.y)) + s.blur + s.spread) : []
+  const pointed = node.type === 'line' ? head(resolve(tree.tokens, node.strokeWidth) as number).h / 2 : 0
+  return Math.max(0, pointed, ...shadows)
+}
+
+/** The design with only this layer and what is in it. `size` is how large it is, because what it filled is gone. */
+export function alone(tree: Tree, id: string, size: { w: number; h: number }): Tree {
+  const { node } = tree.branches.get(id)!, nodes = Object.fromEntries([...tree.branches].map(([id, { node }]) => [id, node]))
+  const filled = { ...(node.w === 'fill' && { w: size.w }), ...('h' in node && node.h === 'fill' && { h: size.h }) }
+  return grow({ version: 8, name: '', tokens: tree.tokens, textStyles: tree.styles, roots: [id], nodes: { ...nodes, [id]: { ...node, ...filled } } } as Doc)
 }
 
 /** Whether a layer mixes its colors, or a frame around it does. */

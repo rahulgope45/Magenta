@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
-import { applied, blends, grow, isSlow, overlay, turn, withNew, type Tree } from './tree.ts'
+import { alone, applied, beyond, blends, grow, isSlow, overlay, turn, withNew, type Tree } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', children, ...props })
 const make = (props: object = {}, tokens = { brand: '#D6006C' }, textStyles = { body: { font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false } }) => ({
@@ -137,4 +137,15 @@ test('a property that is cleared gets the default of Rust, and one that has none
 test('a new layer has the defaults for what it does not say', () => {
   const after = applied(grow(make()), [{ op: 'create', parent: 'a', node: { id: 'photo', name: 'P', type: 'frame', w: 30, h: 20 } as unknown as Node }]).branches.get('photo')!.node as unknown as Record<string, unknown>
   assert.deepEqual([after.x, after.w, after.layout, after.shadows], [0, 30, 'none', []])
+})
+test('a layer that is exported alone keeps its size, but nothing of what is around it', () => {
+  const tree = grow({ version: 8, name: 'T', tokens: { c: '#000000' }, textStyles: {}, roots: ['page'], nodes: { page: frame('page', ['row'], { opacity: 0.5, rotation: 10 }), row: frame('row', ['a'], { w: 'fill', h: 'hug', rotation: 5 }), a: frame('a', []) } } as unknown as Doc)
+  const one = alone(tree, 'row', { w: 320.5, h: 40 }), { node, children } = one.roots[0]!
+  assert.deepEqual([one.roots.length, node.w, (node as { h: unknown }).h, node.rotation, children.length], [1, 320.5, 'hug', 5, 1])
+  assert.deepEqual([turn(one, 'a'), one.branches.has('page'), one.tokens], [5, false, tree.tokens])
+})
+test('knows how far a layer paints beyond its box', () => {
+  const tree = grow({ version: 8, name: 'T', tokens: {}, textStyles: {}, roots: ['a', 'l', 't'], nodes: { a: frame('a', [], { blur: 9, shadows: [{ x: -2, y: 4, blur: 16, spread: 1, color: '#000000' }] }), l: { id: 'l', type: 'line', strokeWidth: 2 }, t: { id: 't', type: 'text' } } } as unknown as Doc)
+  // An arrow on a line of 2 is 10 high. Rust counts the blur itself.
+  assert.deepEqual(['a', 'l', 't'].map((id) => beyond(tree, id)), [21, 5, 0])
 })
