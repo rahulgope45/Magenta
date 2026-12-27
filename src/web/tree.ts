@@ -44,6 +44,9 @@ export function overlay(tree: Tree, preview: Preview | null): Tree {
   return replaced(tree, branches, old, now)
 }
 
+/** The tree with the layers that are still being saved. What the design has already is drawn as it is there. */
+export const withNew = (tree: Tree, made: Preview[]): Tree => made.reduce((all, one) => (all.branches.has(one.id) ? all : overlay(all, one)), tree)
+
 /** Puts a branch in the place of an old one, and renews the frames around it. `branches` is a copy, which it changes. */
 function replaced(tree: Tree, branches: Tree['branches'], old: Branch, now: Branch): Tree {
   const swap = (list: Branch[]) => list.map((branch) => (branch === old ? now : branch))

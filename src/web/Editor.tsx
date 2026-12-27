@@ -12,7 +12,7 @@ import { photoOps } from './picture.ts'
 import { Layers } from './Layers.tsx'
 import { Panel } from './Panel.tsx'
 import { Toolbar } from './Toolbar.tsx'
-import { overlay, type Preview } from './tree.ts'
+import { overlay, withNew, type Preview } from './tree.ts'
 
 /** Does an action, and shows why if it fails. Says whether it worked. */
 export type Run = (action: Promise<unknown>) => Promise<boolean>
@@ -29,7 +29,10 @@ export type Fail = (message: string) => void
 type Pending = { preview: Preview; until: number; saving: boolean }
 
 export function Editor({ design, revision, run }: { design: NonNullable<Shown['design']>; revision: number; run: Run }) {
-  const { name, tree } = design
+  const { name } = design
+  // New layers, each until the revision that has it is shown. Apart from `pending`, so that they stay when the user goes on at once.
+  const [made, setMade] = useState<{ preview: Preview; until: number }[]>([])
+  const tree = useMemo(() => withNew(design.tree, made.filter(({ until }) => revision < until).map(({ preview }) => preview)), [design.tree, made, revision])
   const [selected, setSelected] = useState<string | null>(null)
   /** What has its color open in the panel, the last one opened at the end. */
   const [painted, setPainted] = useState<readonly Painted[]>([])
@@ -114,12 +117,15 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const pick = useCallback((id: string | null) => { setSelected(id); setPicked((times) => times + 1) }, [])
   const [tool, setTool] = useState<Tool>('select')
   const create: Create = useCallback(async ({ node, place }) => {
-    const { id } = node, saving = sent({ preview: { id, props: node, place }, until: Infinity, saving: true }, [{ op: 'create', ...place, node }])
+    const { id } = node, mine = { preview: { id, props: node, place }, until: Infinity }
+    setPending(null)
+    setMade((all) => [...all.filter(({ until }) => latest.current < until), mine])
     pick(id)
-    const worked = await saving
+    const action = edit([{ op: 'create', ...place, node }]), worked = await run(action), until = worked ? await action : 0
+    setMade((all) => all.map((one) => (one === mine ? { ...mine, until } : one)))
     if (!worked) setSelected((now) => (now === id ? null : now))
     return worked
-  }, [sent, pick])
+  }, [run, pick])
   /** Adds a page of a usual size next to the others, and shows it. */
   const ready = async ({ name, w, h }: (typeof READY)[number]) => {
     const id = freeId(settled.branches, name.toLowerCase().replaceAll(' ', '-')), number = id.match(/-(\d+)$/)?.[1]

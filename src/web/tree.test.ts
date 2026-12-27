@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { blends, grow, isSlow, overlay, turn, type Tree } from './tree.ts'
+import { blends, grow, isSlow, overlay, turn, withNew, type Tree } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', children, ...props })
 const make = (props: object = {}, tokens = { brand: '#D6006C' }, textStyles = { body: { font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false } }) => ({
@@ -95,4 +95,15 @@ test('a new layer is not drawn in a frame that is gone, and only once when it is
   assert.equal(overlay(tree, { id: 'new', props: {}, place: { parent: 'gone' } }), tree)
   const saved = overlay(tree, { id: 'a1', props: { name: 'Mine' }, place: { parent: 'a' } })
   assert.deepEqual(saved.branches.get('a')!.children.map((c) => c.node.name), ['Mine', 'a2'])
+})
+test('layers that are still being saved stay, whatever else is changed', () => {
+  const tree = grow(make()), made = (id: string, index?: number) => ({ id, props: { id, name: id, type: 'shape' }, place: { parent: 'a', index } })
+  const names = (t: Tree) => t.branches.get('a')!.children.map((c) => c.node.name)
+  const both = withNew(tree, [made('one', 0), made('two')])
+  assert.deepEqual(names(both), ['one', 'a1', 'a2', 'two'])
+  // Also when one of them is what is changed, which is a preview without a place.
+  assert.deepEqual(names(overlay(both, { id: 'one', props: { name: 'Moved' } })), ['Moved', 'a1', 'a2', 'two'])
+  // The design has the last word on a layer that it has.
+  assert.deepEqual(names(withNew(tree, [{ ...made('a1'), props: { name: 'Mine' } }])), ['a1', 'a2'])
+  assert.equal(withNew(tree, []), tree)
 })
