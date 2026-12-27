@@ -21,18 +21,16 @@ Agreed with the user on 2026-12-27.
 4. **Export** the page, or only the selected layer: PNG and JPEG at 1x to 4x, and SVG. The user chooses where to save.
    - PNG and SVG icons get a transparent background.
    - Limits of SVG: text needs the same font on the other computer, and glass cannot be kept. Magenta says so when it matters.
-5. **Pencil and brush.** The pencil draws an even, smoothed line; the brush gets thicker and thinner with speed. Each line is a normal layer with color and size.
-6. **Pages** (built with step 4 on 2026-12-28, see the [plan](10f-pages.md)). A list above the layers: add, rename, reorder, delete. Older designs open as "Page 1".
+5. **Pages** (built with step 4 on 2026-12-28, see the [plan](10f-pages.md)). A list above the layers: add, rename, reorder, delete. Older designs open as "Page 1".
    - Agents see the pages too and draw on the one that is open, with the same four tools as now.
-7. **Smooth handling.** Copy, paste, duplicate, snap to edges, move with the arrow keys. Dragging into another frame came with step 6. People will try these in the first minute.
-8. **Dockerfile for contributors** (decided 2026-12-27): Ubuntu 22.04 with Node, Rust and WebKitGTK ready, to build Magenta and run all checks.
-   - Step 9 builds the `.deb` in the same image, so there is only one setup to maintain.
-   - The window itself is easier to try outside Docker, so the README keeps the normal steps too.
-9. **Packages**, so that anyone can install Magenta without Node, Rust or this project folder (decided 2026-12-27).
-   - A `.deb` for Ubuntu 22.04 and Mint 21 or newer, and a package for Arch and CachyOS. Both bring in WebKitGTK by themselves.
+6. **Drawing and handling** (two steps until 2026-12-28, see the [plan](10g-handling.md)). Copy, paste, duplicate, snap to edges, move with the arrow keys: people will try these in the first minute.
+   - Pencil and brush. The pencil draws an even, smoothed line; the brush gets thicker and thinner with speed. Each line is a normal layer.
+7. **Sharing Magenta** (two steps until 2026-12-28), so that anyone can install it without Node, Rust or this project folder.
+   - A Dockerfile for contributors: Ubuntu 22.04 with Node, Rust and WebKitGTK ready, to build Magenta and run all checks. The window itself is easier to try outside Docker, so the README keeps the normal steps too.
+   - The same image builds a `.deb` for Ubuntu 22.04 and Mint 21 or newer, so there is only one setup to maintain. There is a package for Arch and CachyOS too. Both bring in WebKitGTK by themselves.
    - GitHub builds them for each version and puts them on the Releases page. Tried on a real Ubuntu or Mint before the user presents it.
 
-V1 is ready to show after step 9.
+V1 is ready to show after step 7.
 
 ## How it is built
 - Everything drawn by hand is the same kind of operation agents use, so undo, autosave and agents work with all of it.

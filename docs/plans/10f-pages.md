@@ -23,4 +23,4 @@ Asked for by the user on 2026-12-28, on the same branch as export. It works as i
 6. **Finish:** all checks, the window tests, memory, docs and a decision.
 
 ## Not now
-Copying a page, dragging in the layer list, and copy and paste between pages: the last one comes with step 7 of the [plan](10-v1-for-people.md).
+Copying a page, dragging in the layer list, and copy and paste between pages: the last one comes with [drawing and handling](10g-handling.md).
