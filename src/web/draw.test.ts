@@ -52,7 +52,7 @@ test('a ready page lands beside the others, level with the last one', () => {
 })
 test('each tool has a key, also with Caps Lock, and commands are left alone', () => {
   const key = (key: string, more: object = {}) => toolFor({ key, ctrlKey: false, metaKey: false, altKey: false, repeat: false, ...more })
-  assert.deepEqual([...'vfrolati'].map((k) => key(k)), ['select', 'frame', 'rectangle', 'ellipse', 'line', 'arrow', 'text', 'image'])
+  assert.deepEqual([...'vfrolapbti'].map((k) => key(k)), ['select', 'frame', 'rectangle', 'ellipse', 'line', 'arrow', 'pencil', 'brush', 'text', 'image'])
   assert.equal(key('R'), 'rectangle')
   assert.deepEqual([key('x'), key('Enter'), key('a', { ctrlKey: true }), key('v', { metaKey: true }), key('i', { repeat: true }), key('constructor')], [null, null, null, null, null, null])
 })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { VectorNode } from './generated/VectorNode.ts'
-import { drawn, simplified, type Dot } from './pen.ts'
+import { drawn, looked, simplified, type Dot } from './pen.ts'
 
 type Vector = VectorNode & { type: string }
 const look = { color: '#D6006C', size: 4 }
@@ -70,4 +70,13 @@ test('a brush dot is round', () => {
   assert.equal(w, h)
   assert.ok((w as number) >= 14 && (w as number) <= 22, String(w))
   assert.ok(path.endsWith('Z'))
+})
+test('the color and size are kept as they are typed, or it says what is wrong', () => {
+  const tokens = { brand: '#D6006C', gap: 8 }
+  assert.deepEqual(looked(look, 'color', '#112233', tokens), { color: '#112233', size: 4 })
+  assert.deepEqual(looked(look, 'color', '$brand', tokens), { color: '$brand', size: 4 })
+  assert.deepEqual(looked(look, 'size', 12.5, tokens), { color: '#D6006C', size: 12.5 })
+  for (const [key, value] of [['color', 'red'], ['color', '$gap'], ['color', '$none'], ['color', null], ['size', 0], ['size', -1], ['size', 'x'], ['size', 1000], ['size', null]] as const) {
+    assert.match(String(looked(look, key, value, tokens)), key === 'color' ? /#D6006C/ : /0\.5 to 200/, `${key} ${value}`)
+  }
 })

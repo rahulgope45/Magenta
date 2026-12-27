@@ -3,15 +3,17 @@ import type { Node } from './generated/Node.ts'
 
 /** What is drawn with a drag. */
 export type Drawable = 'frame' | 'rectangle' | 'ellipse' | 'line' | 'arrow'
+/** What is drawn by hand. */
+export type Pen = 'pencil' | 'brush'
 /** What a press on the canvas does. */
-export type Tool = 'select' | Drawable | 'text'
+export type Tool = 'select' | Drawable | Pen | 'text'
 /** The frame a new layer goes into, or null for the canvas. In a row or column it also has a place in the order. */
 export type Place = { parent: string | null; index?: number }
 /** A layer that is not in the design yet. */
 export type New = { node: Node; place: Place }
 
 /** The key of each tool. The image is no tool, because choosing one asks for a file at once. */
-export const KEYS = { v: 'select', f: 'frame', r: 'rectangle', o: 'ellipse', l: 'line', a: 'arrow', t: 'text', i: 'image' } as const satisfies Record<string, Tool | 'image'>
+export const KEYS = { v: 'select', f: 'frame', r: 'rectangle', o: 'ellipse', l: 'line', a: 'arrow', p: 'pencil', b: 'brush', t: 'text', i: 'image' } as const satisfies Record<string, Tool | 'image'>
 
 /** Frames of a usual size. */
 export const READY = [
@@ -36,6 +38,9 @@ export function toolFor({ key, ctrlKey, metaKey, altKey, repeat }: Key): Tool | 
   const name = key.toLowerCase()
   return ctrlKey || metaKey || altKey || repeat || !Object.hasOwn(KEYS, name) ? null : KEYS[name as keyof typeof KEYS]
 }
+
+/** Whether it draws by hand. These stay on for the next line. */
+export const isPen = (tool: Tool): tool is Pen => tool === 'pencil' || tool === 'brush'
 
 const whole = ({ x, y }: Point): Point => ({ x: Math.round(x) + 0, y: Math.round(y) + 0 })
 

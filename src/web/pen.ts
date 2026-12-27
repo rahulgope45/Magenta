@@ -1,12 +1,23 @@
 import type { Point } from './drag.ts'
-import { called, EVERY } from './draw.ts'
+import { called, EVERY, type Pen } from './draw.ts'
 import type { Node } from './generated/Node.ts'
+import { resolve, type Tokens } from './token.ts'
 
 /** A point that the hand went through, and when, in milliseconds. */
 export type Dot = Point & { t: number }
 /** The color and thickness of what is drawn. */
 export type Look = { color: string; size: number }
-export type Pen = 'pencil' | 'brush'
+
+export type { Pen }
+/** How they are at first. */
+export const LOOKS: Record<Pen, Look> = { pencil: { color: '#1A1A1A', size: 4 }, brush: { color: '#1A1A1A', size: 16 } }
+const SIZES = [0.5, 200] as const
+
+/** The look with another color or size, or what is wrong with that. */
+export function looked(look: Look, key: keyof Look, value: unknown, tokens: Tokens): Look | string {
+  if (key === 'size') return typeof value === 'number' && value >= SIZES[0] && value <= SIZES[1] ? { ...look, size: value } : `The size can be ${SIZES.join(' to ')}.`
+  return typeof value === 'string' && (value.startsWith('$') ? typeof resolve(tokens, value) === 'string' : /^#([\da-f]{6}|[\da-f]{8})$/i.test(value)) ? { ...look, color: value } : 'Use a color such as #D6006C, or a token that is one.'
+}
 
 /** How far, on the screen, a line can be from where the hand went. */
 const CLOSE = 0.5

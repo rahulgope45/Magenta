@@ -6,13 +6,14 @@ import { Canvas, type Painted, type Spots, type View } from './Canvas.tsx'
 import { clipOf, KIND, pasted, readClip, type Clip } from './copy.ts'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import type { Point } from './drag.ts'
-import { beside, frame, freeId, next as another, toolFor, type New, type Tool } from './draw.ts'
+import { beside, frame, freeId, isPen, next as another, toolFor, type New, type Tool } from './draw.ts'
 import type { Accent } from './generated/Accent.ts'
 import type { Node } from './generated/Node.ts'
 import type { GroupNode } from './generated/GroupNode.ts'
 import type { Move } from './generated/Move.ts'
 import type { Op } from './generated/Op.ts'
 import { affects, fitted, grouped, snug, stretched, ungrouped } from './group.ts'
+import { LOOKS, type Look, type Pen } from './pen.ts'
 import { PHOTOS, usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
 import { Layers } from './Layers.tsx'
@@ -33,8 +34,8 @@ export type Change = (id: string, props: Record<string, unknown>) => Promise<boo
 /** Saves properties of several nodes as one step. Says whether it worked. */
 export type ChangeAll = (changes: Preview[]) => Promise<boolean>
 
-/** Saves a new layer, which is drawn at once, and selects it. Says whether it worked. */
-export type Create = (made: New) => Promise<boolean>
+/** Saves a new layer, which is drawn at once, and selects it unless `keep` is false. Says whether it worked. */
+export type Create = (made: New, keep?: boolean) => Promise<boolean>
 /** Saves changes that are not drawn before that. Answers once they are on screen, or with false if they were refused. */
 export type Save = (ops: Op[]) => Promise<boolean>
 /** Tells the user what went wrong. */
@@ -206,12 +207,15 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const pick = useCallback((ids: readonly string[]) => { setSelection(ids); setPicked((times) => times + 1) }, [setSelection])
   /** Selects a layer in the list, or with `more` adds it or takes it out. */
   const list = useCallback((id: string, more: boolean) => setSelection(more ? toggled(choice.current.tree, choice.current.selection, id) : [id]), [setSelection])
-  const [tool, setTool] = useState<Tool>('select')
-  const create: Create = useCallback(async ({ node, place }) => {
+  const [tool, setTool] = useState<Tool>('select'), pen = isPen(tool) ? tool : null
+  /** How the pencil and the brush draw, for the next lines too. */
+  const [looks, setLooks] = useState(LOOKS)
+  const setLook = useCallback((pen: Pen, look: Look) => setLooks((all) => ({ ...all, [pen]: look })), [])
+  const create: Create = useCallback(async ({ node, place }, keep = true) => {
     const { id } = node, ops = fit([{ op: 'create', ...place, node }]), mine = { preview: { id, props: node, place }, until: Infinity }
     setPending(null)
     setMade((all) => [...all.filter(({ until }) => latest.current < until), mine])
-    pick([id])
+    if (keep) pick([id])
     const until = await send(ops)
     setMade((all) => all.map((one) => (one === mine ? { ...mine, until } : one)))
     if (!until) setChosen((now) => (now.includes(id) ? now.filter((other) => other !== id) : now))
@@ -284,7 +288,12 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     void ready({ name: node.name, w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) })
   }
   const chooser = useRef<HTMLInputElement>(null)
-  const choose = useCallback((next: Tool | 'image') => { setTool(next === 'image' ? 'select' : next); if (next === 'image') chooser.current!.click() }, [])
+  const choose = useCallback((next: Tool | 'image') => {
+    // The panel is for the pen then.
+    if (next !== 'image' && isPen(next)) setSelection([])
+    setTool(next === 'image' ? 'select' : next)
+    if (next === 'image') chooser.current!.click()
+  }, [setSelection])
   const point = useCallback((id: string | null) => view.current?.point(id), [])
   const fail: Fail = useCallback((message) => void run(Promise.reject(message)), [run])
 
@@ -373,13 +382,13 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       </div>
       <Canvas key={tree.page} ref={view} spots={spots.current} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail} lost={lost}
         selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} percent={percent}
-        create={create} tool={tool} done={() => setTool('select')}>
+        create={create} tool={tool} look={pen && looks[pen]} done={() => setTool('select')}>
         <Toolbar tool={tool} choose={choose} ready={(size) => void ready(size)} again={again} />
         <input ref={chooser} type="file" hidden multiple accept={PHOTOS} aria-label="Choose images"
           // Emptied, so that the same file can be chosen again.
           onChange={(e) => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; if (files.length) addPhotos(files) }} />
       </Canvas>
-      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} group={group} ungroup={ungroup} />
+      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} group={group} ungroup={ungroup} pen={pen} look={pen && looks[pen]} setLook={setLook} />
     </div>
   )
 }

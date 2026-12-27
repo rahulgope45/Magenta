@@ -4,7 +4,7 @@ import type { Writing } from './accents.ts'
 import { CropBar } from './CropBar.tsx'
 import { around, between, dropIndex, dropLine, far, moved, resized, tips, together, turned, type Box, type Handle, type Point } from './drag.ts'
 import { dropped, taker, under as frameOf, type Goal } from './drop.ts'
-import { draw, freeId, text as blank, UNSAVED, words, type Drawable, type New, type Place, type Tool } from './draw.ts'
+import { draw, freeId, isPen, text as blank, UNSAVED, words, type Drawable, type New, type Pen, type Place, type Tool } from './draw.ts'
 import type { Change, ChangeAll, Create, Save } from './Editor.tsx'
 import type { Gradient } from './generated/Gradient.ts'
 import type { GroupNode } from './generated/GroupNode.ts'
@@ -18,9 +18,11 @@ import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { boxOf } from './measure.ts'
 import { gathered, isEmpty, joined, toggled, touched } from './several.ts'
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
+import { drawn, LOOKS, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
+import { resolve } from './token.ts'
 import { ids as taken, inOrder, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
@@ -70,7 +72,7 @@ type Press = {
   /** Whether Shift was down at the start, which adds to the selection. */
   more: boolean
   /** What is drawn: where it goes, and the point there where the drag began. */
-  fresh: { tool: Drawable | 'text'; place: Place; from: Point; /** The same, level with what is near it. */ start: Point | null; /** How far the frame there is turned. */ outside: number } | null
+  fresh: { tool: Drawable | Pen | 'text'; place: Place; from: Point; /** The same, level with what is near it. */ start: Point | null; /** How far the frame there is turned. */ outside: number; /** Where the hand went, on the canvas, for a pencil or brush. */ dots: Dot[] } | null
   dragging: boolean
   /** Whether Shift is down, which keeps things straight or square. */
   even: boolean
@@ -132,6 +134,8 @@ type Props = {
   create: Create
   /** What a press does. */
   tool: Tool
+  /** The color and size of the pencil or brush that is on. */
+  look: Look | null
   /** Goes back to selecting. */
   done: () => void
   /** The tools, which are away while a picture is cropped. */
@@ -307,8 +311,14 @@ export function Canvas(props: Props) {
     return { ...place, x, y, room }
   }
   /** What is drawn so far. */
-  const drawing = (p: Press, { tool, place, from, start, outside }: NonNullable<Press['fresh']>, id = UNSAVED): Node => {
+  const drawing = (p: Press, { tool, place, from, start, outside, dots }: NonNullable<Press['fresh']>, id = UNSAVED): Node => {
     if (tool === 'text') return blank(id, from)
+    if (isPen(tool)) {
+      const { look, tree } = now.current, own = look ?? LOOKS[tool], first = dots[0]!
+      const there = dots.map((dot) => { const by = around({ x: dot.x - first.x, y: dot.y - first.y }, ZERO, -outside); return { x: from.x + by.x, y: from.y + by.y, t: dot.t } })
+      // An agent can have taken the token away.
+      return drawn(tool, id, there, resolve(tree.tokens, own.color) === undefined ? { ...own, color: LOOKS[tool].color } : own, view.current.zoom)
+    }
     const by = around(went(p), ZERO, -outside)
     return draw(tool, id, (p.dragging && start) || from, p.dragging ? { x: from.x + by.x, y: from.y + by.y } : null, p.even, place.index !== undefined)
   }
@@ -412,6 +422,7 @@ export function Canvas(props: Props) {
   const unstick = (p: Press) => { p.pull = ZERO; guide([]) }
   /** The same for what is drawn: first where it begins, then where it ends. */
   const stickFresh = (p: Press, fresh: NonNullable<Press['fresh']>) => {
+    if (isPen(fresh.tool)) return
     const { place: { parent }, outside, from } = fresh
     if (p.loose || outside % 360) return unstick(p)
     const box = canvas.current!.getBoundingClientRect(), at = { x: (p.from.x - box.x - p.view.x) / p.view.zoom, y: (p.from.y - box.y - p.view.y) / p.view.zoom, w: 0, h: 0 }
@@ -600,6 +611,7 @@ export function Canvas(props: Props) {
     if (world.current) world.current.style.willChange = ''
   }, [slow])
 
+  const dotOf = (e: { clientX: number; clientY: number; timeStamp: number }): Dot => ({ ...onCanvas({ x: e.clientX, y: e.clientY, w: 0, h: 0 }), t: e.timeStamp })
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || press.current) return
     settle()
@@ -612,7 +624,10 @@ export function Canvas(props: Props) {
     if (tool !== 'select') {
       const frame = frameAt(under), { place, at } = placeAt(frame, start.from)
       press.current = { ...start,
-        fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0 } }
+        fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0, dots: isPen(tool) ? [dotOf(e)] : [] },
+        // There a press draws at once.
+        dragging: isPen(tool) }
+      if (isPen(tool)) { props.select([]); soon() }
       return canvas.current!.setPointerCapture(e.pointerId)
     }
     if (!held && !cropping) {
@@ -670,6 +685,11 @@ export function Canvas(props: Props) {
     p.even = e.shiftKey
     p.loose = e.ctrlKey
     copying(p, e.altKey)
+    if (p.fresh && isPen(p.fresh.tool)) {
+      // The mouse can report more often than the window hears it.
+      const all = e.nativeEvent.getCoalescedEvents?.() ?? []
+      p.fresh.dots.push(...(all.length ? all : [e]).map(dotOf))
+    }
     soon()
   }
   const up = (e: PointerEvent) => {
@@ -686,6 +706,8 @@ export function Canvas(props: Props) {
       // Its id is only chosen now, because an agent can take one while something is drawn.
       const { tool, place } = fresh, node = drawing(p, fresh, tool === 'text' ? UNSAVED : freeId(taken(now.current.shown), tool))
       release()
+      // For the next line. It is not selected, or its frame would be in the way.
+      if (isPen(tool)) return void props.create({ node, place }, false)
       props.done()
       if (tool !== 'text') return void props.create({ node, place })
       if (!p.under || tree.branches.get(p.under)?.node.type !== 'text') return compose({ node, place })
