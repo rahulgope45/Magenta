@@ -10,8 +10,9 @@ Everything stays on your computer: no account, no hosting, no network port. Desi
 
 | Works | Not yet |
 |---|---|
-| Frames, text, vector shapes, photos, gradients, glass, shadows, row and column layout | Components, such as one button used in many places |
-| Moving, resizing, turning, reordering, renaming, deleting and editing by hand, and dropping and cropping photos | Adding other layers by hand, dragging into another frame |
+| Frames, text, shapes, lines, arrows, icons, photos, gradients, glass, shadows, row and column layout | Components, such as one button used in many places |
+| Drawing frames, shapes, lines and text, and adding photos, from a toolbar | Selecting several layers and grouping them |
+| Moving, resizing, turning, reordering, renaming, deleting and editing by hand, and dropping and cropping photos | Dragging into another frame |
 | Color and number tokens, text styles, and words in a text that look different | Light and dark values |
 | Reading, drawing and checking by an agent | Export to PNG, SVG or code, and a package for other computers |
 
@@ -91,6 +92,8 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 
 ## Change things by hand
 
+**The bar at the bottom of the canvas** draws new layers: drag to draw a frame or a shape, or click and type for a text. The arrow next to Frame has ready sizes, such as a phone. What you draw goes into the frame where you start.
+
 **On the canvas**
 - Click a layer to select it.
 - Drag it to move it. In a row or column, dragging changes the order.
@@ -108,6 +111,8 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 | Keys | |
 |---|---|
 | Scroll, Ctrl+scroll | Pan, zoom |
+| V, F, T, I | Select, frame, text, image |
+| R, O, L, A | Rectangle, ellipse, line, arrow. Hold Shift for a square, a circle or a straight line |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo: the last 200 changes, until you close the design |
 | Delete | Deletes the selected layer and everything in it |
 | F2 | Renames the layer, in the list |

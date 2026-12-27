@@ -78,7 +78,7 @@ main[data-tool] .outline *, main[data-tool] .aim * { visibility: hidden; pointer
 [data-tip] { position: absolute; top: calc(50% - 6px); width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 50%; background: #fff; pointer-events: auto; cursor: grab; }
 [data-tip='-1'] { left: -6px; }
 [data-tip='1'] { right: -6px; }
-[data-line] [data-handle] { display: block; right: -4px; }
+.outline[data-line] [data-handle] { display: block; right: -4px; }
 [data-narrow] [data-handle^='0 '], [data-low] [data-handle$=' 0'] { display: none; }
 .typing { display: block; field-sizing: content; margin: 0; border: 0; padding: 0; outline: 0; resize: none; overflow: hidden; background: none; user-select: text; -webkit-user-select: text; }
 .empty { margin: 48px; color: var(--quiet); }

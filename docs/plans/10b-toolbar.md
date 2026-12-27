@@ -2,7 +2,7 @@
 
 **Goal:** someone without an agent draws a first screen by hand: frames, shapes, lines, text and photos.
 
-**State:** approved on 2026-12-27.
+**State:** approved on 2026-12-27. Built: see [decision 33](../decisions.md).
 
 ## Decided with the user
 - Shapes never hold other layers. What is drawn goes into the frame where the drag starts, or onto the canvas.

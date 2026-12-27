@@ -219,6 +219,19 @@ Measured with the finished app and 17 designs, 15 of them with something in them
 | The first time, while all 15 are drawn | | 401 MB at most, for 5 seconds |
 | Processor, 4 to 9 seconds after opening | 3.0 and 3.8% of a core | 3.0 and 3.6% |
 
+## 33. Shapes, lines and a toolbar (2026-12-27)
+Two new types of layer, `shape` and `line`, and a bar to draw them, frames, texts and photos. The format is version 7; older files open, and are written as version 7 at the next change. See the [plan](plans/10b-toolbar.md).
+
+- **Shapes hold nothing** (the user's decision). With shapes as frames, which would have been less work, a circle drawn over a rectangle would go into it. What belongs together will be grouped: that is stage 10C.
+- **A line is a flat box that is turned.** Its length is its width, its thickness its height, and `rotation` its angle, so that drawing, turning, measuring and the checks need nothing new. Two points would be another way to say where a layer is, next to x, y, w and h.
+- **A new layer is a preview until it is saved,** as every change by hand is. It is drawn with the same `NodeView`, in its place in a row or column too, and one drawing is one operation.
+- **The file chooser is the one WebKitGTK brings** for a file field, so there is no new dependency. The page only gets what is in the file, so the photo is kept as one that is pasted, and its layer has the name of the file.
+- **The schema for agents may be 12,500 characters,** from 10,500. The two types take 1,900 of them.
+
+| Limit | Result in the finished app |
+|---|---|
+| 350 MB with 500 simple layers | 294 MB twice, and 293 MB twice before this stage, in turn. 299 MB when 300 of them are shapes and lines |
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 
