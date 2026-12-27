@@ -898,6 +898,35 @@ mod tests {
         serde_json::from_value(json).map_err(|e| e.to_string())
     }
 
+    /// The interface needs them to know what a layer looks like once a property is cleared. Written next to its types.
+    #[test]
+    fn writes_the_defaults_for_the_interface() {
+        let mut all = serde_json::Map::new();
+        for kind in ["frame", "text", "vector", "shape", "line", "group"] {
+            let given = match kind {
+                "group" => json!({ "w": 1, "h": 1 }),
+                _ => json!({}),
+            };
+            let node: Node = serde_json::from_value(with(kind, given.clone())).expect("is valid");
+            let Value::Object(mut props) = serde_json::to_value(&node).expect("can be written") else {
+                panic!("{kind} is not an object");
+            };
+            let required = ["id", "name", "type", "text", "viewBox", "path", "children"];
+            let given = given.as_object().expect("is an object");
+            props.retain(|key, _| !required.contains(&key.as_str()) && !given.contains_key(key));
+            all.insert(kind.to_owned(), Value::Object(props));
+        }
+        assert_eq!(all["shape"]["w"], json!(100));
+        assert_eq!(all["text"]["font"], json!("Inter"));
+
+        let json = serde_json::to_string_pretty(&all).expect("can be written");
+        let text = format!(
+            "// Written by `cargo test`, as the types next to it. Do not edit it.\n\nexport const DEFAULTS = {json} as const\n"
+        );
+        let folder = std::env::var("TS_RS_EXPORT_DIR").expect("is set in .cargo/config.toml");
+        std::fs::write(std::path::Path::new(&folder).join("defaults.ts"), text).expect("can be saved");
+    }
+
     /// A valid node of the given type with some properties replaced or added.
     fn with(kind: &str, props: Value) -> Value {
         let mut node = json!({ "id": "n", "name": "N", "type": kind });

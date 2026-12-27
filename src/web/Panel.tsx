@@ -12,6 +12,7 @@ type Props = { tree: Tree; selection: readonly string[]; change: Change; setPrev
 
 export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, group, ungroup }: Props) {
   const node = selection.length === 1 ? tree.branches.get(selection[0]!)?.node : undefined
+  const inside = tree.branches.get(tree.parents.get(node?.id ?? '') ?? '')?.node.type
   const grouped = selection.some((id) => tree.branches.get(id)?.node.type === 'group')
   return (
     // Escape is for the field here, and does not clear the selection.
@@ -26,7 +27,7 @@ export const Panel = memo(function Panel({ tree, selection, change, setPreview, 
         <div key={node.id}>
           <h2>{node.type} <small>{node.id}</small></h2>
           {grouped && <p className="acts"><button title="Ctrl+Shift+G" onClick={ungroup}>Ungroup</button></p>}
-          {fields(node, layoutAround(tree, node.id)).map(([key, field]) => (node.type === 'text' && field.kind === 'accents' ? (
+          {fields(node, inside === 'group' ? inside : layoutAround(tree, node.id)).map(([key, field]) => (node.type === 'text' && field.kind === 'accents' ? (
             <Accents key={key} node={node} mark={mark} tokens={tree.tokens} styles={tree.styles} change={change} setPreview={setPreview} />
           ) : (
             <Row key={key} field={field} label={field.label} value={(node as Record<string, unknown>)[key]} tokens={tree.tokens} styles={tree.styles}

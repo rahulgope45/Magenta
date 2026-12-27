@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { between, around, dropIndex, dropLine, far, moved, resized, tips, turned, type Box, type Point } from './drag.ts'
+import { between, around, dropIndex, dropLine, far, moved, resized, tips, together, turned, type Box, type Point } from './drag.ts'
 
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h })
 const right = { x: 1, y: 0 } as const, topLeft = { x: -1, y: -1 } as const, bottomRight = { x: 1, y: 1 } as const
@@ -110,4 +110,10 @@ test('the ends of a line are where it was drawn', () => {
     const { x, y, w, rotation } = between(from, to, 6, 1), found = tips({ x, y, w, h: 6 }, rotation)
     for (const [is, was] of [[found[0], from], [found[1], to]] as const) assert.ok(Math.hypot(is.x - was.x, is.y - was.y) < 0.05, JSON.stringify([is, was]))
   }
+})
+test('layers that are dragged together all go equally far, also between whole pixels', () => {
+  const [label, box, turned] = [{ x: 20.6, y: 0, degrees: 0 }, { x: 10.4, y: 0, degrees: 0 }, { x: 1.5, y: 2, degrees: 90 }]
+  assert.deepEqual(together([label, box], { x: 5.2, y: 0.3 }), [{ x: 25.6 }, { x: 15.4 }])
+  assert.deepEqual(together([turned], { x: 5, y: 0 }), [{ y: -3 }])
+  assert.deepEqual(together([label], { x: 0.2, y: 0 }), [{}])
 })

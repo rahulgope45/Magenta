@@ -126,3 +126,15 @@ test('knows how the design will be after operations, as Rust does them', () => {
   assert.equal(applied(tree, [{ op: 'update', id: 'a1', props: { x: 9, name: null } }]).branches.get('a1')!.node.x, 9)
   assert.deepEqual(applied(tree, []).branches.get('a')!.node, at(tree, a).node)
 })
+test('a property that is cleared gets the default of Rust, and one that has none goes away', () => {
+  const tree = grow({ version: 8, name: 'T', tokens: {}, textStyles: {}, roots: ['s', 't'], nodes: { s: { id: 's', name: 's', type: 'shape', x: 5, w: 20, strokeWidth: 9, stroke: '#000000' }, t: { id: 't', name: 't', type: 'text', text: 'Hi', w: 40, style: 'body' } } } as unknown as Doc)
+  const after = applied(tree, [{ op: 'update', id: 's', props: { x: null, w: null, strokeWidth: null, stroke: null, name: null } }, { op: 'update', id: 't', props: { w: null, style: null, text: null } }])
+  const s = after.branches.get('s')!.node as unknown as Record<string, unknown>, t = after.branches.get('t')!.node as unknown as Record<string, unknown>
+  assert.deepEqual([s.x, s.w, s.strokeWidth, 'stroke' in s, s.name], [0, 100, 1, false, 's'])
+  // Rust refuses a text without words.
+  assert.deepEqual([t.w, 'style' in t, t.font, t.size, t.text], ['hug', false, 'Inter', 16, 'Hi'])
+})
+test('a new layer has the defaults for what it does not say', () => {
+  const after = applied(grow(make()), [{ op: 'create', parent: 'a', node: { id: 'photo', name: 'P', type: 'frame', w: 30, h: 20 } as unknown as Node }]).branches.get('photo')!.node as unknown as Record<string, unknown>
+  assert.deepEqual([after.x, after.w, after.layout, after.shadows], [0, 30, 'none', []])
+})

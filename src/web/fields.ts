@@ -12,10 +12,10 @@ import type { Tokens } from './token.ts'
 
 /**
  * How a property is edited. `text` and `lines` may be empty, and a `word` or `font` then goes back to the default.
- * A `size` is a number, hug or fill, and a `side` a number or fill. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
+ * A `size` is a number, hug or fill, a `side` a number or fill, and a `content` a number or hug. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'content' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -110,14 +110,18 @@ export const SHADOW: Record<keyof Shadow, Field> = {
   color: { kind: 'color', label: 'Color' },
 }
 
-/** The fields of a node in the order they are shown, without those that do nothing. `parent` is its frame's layout. */
-export function fields(node: Node, parent: Layout): [string, Field][] {
-  const idle = parent === 'none' ? [] : ['x', 'y']
+/** The kinds of size in a group, which nothing can fill: it is as large as what is in it. */
+const HELD: { [kind in Field['kind']]?: 'content' | 'number' } = { size: 'content', side: 'number' }
+
+/** The fields of a node in the order they are shown, without those that do nothing. `parent` is the layout of its frame, or a group. */
+export function fields(node: Node, parent: Layout | 'group'): [string, Field][] {
+  const idle = parent === 'none' || parent === 'group' ? [] : ['x', 'y']
   if (node.type === 'frame' && node.layout === 'none') idle.push('gap', 'padding', 'align', 'justify')
   if (node.type === 'frame' && !node.picture) idle.push('picture')
   if (node.type === 'shape' && node.kind === 'ellipse') idle.push('radius')
   if (node.type === 'text' && node.style !== undefined) idle.push(...Object.keys(LETTERS))
-  return Object.entries(TABLES[node.type]).filter(([key]) => !idle.includes(key))
+  const shown = Object.entries<Field>(TABLES[node.type]).filter(([key]) => !idle.includes(key))
+  return parent === 'group' ? shown.map(([key, field]) => [key, { ...field, kind: HELD[field.kind] ?? field.kind } as Field]) : shown
 }
 
 /** What was typed, as the format spells it. What makes no sense is passed on, so that Rust can say why. */
@@ -126,7 +130,7 @@ export function typed({ kind }: Field, draft: string): unknown {
   const word = draft.trim()
   if (!word) return null
   const number = Number(word)
-  return (kind === 'number' || kind === 'size' || kind === 'side' || kind === 'measure') && Number.isFinite(number) ? number : word
+  return (kind === 'number' || kind === 'size' || kind === 'side' || kind === 'content' || kind === 'measure') && Number.isFinite(number) ? number : word
 }
 
 /** Tokens that fit the field, as `$name` and value. */

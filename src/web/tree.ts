@@ -3,6 +3,7 @@ import type { Layout } from './generated/Layout.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
+import { DEFAULTS } from './generated/defaults.ts'
 import type { Styles, Tokens } from './token.ts'
 
 /** A node with the nodes inside it. The same object for as long as nothing in it changes. */
@@ -47,10 +48,24 @@ export function overlay(tree: Tree, preview: Preview | readonly Preview[] | null
   }, tree)
 }
 
-/**
- * The tree as it will be after these operations, to know before that what else has to change with them. Rust does them
- * for real: a property that goes back to its default stays here as it was.
- */
+/** What a layer can be without. The others have a default, or are always given. */
+const OPTIONAL = new Set(['fill', 'stroke', 'picture', 'style'])
+/** A node with other properties, as Rust will have it: null stands for the default, and so does what a new node leaves out. */
+function settled(node: Node, props: object = {}): Node {
+  const next: Record<string, unknown> = { ...node, ...props }, usual: Record<string, unknown> = DEFAULTS[node.type]
+  for (const [key, value] of Object.entries(props)) {
+    if (value !== null) continue
+    if (Object.hasOwn(usual, key)) next[key] = usual[key]
+    else if (OPTIONAL.has(key)) delete next[key]
+    // Rust refuses this one.
+    else next[key] = (node as unknown as Record<string, unknown>)[key]
+  }
+  // The letters of a text with a style come from there.
+  if (next.type !== 'text' || next.style === undefined) for (const [key, value] of Object.entries(usual)) next[key] ??= value
+  return next as unknown as Node
+}
+
+/** The tree as it will be after these operations, to know before that what else has to change with them. Rust does them for real. */
 export function applied(tree: Tree, ops: readonly Op[]): Tree {
   const names = (list: Branch[]) => list.map(({ node }) => node.id), roots = names(tree.roots)
   const nodes = new Map([...tree.branches].map(([id, { node, children }]) => [id, 'children' in node ? { ...node, children: names(children) } : node]))
@@ -59,10 +74,10 @@ export function applied(tree: Tree, ops: readonly Op[]): Tree {
   const leave = (id: string) => { const list = holder(id); list?.splice(list.indexOf(id), 1) }
   const join = (id: string, parent: string | null | undefined, index: number | undefined) => { const list = listOf(parent); list.splice(index ?? list.length, 0, id) }
   for (const op of ops) {
-    if (op.op === 'create') { nodes.set(op.node.id, 'children' in op.node ? { ...op.node, children: [] } : op.node); join(op.node.id, op.parent, op.index) }
+    if (op.op === 'create') { const node = settled(op.node); nodes.set(node.id, node.type === 'frame' || node.type === 'group' ? { ...node, children: [] } : node); join(op.node.id, op.parent, op.index) }
     else if (op.op === 'move') { leave(op.id); join(op.id, op.parent, op.index) }
     else if (op.op === 'delete') leave(op.id)
-    else if (op.op === 'update') nodes.set(op.id, { ...nodes.get(op.id)!, ...Object.fromEntries(Object.entries(op.props as object).filter(([, value]) => value !== null)) } as Node)
+    else if (op.op === 'update') nodes.set(op.id, settled(nodes.get(op.id)!, op.props as object))
   }
   // As in Rust, a group goes with the last layer in it, and so does one around it that had only that group.
   const had = [...tree.branches.values()].filter(({ node, children }) => node.type === 'group' && children.length).map(({ node }) => node.id)

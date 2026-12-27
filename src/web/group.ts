@@ -9,13 +9,12 @@ function* outside(tree: Tree, id: string | null): Generator<string> {
 }
 
 /**
- * The layer that a press on another one means: the outermost group around it. A group that `selected` is in was opened
- * before, and so is `selected` itself for a double-click, which goes `deeper`.
+ * The layer that a press on another one means: the outermost group around it. A group with something in it that
+ * is selected was opened before, and so is a selected one itself for a double-click, which goes `deeper`.
  */
-export function meant(tree: Tree, id: string | null, selected: string | null, deeper = false): string | null {
+export function meant(tree: Tree, id: string | null, selection: readonly string[], deeper = false): string | null {
   if (!id) return null
-  const opened = new Set(outside(tree, selected))
-  if (deeper && selected) opened.add(selected)
+  const opened = new Set(selection.flatMap((at) => [...outside(tree, at), ...(deeper ? [at] : [])]))
   const closed = [id, ...outside(tree, id)].filter((at) => tree.branches.get(at)?.node.type === 'group' && !opened.has(at))
   return closed.at(-1) ?? id
 }
@@ -46,13 +45,16 @@ function moved(where: Where, id: string, parent: string | null): Box & { rotatio
   const turn = hundredth(at.angle - home.angle), rotation = 180 - (((180 - turn) % 360) + 360) % 360
   return { x: x - at.w / 2 - home.x, y: y - at.h / 2 - home.y, w: at.w, h: at.h, rotation: hundredth(rotation) }
 }
+const fills = (node: Node) => node.w === 'fill' || ('h' in node && node.h === 'fill')
+/** The size of a layer in numbers, where it filled what was around it. */
+const numbers = (node: Node, { w, h }: { w: number; h: number }) => ({ ...(node.w === 'fill' && { w: hundredth(w) }), ...('h' in node && node.h === 'fill' && { h: hundredth(h) }) })
 /**
  * Gives a layer these properties, also when it seems to have them: a change that is seen already can still be on its way.
  * In a group nothing fills what is around it.
  */
 const changed = (node: Node, { x, y, w, h, rotation }: Box & { rotation: number }): Op => ({
   op: 'update', id: node.id,
-  props: { x: hundredth(x), y: hundredth(y), rotation, ...(node.w === 'fill' && { w: hundredth(w) }), ...('h' in node && node.h === 'fill' && { h: hundredth(h) }) },
+  props: { x: hundredth(x), y: hundredth(y), rotation, ...numbers(node, { w, h }) },
 })
 
 /** Puts layers in a new group, in the frame and at the place of the front one. */
@@ -104,11 +106,17 @@ export function sameLayers(one: Tree, other: Tree, id: string): boolean {
   return a.length === b.length && a.every((child, i) => child === b[i] && (one.branches.get(child)!.node.type !== 'group' || sameLayers(one, other, child)))
 }
 
-/** Whether one of them is a group or in one, at any depth. */
-export const inGroup = (tree: Tree, ids: readonly string[]): boolean => ids.some((id) => [id, ...outside(tree, id)].some((at) => tree.branches.get(at)?.node.type === 'group'))
+/** The layers that operations change, and what they put something in. */
+function named(ops: readonly Op[]): { ids: string[]; homes: string[] } {
+  const ids = ops.flatMap((op) => (op.op === 'create' ? [op.node.id] : 'id' in op ? [op.id] : []))
+  return { ids, homes: ops.flatMap((op) => ((op.op === 'create' || op.op === 'move') && op.parent ? [op.parent] : [])) }
+}
+
+/** Whether these operations change something in a group, at any depth, or a group itself. */
+export const affects = (tree: Tree, ops: readonly Op[]): boolean => Object.values(named(ops)).flat().some((id) => [id, ...outside(tree, id)].some((at) => tree.branches.get(at)?.node.type === 'group'))
 
 /** Gives a group another box, and stretches what is in it. Its own box has to fit: see `snug`. The size of letters, corners and strokes stays the same. */
-export function stretched(tree: Tree, id: string, to: Partial<Box>, where: Where): Preview[] {
+export function stretched(tree: Tree, id: string, to: Partial<Box> & { rotation?: number }, where: Where): Preview[] {
   const { node, children } = tree.branches.get(id)!
   if (node.type !== 'group' || !Object.keys(to).length) return []
   const across = (to.w ?? node.w) / (node.w || 1), down = (to.h ?? node.h) / (node.h || 1)
@@ -132,12 +140,10 @@ export function stretched(tree: Tree, id: string, to: Partial<Box>, where: Where
 /** Less than this, in pixels, is only the rounding. */
 const CLOSE = 0.02
 
-/** The operations, and those that make the groups around what they change fit again. Nothing moves on the canvas. */
+/** The operations, and those that make the groups around what they change fit again. Nothing moves on the canvas. `where` has to measure what is drawn after them. */
 export function fitted(tree: Tree, ops: Op[], where: Where): Op[] {
-  const ids = ops.flatMap((op) => (op.op === 'create' ? [op.node.id] : 'id' in op ? [op.id] : []))
-  const homes = ops.flatMap((op) => ((op.op === 'create' || op.op === 'move') && op.parent ? [op.parent] : []))
-  if (!inGroup(tree, [...ids, ...homes])) return ops
-  const next = applied(tree, ops), groups = new Set<string>(), add = (id: string) => groupsIn(next, id).forEach((one) => groups.add(one))
+  if (!affects(tree, ops)) return ops
+  const { ids, homes } = named(ops), next = applied(tree, ops), groups = new Set<string>(), add = (id: string) => groupsIn(next, id).forEach((one) => groups.add(one))
   for (const id of [...ids, ...homes, ...ids.flatMap((id) => [...outside(tree, id)])]) for (const at of [id, ...outside(next, id)]) if (next.branches.get(at)?.node.type === 'group') add(at)
   return [...ops, ...refit(next, groups, where)]
 }
@@ -163,6 +169,8 @@ function refit(next: Tree, groups: ReadonlySet<string>, where: Where): Op[] {
   const more: Op[] = []
   for (const id of [...groups].sort((a, b) => depth(b) - depth(a))) {
     const { node, children } = next.branches.get(id)!, old = placeOf(node)
+    // What fills the group would grow with it, and the group with that.
+    for (const { node: child } of children) if (fills(child)) now.set(child.id, placeOf(child))
     const box = bounds(children.map(({ node: child }) => { const at = placeOf(child); return { ...at, rotation: child.rotation, middle: middle(at) } }))
     if (!box || Math.max(...[box.x, box.y, box.w - old.w, box.h - old.h].map(Math.abs)) < CLOSE) continue
     const { x, y, w, h } = rounded(box)
@@ -172,7 +180,7 @@ function refit(next: Tree, groups: ReadonlySet<string>, where: Where): Op[] {
     now.set(id, { x: hundredth(old.x + from.x + off.x - w / 2), y: hundredth(old.y + from.y + off.y - h / 2), w, h })
   }
   for (const [id, at] of now) {
-    const { node } = next.branches.get(id)!, all = { ...(layoutAround(next, id) === 'none' && { x: at.x, y: at.y }), ...(groups.has(id) && { w: at.w, h: at.h }) }
+    const { node } = next.branches.get(id)!, all = { ...(layoutAround(next, id) === 'none' && { x: at.x, y: at.y }), ...(groups.has(id) ? { w: at.w, h: at.h } : fills(node) && numbers(node, at)) }
     const other = Object.entries(all).filter(([key, value]) => (node as unknown as Record<string, unknown>)[key] !== value)
     if (other.length) more.push({ op: 'update', id, props: Object.fromEntries(other) })
   }

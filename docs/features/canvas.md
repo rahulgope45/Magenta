@@ -40,10 +40,11 @@ It works as in Figma, so that nobody has to learn rules of our own.
 - **Click** a layer to select it. In a group that is the whole group, the outermost one. A double-click goes one level in, and from then on a click selects the other layers in there too.
 - **Shift+click** adds a layer, or takes it out again, also in the layer list. A layer and one that is in it are never selected together: the later one stays.
 - **A box:** drag from an empty spot to select what the box touches. With Shift it adds to the selection. The background of a page with layers in it counts as empty, so to drag such a page, select it first. A page is only selected when all of it is in the box.
-- **Several layers** can be dragged and deleted together, in one undo step. In a row or column, those of that row move to their new place next to each other. The side panel says how many there are.
+- **Several layers** can be dragged and deleted together, in one undo step. They all go equally far, so between them nothing shifts. In a row or column, those of that row move to their new place next to each other. The side panel says how many there are.
 - **Ctrl+G** puts the selection in a group, and **Ctrl+Shift+G** takes a group apart. The side panel has a button for each. The group takes the place of the front layer, in the frame of that one. Layers from other frames come along and stay where they are on the canvas, also when a frame is turned. In a row or column the group becomes one item.
 - **A group** has a place, a size, rotation, opacity, blur and blending, but no look of its own. Between its layers, a press goes to what is behind it.
 - **Resizing** a group stretches what is in it: with the handles, or with its width and height in the side panel. Letters, corners and strokes keep their size.
+- **Nothing fills a group,** because the group is as large as what is in it. The side panel does not offer it there, and a layer that an agent gave `fill` gets its size in numbers at the next change by hand in the group.
 - The box of a group fits what is in it. After a change by an agent or of a token it can be off until the next change by hand in the group. The outline is measured, so it is always right.
 - A group goes away with the last layer in it. When a group is taken apart, its opacity goes to its layers; its blur and blending are lost.
 
