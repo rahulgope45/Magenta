@@ -10,6 +10,7 @@ import type { Layout } from './generated/Layout.ts'
 import type { Node } from './generated/Node.ts'
 import type { Picture } from './generated/Picture.ts'
 import { aim, css, ends } from './gradient.ts'
+import { bounds, meant } from './group.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
@@ -124,9 +125,23 @@ export function Canvas(props: Props) {
   useLayoutEffect(() => { now.current = { ...props, shown, cropping } })
 
   const element = (id: string) => canvas.current!.querySelector<HTMLElement>(`[data-id="${id}"]`)
+  /** The box around what is in a group, from the top left corner of the group. */
+  const fitted = (id: string): Box | null => bounds(now.current.shown.branches.get(id)!.children.flatMap(({ node }) => {
+    const el = element(node.id)
+    if (!el) return []
+    const own = getComputedStyle(el), w = parseFloat(own.width), h = parseFloat(own.height), box = (node.type === 'group' && fitted(node.id)) || { x: 0, y: 0, w, h }
+    return { ...box, x: node.x + box.x, y: node.y + box.y, rotation: node.rotation, middle: { x: node.x + w / 2, y: node.y + h / 2 } }
+  }))
   /** The box of a layer on the screen as if it was upright, and how far it is turned around its middle. */
   const upright = (el: Element, id: string): Box & { angle: number } => {
-    const { x, y, width, height } = el.getBoundingClientRect(), angle = turn(now.current.shown, id)
+    const { x, y, width, height } = el.getBoundingClientRect(), angle = turn(now.current.shown, id), node = now.current.shown.branches.get(id)?.node
+    const inside = node?.type === 'group' && fitted(id)
+    if (inside) {
+      // The box that it has can be off. It is turned around the middle of that one.
+      const { zoom } = view.current, w = inside.w * zoom, h = inside.h * zoom
+      const off = around({ x: (inside.x + inside.w / 2 - node.w / 2) * zoom, y: (inside.y + inside.h / 2 - node.h / 2) * zoom }, ZERO, angle)
+      return { x: x + width / 2 + off.x - w / 2, y: y + height / 2 + off.y - h / 2, w, h, angle }
+    }
     if (!angle) return { x, y, w: width, h: height, angle }
     // What the window measures is the upright box around it. That has the same middle, but not the same size.
     const own = getComputedStyle(el), { zoom } = view.current, w = parseFloat(own.width) * zoom, h = parseFloat(own.height) * zoom
@@ -327,11 +342,11 @@ export function Canvas(props: Props) {
 
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || press.current) return
-    const target = e.target as Element, under = idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
+    const { shown } = now.current
+    const target = e.target as Element, under = tool === 'select' ? meant(shown, idOf(target), selected) : idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
     const which = target.getAttribute('data-end'), tip = target.getAttribute('data-tip'), turning = target.closest('[data-turn]') !== null, held = turning || (grip ?? which ?? tip)
     // A color that is still being typed belongs to the gradient that is dragged.
     if (which) leaveField()
-    const { shown } = now.current
     if (tool !== 'select') {
       const from = { x: e.clientX, y: e.clientY }, frame = frameAt(under), { place, at } = placeAt(frame, from)
       press.current = { pointer: e.pointerId, from, at: from, view: view.current, under, drag: null, dragging: false, even: e.shiftKey,
@@ -471,7 +486,9 @@ export function Canvas(props: Props) {
     // The press has just tried to save this one. It could not be, so it is open again.
     if (typeof editing?.typed === 'string') return
     // Not the target of the event, which is the canvas itself while it has the pointer.
-    const at = document.elementFromPoint(e.clientX, e.clientY), id = at?.closest(KNOBS) ? selected : idOf(at)
+    const at = document.elementFromPoint(e.clientX, e.clientY), knob = at?.closest(KNOBS), id = knob ? selected : idOf(at)
+    // In a group it goes one level in.
+    if (id && !knob && tree.branches.get(selected ?? '')?.node.type === 'group') return pick(meant(tree, id, selected, true))
     if (id && tree.branches.get(id)?.node.type === 'text') write(id)
     else if (id && !cropping && cropped(id)) { pick(id); setCropping(id) }
   }
@@ -554,7 +571,7 @@ export function Canvas(props: Props) {
   const photo = cropping ? shown.branches.get(cropping)?.node : undefined, plain = !editing && !aiming && !cropping
   const free = !!selected && layoutAround(tree, selected) === 'none'
   // Its ends also turn it. Where a frame lays it out, only its length can be dragged.
-  const lined = shown.branches.get(selected ?? '')?.node.type === 'line', handles = HANDLES.filter(([x, y]) => (lined ? !free && x === 1 && !y : free || (x >= 0 && y >= 0)))
+  const grouped = shown.branches.get(selected ?? '')?.node.type === 'group', lined = shown.branches.get(selected ?? '')?.node.type === 'line', handles = HANDLES.filter(([x, y]) => (grouped ? false : lined ? !free && x === 1 && !y : free || (x >= 0 && y >= 0)))
   return (
     <main ref={canvas} onPointerDown={down} onPointerMove={go} onPointerUp={up} onPointerCancel={cancel} onDoubleClick={open} onInput={place}
       data-cropping={cropping ? '' : undefined} data-tool={tool === 'select' ? undefined : tool}

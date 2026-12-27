@@ -1,14 +1,24 @@
 import type { Drawn } from './generated/Drawn.ts'
+import type { Box } from './drag.ts'
+import { bounds } from './group.ts'
 import { lines, type Word } from './lines.ts'
 
 /** Where everything in the page is. The page must show the design at its own size, from the top left corner. */
 export function measure(): Record<string, Drawn> {
   const drawing: Record<string, Drawn> = {}
   for (const el of document.querySelectorAll('[data-id]')) {
-    const { x, y, width: w, height: h } = el.getBoundingClientRect(), nodes = el.hasAttribute('data-text') ? pieces(el) : []
+    const { x, y, w, h } = box(el), nodes = el.hasAttribute('data-text') ? pieces(el) : []
     drawing[el.getAttribute('data-id')!] = { x, y, w, h, text: nodes.length ? written(el, nodes, y) : null }
   }
   return drawing
+}
+
+/** Of a group, the box around what is in it: the one it has can be off, because an agent does not know how large a text is. */
+function box(el: Element): Box {
+  const inside = el.hasAttribute('data-group') ? [...el.querySelectorAll('[data-id]')].filter((one) => one.parentElement!.closest('[data-id]') === el) : []
+  if (inside.length) return bounds(inside.map((one) => ({ ...box(one), rotation: 0, middle: { x: 0, y: 0 } })))!
+  const { x, y, width: w, height: h } = el.getBoundingClientRect()
+  return { x, y, w, h }
 }
 
 /** The parts of a text, which has more than one when some of its words look different. */

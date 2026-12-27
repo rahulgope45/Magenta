@@ -6,7 +6,7 @@ use crate::{
     drawing::{Area, Drawing, Rect},
     error::EditError,
     fill::{Fill, Gradient, Radial},
-    node::{FrameNode, Layout, Node, Surface, TextNode, TextStyle, body_size, ink, one_px},
+    node::{Layout, Node, Surface, TextNode, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::{Serialize, Serializer};
@@ -71,10 +71,10 @@ fn first_ids<S: Serializer>(ids: &[Id], serializer: S) -> Result<S::Ok, S::Error
     serializer.collect_seq(ids.iter().take(MAX_NOT_CHECKED))
 }
 
-/// A node that can be seen, with the frame it is in.
+/// A node that can be seen, with the frame or group it is in.
 struct Seen<'doc> {
     node: &'doc Node,
-    parent: Option<&'doc FrameNode>,
+    parent: Option<&'doc Node>,
     /// The node that was asked for, or something in it.
     asked_for: bool,
     /// It is tilted, or a frame around it is.
@@ -219,7 +219,7 @@ impl Doc {
     /// Every node that is not made invisible by its opacity, in drawing order.
     fn seen(&self, only: Option<&Id>) -> Vec<Seen<'_>> {
         let mut seen = Vec::with_capacity(self.nodes.len());
-        let mut left: Vec<(&Id, Option<&FrameNode>, bool, bool)> = Vec::new();
+        let mut left: Vec<(&Id, Option<&Node>, bool, bool)> = Vec::new();
         left.extend(self.roots.iter().rev().map(|id| (id, None, only.is_none(), false)));
         while let Some((id, parent, asked_for, tilted)) = left.pop() {
             let node = &*self.nodes[id];
@@ -234,20 +234,23 @@ impl Doc {
                 asked_for,
                 tilted,
             });
-            if let Node::Frame(frame) = node {
-                let children = frame.children.iter().rev();
-                left.extend(children.map(|child| (child, Some(frame), asked_for, tilted)));
-            }
+            let children = node.children().iter().rev();
+            left.extend(children.map(|child| (child, Some(node), asked_for, tilted)));
         }
         seen
     }
 
-    fn overflow(&self, node: &Node, parent: Option<&FrameNode>, drawing: &Drawing, findings: &mut Findings) {
+    fn overflow(&self, node: &Node, parent: Option<&Node>, drawing: &Drawing, findings: &mut Findings) {
         let Some(area) = self.area(node.id(), drawing) else {
             return;
         };
         let name = shown(node.name());
-        if let Some((frame, room)) = parent.and_then(|frame| Some((frame, self.area(&frame.id, drawing)?))) {
+        // Nothing sticks out of a group: its box is around what is in it.
+        let frame = parent.and_then(|parent| match parent {
+            Node::Frame(frame) => Some(frame),
+            _ => None,
+        });
+        if let Some((frame, room)) = frame.and_then(|frame| Some((frame, self.area(&frame.id, drawing)?))) {
             let beyond = room.beyond(area);
             // A drawing may be cut off, but not words. In a row or column it is more likely that there is no room.
             let placed = frame.layout == Layout::None && frame.clip.cuts() && room.shows_some_of(area);
@@ -398,7 +401,7 @@ impl Doc {
         let own = match node {
             Node::Vector(_) | Node::Line(_) => return true,
             Node::Text(_) => return false,
-            Node::Frame(_) | Node::Shape(_) => node.surface(),
+            Node::Frame(_) | Node::Shape(_) | Node::Group(_) => node.surface(),
         };
         if node.is_artwork() {
             return self.painted_in(node, drawing).words.is_empty();
@@ -465,7 +468,7 @@ impl Doc {
     }
 
     fn has_fill(&self, node: &Node) -> bool {
-        matches!(node, Node::Frame(frame) if frame.picture.is_some()) || self.shows(fill_of(node))
+        node.has_picture() || self.shows(fill_of(node))
     }
 
     fn shows(&self, fill: Option<&Fill>) -> bool {
@@ -528,7 +531,7 @@ fn fill_of(node: &Node) -> Option<&Fill> {
         Node::Frame(frame) => frame.fill.as_ref(),
         Node::Shape(shape) => shape.fill.as_ref(),
         Node::Vector(vector) => vector.fill.as_ref(),
-        Node::Text(_) | Node::Line(_) => None,
+        Node::Text(_) | Node::Line(_) | Node::Group(_) => None,
     }
 }
 

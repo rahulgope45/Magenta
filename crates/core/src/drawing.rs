@@ -265,7 +265,9 @@ impl Doc {
     pub(crate) fn painted(&self, node: &Node, drawing: &Drawing) -> Option<Rect> {
         match node {
             Node::Text(_) => self.words(node, drawing),
-            Node::Frame(_) | Node::Vector(_) | Node::Shape(_) | Node::Line(_) => self.area(node.id(), drawing),
+            Node::Frame(_) | Node::Vector(_) | Node::Shape(_) | Node::Line(_) | Node::Group(_) => {
+                self.area(node.id(), drawing)
+            }
         }
     }
 

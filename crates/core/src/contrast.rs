@@ -4,16 +4,16 @@ use crate::{
     accent,
     doc::Doc,
     drawing::{Drawing, Rect},
-    node::{FrameNode, Node, ShapeKind, TextNode},
+    node::{Node, ShapeKind, TextNode},
     value::{HexColor, Id},
 };
 use std::{collections::HashMap, fmt, iter};
 
 /// Where every node is in the tree, and how far what is drawn of it reaches.
 pub(crate) struct Layers<'doc> {
-    /// The frame a node is in, if any, and its place there.
-    places: HashMap<&'doc Id, (Option<&'doc FrameNode>, usize)>,
-    /// By frame, or `None` for the top level.
+    /// The frame or group a node is in, if any, and its place there.
+    places: HashMap<&'doc Id, (Option<&'doc Node>, usize)>,
+    /// By frame or group, or `None` for the top level.
     lists: HashMap<Option<&'doc Id>, List<'doc>>,
 }
 
@@ -32,18 +32,19 @@ impl<'doc> Layers<'doc> {
         };
         // Every frame comes before what is in it.
         let mut order: Vec<&'doc Id> = Vec::with_capacity(doc.nodes.len());
-        let mut left: Vec<(Option<&'doc FrameNode>, &'doc [Id])> = vec![(None, &doc.roots)];
+        let mut left: Vec<(Option<&'doc Node>, &'doc [Id])> = vec![(None, &doc.roots)];
         while let Some((frame, ids)) = left.pop() {
             let list = List {
                 ids,
                 reach: vec![None; ids.len()],
             };
-            layers.lists.insert(frame.map(|frame| &frame.id), list);
+            layers.lists.insert(frame.map(Node::id), list);
             for (place, id) in ids.iter().enumerate() {
                 layers.places.insert(id, (frame, place));
                 order.push(id);
-                if let Node::Frame(inside) = &*doc.nodes[id] {
-                    left.push((Some(inside), &inside.children));
+                let node = &*doc.nodes[id];
+                if !node.children().is_empty() {
+                    left.push((Some(node), node.children()));
                 }
             }
         }
@@ -60,16 +61,16 @@ impl<'doc> Layers<'doc> {
                 .reduce(Rect::union)
                 .map(|reach| reach.blurred(node.blur()));
             let (parent, place) = layers.places[id];
-            if let Some(list) = layers.lists.get_mut(&parent.map(|frame| &frame.id)) {
+            if let Some(list) = layers.lists.get_mut(&parent.map(Node::id)) {
                 list.reach[place] = reach;
             }
         }
         layers
     }
 
-    /// The frames a node is in, from the inside out.
-    fn around(&self, id: &Id) -> impl Iterator<Item = &'doc FrameNode> {
-        iter::successors(self.places[id].0, |frame| self.places[&frame.id].0)
+    /// The frames and groups a node is in, from the inside out.
+    fn around(&self, id: &Id) -> impl Iterator<Item = &'doc Node> {
+        iter::successors(self.places[id].0, |holder| self.places[holder.id()].0)
     }
 
     /// The nodes in a frame, or at the top level, that reach the words. The nearest to `end` first, without it.
@@ -258,8 +259,8 @@ fn contrast_of<'doc>(
         let (parent, place) = layers.places[id];
         if !are_opaque(&pairs) {
             // The boxes in a tilted frame are larger than what is in them, so one can have words in it that are beside it.
-            let tilted = layers.around(id).any(|frame| doc.nodes[&frame.id].is_tilted());
-            for sibling in layers.touching(parent.map(|frame| &frame.id), place, words) {
+            let tilted = layers.around(id).any(Node::is_tilted);
+            for sibling in layers.touching(parent.map(Node::id), place, words) {
                 match background(doc, sibling, words, layers, drawing) {
                     Behind::Nothing => {}
                     Behind::Fill(paints) if !tilted => pairs = put_under(&pairs, &paints),
@@ -276,16 +277,16 @@ fn contrast_of<'doc>(
         if doc.nodes[id].mixes_colors() {
             return Contrast::Unclear;
         }
-        let Some(frame) = parent else { break };
-        if frame.picture.is_some() && !are_opaque(&pairs) {
+        let Some(holder) = parent else { break };
+        if holder.has_picture() && !are_opaque(&pairs) {
             return Contrast::Unclear;
         }
-        if let Some(fill) = frame
-            .fill
-            .as_ref()
+        if let Some(fill) = holder
+            .surface()
+            .and_then(|own| own.fill)
             .filter(|fill| doc.colors(fill).any(shows) && !are_opaque(&pairs))
         {
-            if !doc.area(&frame.id, drawing).is_some_and(|area| area.contains(words)) {
+            if !doc.area(holder.id(), drawing).is_some_and(|area| area.contains(words)) {
                 return Contrast::Unclear;
             }
             pairs = put_under(&pairs, &doc.colors(fill).map(Paint::new).collect::<Vec<_>>());
@@ -294,11 +295,11 @@ fn contrast_of<'doc>(
             }
         }
         for Pair { front, behind } in &mut pairs {
-            (*front, *behind) = (front.faded(frame.opacity.get()), behind.faded(frame.opacity.get()));
+            (*front, *behind) = (front.faded(holder.opacity()), behind.faded(holder.opacity()));
         }
-        id = &frame.id;
+        id = holder.id();
         // Glass spreads what is next to the words under them.
-        words = words.blurred(frame.glass.get());
+        words = words.blurred(holder.glass());
     }
     if !are_opaque(&pairs) {
         return Contrast::Unclear;
@@ -357,7 +358,7 @@ pub(crate) fn contrast_on_picture<'doc>(
     let changed = |node: &Node| node.mixes_colors() || node.is_tilted();
     // A frame that can be seen through fades the words together with what is behind them in it. Only the result is in the
     // pixels, and not how much of it is the frame.
-    let unclear = |frame: &FrameNode| frame.opacity.get() < 1.0 || changed(&doc.nodes[&frame.id]);
+    let unclear = |holder: &Node| holder.opacity() < 1.0 || changed(holder);
     if pixels.is_empty() || changed(&doc.nodes[&text.id]) || layers.around(&text.id).any(unclear) {
         return OnPicture::Unclear;
     }

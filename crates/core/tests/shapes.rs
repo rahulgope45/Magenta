@@ -23,7 +23,7 @@ fn nothing_goes_into_a_shape_or_a_line() {
     for (id, kind) in [("box", "shape"), ("line", "line")] {
         let error = edit(&doc, json!([{ "op": "move", "id": "other", "parent": id }])).expect_err("holds nothing");
         assert!(
-            error.contains(&format!("\"{id}\" is a {kind}; only frames have children")),
+            error.contains(&format!("\"{id}\" is a {kind}; only frames and groups have children")),
             "{error}"
         );
     }
@@ -81,5 +81,5 @@ fn a_design_of_version_6_still_opens() {
     let old = r##"{ "version": 6, "name": "T", "tokens": {}, "textStyles": {}, "roots": ["a"], "nodes": { "a": { "type": "frame", "id": "a", "name": "A" } } }"##;
     let doc = Doc::from_json(old).expect("opens");
     assert!(doc.contains("a"));
-    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 7);
+    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 8);
 }

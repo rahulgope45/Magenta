@@ -3,7 +3,7 @@ import type { Branch, Tree } from './tree.ts'
 
 /** One line of the layer list. `open` is null for a layer with nothing in it. */
 export type Line = { branch: Branch; depth: number; open: boolean | null }
-export type Icon = 'frame' | 'row' | 'column' | 'text' | 'vector' | 'rectangle' | 'ellipse' | 'line' | 'arrow'
+export type Icon = 'frame' | 'group' | 'row' | 'column' | 'text' | 'vector' | 'rectangle' | 'ellipse' | 'line' | 'arrow'
 
 /** What a layer is. For a frame, how it lays out what is in it. */
 export const icon = (node: Node): Icon => {

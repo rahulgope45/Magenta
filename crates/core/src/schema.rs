@@ -44,6 +44,10 @@ mod tests {
                 node["viewBox"] = json!([0, 0, 1, 1]);
                 node["path"] = json!("M0 0");
             }
+            "group" => {
+                node["w"] = json!(10);
+                node["h"] = json!(10);
+            }
             _ => {}
         }
         node.as_object().expect("an object").clone()
@@ -58,7 +62,7 @@ mod tests {
     #[test]
     fn nodes_have_the_properties_defaults_and_words_of_the_format() {
         let schema = schema();
-        for kind in ["frame", "shape", "line", "text", "vector"] {
+        for kind in ["frame", "group", "shape", "line", "text", "vector"] {
             let described = &schema["$defs"][kind];
             let node: Node = serde_json::from_value(Value::Object(smallest(kind))).expect("valid");
             // A new node has no children yet: they come in operations of their own.
@@ -224,6 +228,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 12_500, "{length} characters");
+        assert!(length < 13_500, "{length} characters");
     }
 }

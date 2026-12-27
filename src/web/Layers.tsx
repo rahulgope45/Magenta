@@ -7,6 +7,7 @@ import { isUndo, undoTyping } from './typing.ts'
 /** Lines in a box of 14 by 14. */
 export const ICONS: Record<Icon, string> = {
   frame: 'M2.5 2.5h9v9h-9z',
+  group: 'M2.5 5V2.5H5M9 2.5h2.5V5M11.5 9v2.5H9M5 11.5H2.5V9M5 5h4v4H5z',
   row: 'M2.5 2.5h3v9h-3zM8.5 2.5h3v9h-3z',
   column: 'M2.5 2.5h9v3h-9zM2.5 8.5h9v3h-9z',
   text: 'M3 4.5v-2h8v2M7 2.5v9M5.5 11.5h3',

@@ -37,7 +37,7 @@ pub enum Op {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Create {
-    /// A frame, or null for the top level.
+    /// A frame or a group, or null for the top level.
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     pub(crate) parent: Option<Id>,
@@ -64,7 +64,7 @@ pub struct Update {
 #[serde(deny_unknown_fields)]
 pub struct Move {
     pub(crate) id: Id,
-    /// A frame, or null for the top level.
+    /// A frame or a group, or null for the top level.
     #[serde(deserialize_with = "required")]
     pub(crate) parent: Option<Id>,
     /// The place among its new siblings, not counting itself; last when left out.
@@ -198,9 +198,25 @@ pub fn apply_ops(doc: &Doc, ops: &[Op]) -> Result<Doc, EditError> {
             message,
         })?;
     }
+    drop_emptied_groups(doc, &mut next);
     next.check_depth().map_err(EditError::Batch)?;
     next.check_shared()?;
     Ok(next)
+}
+
+/// A group goes with the last layer in it. One that was empty before stays: an agent may fill it in its next call.
+fn drop_emptied_groups(before: &Doc, doc: &mut Doc) {
+    let had_children = |id: &Id| before.nodes.get(id).is_some_and(|node| !node.children().is_empty());
+    // Again after each one, because the group around it can be empty then.
+    while let Some(id) = doc
+        .nodes
+        .iter()
+        .find(|(id, node)| matches!(***node, Node::Group(_)) && node.children().is_empty() && had_children(id))
+        .map(|(id, _)| id.clone())
+    {
+        detach(doc, &id);
+        doc.nodes.remove(&id);
+    }
 }
 
 fn apply(doc: &mut Doc, op: &Op) -> Result<(), String> {
@@ -363,12 +379,9 @@ fn siblings<'a>(doc: &'a mut Doc, parent: Option<&Id>) -> Result<&'a mut Vec<Id>
         .get_mut(parent)
         .ok_or_else(|| format!("No node \"{parent}\""))?;
     let kind = node.kind();
-    match Arc::make_mut(node) {
-        Node::Frame(frame) => Ok(&mut frame.children),
-        Node::Text(_) | Node::Vector(_) | Node::Shape(_) | Node::Line(_) => {
-            Err(format!("\"{parent}\" is a {kind}; only frames have children"))
-        }
-    }
+    Arc::make_mut(node)
+        .children_mut()
+        .ok_or_else(|| format!("\"{parent}\" is a {kind}; only frames and groups have children"))
 }
 
 /// Puts the id at the index. Past the end means last.
@@ -383,9 +396,9 @@ fn detach(doc: &mut Doc, id: &Id) {
     for node in doc.nodes.values_mut() {
         // Looked at first, so that nodes which do not change stay shared with older documents.
         if node.children().contains(id)
-            && let Node::Frame(frame) = Arc::make_mut(node)
+            && let Some(children) = Arc::make_mut(node).children_mut()
         {
-            frame.children.retain(|child| child != id);
+            children.retain(|child| child != id);
         }
     }
 }

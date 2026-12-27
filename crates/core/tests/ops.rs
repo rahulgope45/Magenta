@@ -154,7 +154,7 @@ fn create_refuses_bad_ids_and_parents() {
     assert!(refused(&card(), create(Value::Null, frame("card"))).contains("already exists"));
     assert!(
         refused(&card(), create(json!("title"), frame("a")))
-            .contains(r#""title" is a text; only frames have children"#)
+            .contains(r#""title" is a text; only frames and groups have children"#)
     );
     assert!(refused(&card(), create(json!("nope"), frame("a"))).contains(r#"No node "nope""#));
     let mut parent = frame("a");

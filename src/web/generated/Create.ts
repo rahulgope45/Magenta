@@ -6,7 +6,7 @@ import type { Node } from "./Node.ts";
  */
 export type Create = { 
 /**
- * A frame, or null for the top level.
+ * A frame or a group, or null for the top level.
  */
 parent?: string | null, 
 /**
