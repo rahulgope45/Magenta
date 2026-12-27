@@ -1,5 +1,7 @@
 import { around, type Box, type Point } from './drag.ts'
-import type { Tree } from './tree.ts'
+import type { Node } from './generated/Node.ts'
+import type { Op } from './generated/Op.ts'
+import { applied, layoutAround, type Branch, type Preview, type Tree } from './tree.ts'
 
 /** The groups and frames around a layer, from the inside out. */
 function* outside(tree: Tree, id: string | null): Generator<string> {
@@ -27,4 +29,128 @@ export function bounds(parts: Part[]): Box | null {
   const corners = parts.flatMap(({ x, y, w, h, rotation, middle }) => [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([x, y]) => around({ x: x!, y: y! }, middle, rotation)))
   const xs = corners.map(({ x }) => x), ys = corners.map(({ y }) => y), x = Math.min(...xs), y = Math.min(...ys)
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
+}
+
+/** Where a layer is on the canvas, as if it was upright, and how far it is turned with all that is around it. */
+export type Where = (id: string) => Box & { angle: number }
+
+const ZERO = { x: 0, y: 0 }
+const hundredth = (n: number) => Math.round(n * 100) / 100 + 0
+const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
+/** Rounded, because what is measured has a few thousandths too much. */
+const rounded = ({ x, y, w, h }: Box): Box => ({ x: hundredth(x), y: hundredth(y), w: hundredth(w), h: hundredth(h) })
+/** What a layer needs in another frame, or on the canvas, to stay where it is. */
+function moved(where: Where, id: string, parent: string | null): Box & { rotation: number } {
+  const at = where(id), home = parent ? where(parent) : { x: 0, y: 0, w: 0, h: 0, angle: 0 }, { x, y } = around(middle(at), middle(home), -home.angle)
+  // From -179 to 180.
+  const turn = hundredth(at.angle - home.angle), rotation = 180 - (((180 - turn) % 360) + 360) % 360
+  return { x: x - at.w / 2 - home.x, y: y - at.h / 2 - home.y, w: at.w, h: at.h, rotation: hundredth(rotation) }
+}
+/** Gives a layer these properties, if it does not have them. In a group nothing fills what is around it. */
+function changed(node: Node, { w, h, ...props }: Box & { rotation: number }): Op[] {
+  const all = { x: hundredth(props.x), y: hundredth(props.y), rotation: props.rotation, ...(node.w === 'fill' && { w: hundredth(w) }), ...('h' in node && node.h === 'fill' && { h: hundredth(h) }) }
+  const other = Object.entries(all).filter(([key, value]) => (node as Record<string, unknown>)[key] !== value)
+  return other.length ? [{ op: 'update', id: node.id, props: Object.fromEntries(other) }] : []
+}
+
+/** Puts layers in a new group, in the frame and at the place of the front one. */
+export function grouped(tree: Tree, ids: readonly string[], id: string, where: Where): Op[] {
+  const wanted = new Set(ids), order: string[] = []
+  const walk = (list: Branch[]) => { for (const { node, children } of list) { if (wanted.has(node.id)) order.push(node.id); walk(children) } }
+  walk(tree.roots)
+  const front = order.at(-1)
+  if (!front) return []
+  const parent = tree.parents.get(front) ?? null, list = parent ? tree.branches.get(parent)!.children : tree.roots
+  const at = order.map((one) => ({ id: one, ...moved(where, one, parent) })), { x, y, w, h } = rounded(bounds(at.map((one) => ({ ...one, middle: middle(one) })))!)
+  const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, children: [] }
+  return [
+    { op: 'create', parent, index: list.findIndex((branch) => branch.node.id === front) + 1, node },
+    ...at.flatMap((one, index): Op[] => [{ op: 'move', id: one.id, parent: id, index }, ...changed(tree.branches.get(one.id)!.node, { ...one, x: one.x - x, y: one.y - y })]),
+  ]
+}
+
+/** Takes groups apart. Also gives what is selected then: what was in them, and the other layers. */
+export function ungrouped(tree: Tree, ids: readonly string[], where: Where): { ops: Op[]; ids: string[] } {
+  const ops: Op[] = []
+  let now = tree
+  const left = ids.flatMap((id) => {
+    const { node, children } = tree.branches.get(id)!
+    if (node.type !== 'group') return [id]
+    const parent = tree.parents.get(id) ?? null, list = parent ? now.branches.get(parent)!.children : now.roots, place = list.findIndex((branch) => branch.node.id === id)
+    const own = children.flatMap(({ node: child }, i): Op[] => [
+      { op: 'move', id: child.id, parent, index: place + i }, ...changed(child, moved(where, child.id, parent)),
+      // As much of the look of the group as each of them can have.
+      ...(node.opacity !== 1 ? [{ op: 'update' as const, id: child.id, props: { opacity: hundredth(child.opacity * node.opacity) } }] : []),
+    ])
+    own.push({ op: 'delete', id })
+    ops.push(...own)
+    now = applied(now, own)
+    return children.map((child) => child.node.id)
+  })
+  return { ops, ids: left }
+}
+
+/** Whether one of them is a group or in one, at any depth. */
+export const inGroup = (tree: Tree, ids: readonly string[]): boolean => ids.some((id) => [id, ...outside(tree, id)].some((at) => tree.branches.get(at)?.node.type === 'group'))
+
+/** Gives a group another box, and stretches what is in it. The size of letters, corners and strokes stays the same. */
+export function stretched(tree: Tree, id: string, to: Partial<Box>, where: Where): Preview[] {
+  const { node, children } = tree.branches.get(id)!
+  if (node.type !== 'group' || !Object.keys(to).length) return []
+  const across = (to.w ?? node.w) / (node.w || 1), down = (to.h ?? node.h) / (node.h || 1)
+  return [{ id, props: to }, ...children.flatMap(({ node: child }): Preview[] => {
+    const angle = child.rotation * Math.PI / 180, [cos, sin] = [Math.cos(angle), Math.sin(angle)], size = where(child.id)
+    // Along its own sides, which can be turned.
+    const w = size.w * Math.hypot(cos * across, sin * down), h = size.h * Math.hypot(sin * across, cos * down)
+    // What is as large as its content stays so, except for a picture made of lines.
+    const wide = typeof child.w === 'number' || child.type === 'vector', high = 'h' in child && (typeof child.h === 'number' || child.type === 'vector')
+    const next = { w: wide ? hundredth(w) : size.w, h: high ? hundredth(h) : size.h }
+    const props = {
+      x: hundredth((child.x + size.w / 2) * across - next.w / 2), y: hundredth((child.y + size.h / 2) * down - next.h / 2),
+      ...(wide && { w: next.w }), ...(high && { h: next.h }),
+      ...(child.type === 'line' && child.rotation && { rotation: hundredth(Math.atan2(sin * down, cos * across) * 180 / Math.PI) }),
+    }
+    return child.type === 'group' ? stretched(tree, child.id, props, where) : [{ id: child.id, props }]
+  })]
+}
+
+/** Less than this, in pixels, is only the rounding. */
+const CLOSE = 0.02
+
+/** The operations, and those that make the groups around what they change fit again. Nothing moves on the canvas. */
+export function fitted(tree: Tree, ops: Op[], where: Where): Op[] {
+  const ids = ops.flatMap((op) => (op.op === 'create' ? [op.node.id] : 'id' in op ? [op.id] : []))
+  const homes = ops.flatMap((op) => ((op.op === 'create' || op.op === 'move') && op.parent ? [op.parent] : []))
+  if (!inGroup(tree, [...ids, ...homes])) return ops
+  const next = applied(tree, ops), groups = new Set<string>()
+  // A group that is in another one can also be off, and counts for it.
+  const add = (id: string) => { for (const { node } of next.branches.get(id)!.children) if (node.type === 'group') add(node.id); groups.add(id) }
+  for (const id of [...ids, ...homes, ...ids.flatMap((id) => [...outside(tree, id)])]) for (const at of [id, ...outside(next, id)]) if (next.branches.get(at)?.node.type === 'group') add(at)
+  type Place = { x: number; y: number; w: number; h: number }
+  const now = new Map<string, Place>()
+  const placeOf = (node: Node): Place => {
+    const known = now.get(node.id)
+    if (known) return known
+    const { x, y, w } = node, h = 'h' in node ? node.h : undefined, size = typeof w === 'number' && typeof h === 'number' ? { w, h } : where(node.id)
+    return { x, y, w: size.w, h: size.h }
+  }
+  // Sorted from the inside out: a group is added after those in it, but can be reached first from one of its own layers.
+  const depth = (id: string) => [...outside(next, id)].length
+  const more: Op[] = []
+  for (const id of [...groups].sort((a, b) => depth(b) - depth(a))) {
+    const { node, children } = next.branches.get(id)!, old = placeOf(node)
+    const box = bounds(children.map(({ node: child }) => { const at = placeOf(child); return { ...at, rotation: child.rotation, middle: middle(at) } }))
+    if (!box || Math.max(...[box.x, box.y, box.w - old.w, box.h - old.h].map(Math.abs)) < CLOSE) continue
+    const { x, y, w, h } = rounded(box)
+    for (const { node: child } of children) { const at = placeOf(child); now.set(child.id, { ...at, x: hundredth(at.x - x), y: hundredth(at.y - y) }) }
+    // It turns around its middle, which is another one now.
+    const from = middle({ ...old, x: 0, y: 0 }), off = around({ x: x + w / 2 - from.x, y: y + h / 2 - from.y }, ZERO, node.rotation)
+    now.set(id, { x: hundredth(old.x + from.x + off.x - w / 2), y: hundredth(old.y + from.y + off.y - h / 2), w, h })
+  }
+  for (const [id, at] of now) {
+    const { node } = next.branches.get(id)!, all = { ...(layoutAround(next, id) === 'none' && { x: at.x, y: at.y }), ...(groups.has(id) && { w: at.w, h: at.h }) }
+    const other = Object.entries(all).filter(([key, value]) => (node as unknown as Record<string, unknown>)[key] !== value)
+    if (other.length) more.push({ op: 'update', id, props: Object.fromEntries(other) })
+  }
+  return [...ops, ...more]
 }

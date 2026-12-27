@@ -2,6 +2,7 @@ import type { Place } from './draw.ts'
 import type { Layout } from './generated/Layout.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
+import type { Op } from './generated/Op.ts'
 import type { Styles, Tokens } from './token.ts'
 
 /** A node with the nodes inside it. The same object for as long as nothing in it changes. */
@@ -44,6 +45,26 @@ export function overlay(tree: Tree, preview: Preview | readonly Preview[] | null
     // Rust checks what is saved. A preview only has what the window itself made up.
     return replaced(now, branches, old, { ...old, node: { ...old.node, ...props } as Node })
   }, tree)
+}
+
+/**
+ * The tree as it will be after these operations, to know before that what else has to change with them. Rust does them
+ * for real: a property that goes back to its default stays here as it was.
+ */
+export function applied(tree: Tree, ops: readonly Op[]): Tree {
+  const names = (list: Branch[]) => list.map(({ node }) => node.id), roots = names(tree.roots)
+  const nodes = new Map([...tree.branches].map(([id, { node, children }]) => [id, 'children' in node ? { ...node, children: names(children) } : node]))
+  const listOf = (parent: string | null | undefined): string[] => { const node = parent ? nodes.get(parent) : null; return node && 'children' in node ? node.children : roots }
+  const holder = (id: string) => [roots, ...[...nodes.values()].map((node) => ('children' in node ? node.children : []))].find((list) => list.includes(id))
+  const leave = (id: string) => { const list = holder(id); list?.splice(list.indexOf(id), 1) }
+  const join = (id: string, parent: string | null | undefined, index: number | undefined) => { const list = listOf(parent); list.splice(index ?? list.length, 0, id) }
+  for (const op of ops) {
+    if (op.op === 'create') { nodes.set(op.node.id, 'children' in op.node ? { ...op.node, children: [] } : op.node); join(op.node.id, op.parent, op.index) }
+    else if (op.op === 'move') { leave(op.id); join(op.id, op.parent, op.index) }
+    else if (op.op === 'delete') leave(op.id)
+    else if (op.op === 'update') nodes.set(op.id, { ...nodes.get(op.id)!, ...Object.fromEntries(Object.entries(op.props as object).filter(([, value]) => value !== null)) } as Node)
+  }
+  return grow({ version: 8, name: '', tokens: tree.tokens, textStyles: tree.styles, roots, nodes: Object.fromEntries(nodes) } as Doc, tree)
 }
 
 /** The tree with the layers that are still being saved. What the design has already is drawn as it is there. */

@@ -100,8 +100,7 @@ const LINE: Table<LineNode> = {
   start: { kind: 'choice', label: 'Start', options: ENDS },
   end: { kind: 'choice', label: 'End', options: ENDS },
 }
-/** Its size follows from what is in it. */
-const GROUP: Table<GroupNode> = { ...ALL, w: { kind: 'shown', label: 'Width' }, h: { kind: 'shown', label: 'Height' } }
+const GROUP: Table<GroupNode> = { ...ALL, w: { kind: 'number', label: 'Width' }, h: { kind: 'number', label: 'Height' } }
 const TABLES: Record<Node['type'], Record<string, Field>> = { frame: FRAME, text: TEXT, vector: VECTOR, shape: SHAPE, line: LINE, group: GROUP }
 export const SHADOW: Record<keyof Shadow, Field> = {
   x: { kind: 'number', label: 'X' },
