@@ -3,7 +3,9 @@
 use crate::wire::{Reply, Request};
 use serde::de::DeserializeOwned;
 use std::{
-    env, fs,
+    env,
+    ffi::OsString,
+    fs,
     io::{self, BufRead, BufReader, ErrorKind, Read, Write},
     os::unix::{
         fs::{MetadataExt, PermissionsExt},
@@ -45,6 +47,7 @@ pub fn socket_path(folder: &Path) -> Result<PathBuf, String> {
             PathBuf::from(format!("/run/user/{}", user.uid()))
         }
     };
+    let runtime = shared_in(&runtime, env::var_os("FLATPAK_ID"));
     if runtime.is_dir() {
         Ok(path_in(&runtime, folder))
     } else {
@@ -52,6 +55,14 @@ pub fn socket_path(folder: &Path) -> Result<PathBuf, String> {
             "Agents cannot reach Magenta, because {} is not a folder. Set XDG_RUNTIME_DIR.",
             runtime.display()
         ))
+    }
+}
+
+/// In a Flatpak each program has a runtime folder of its own, except for this part of it.
+fn shared_in(runtime: &Path, flatpak: Option<OsString>) -> PathBuf {
+    match flatpak.filter(|id| !id.is_empty()) {
+        Some(id) => runtime.join("app").join(id),
+        None => runtime.to_owned(),
     }
 }
 
@@ -232,6 +243,15 @@ mod tests {
         let same = of(&link) == of(Path::new("/usr"));
         fs::remove_file(link).expect("cleans up");
         assert!(same, "the same folder through a link");
+    }
+
+    #[test]
+    fn a_flatpak_uses_the_folder_that_its_programs_share() {
+        let runtime = Path::new("/run/user/1");
+        let of = |id: Option<&str>| shared_in(runtime, id.map(OsString::from));
+        assert_eq!(of(Some("io.example.App")), Path::new("/run/user/1/app/io.example.App"));
+        assert_eq!(of(None), runtime);
+        assert_eq!(of(Some("")), runtime);
     }
 
     #[test]

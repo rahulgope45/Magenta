@@ -4,15 +4,15 @@
 #   docker build -t magenta-dev - < Dockerfile
 #   docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD:/magenta" -v magenta-cargo:/cargo-cache magenta-dev
 #
-# That runs all checks. Add "npm run package" at the end for a .deb in target/packages, or "bash" to look around.
+# That runs all checks. Add "npm run package" at the end for a .deb and a Flatpak in target/packages, or "bash" to look around.
 FROM node:24-bookworm-slim AS node
 FROM rust:1.100-slim-bookworm AS rust
 
 FROM ubuntu:22.04
-# The loader is for WebP photos, which a test opens.
+# The loader is for WebP photos, which a test opens. Flatpak looks at the icon with librsvg.
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    build-essential ca-certificates dpkg-dev git libwebkit2gtk-4.1-dev webp-pixbuf-loader \
+    build-essential ca-certificates dpkg-dev flatpak git librsvg2-common libwebkit2gtk-4.1-dev webp-pixbuf-loader \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local /usr/local
 COPY --from=rust /usr/local/rustup /usr/local/rustup

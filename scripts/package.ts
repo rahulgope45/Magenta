@@ -1,7 +1,7 @@
-// Makes packages that others can install. `npm run package` makes a .deb, in the image of the Dockerfile. With a folder, it
+// Makes packages that others can install. `npm run package` makes a .deb and a Flatpak, in the image of the Dockerfile. With a folder, it
 // only puts the files there as they are on a computer, which is what PKGBUILD does for Arch.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { menuEntry, programs } from './install.ts'
@@ -12,6 +12,13 @@ type Parts = { app: string, agent: string, icon: string, license: string }
 const PLACES = {
   app: '/usr/bin/magenta', agent: '/usr/bin/magenta-mcp', icon: '/usr/share/icons/hicolor/scalable/apps/magenta.svg', license: '/usr/share/licenses/magenta/LICENSE',
 }
+
+/** The id of the app, by which Flatpak and the desktop know it. */
+export const FLATPAK = 'io.github.rahulgope45.Magenta'
+/** The runtime with GTK and WebKit. Each GNOME version gets fixes for about a year, so this has to go up with them. */
+const GNOME = '51'
+/** All that it may reach. Other files come through the windows of the desktop. No network, because it needs none. */
+const ALLOWED = ['--socket=wayland', '--socket=fallback-x11', '--share=ipc', '--device=dri', '--filesystem=~/Magenta:create']
 
 /** Puts all files in a new or empty folder that stands for the whole computer. */
 export function layOut(parts: Parts, notices: string, root: string): void {
@@ -46,6 +53,38 @@ Description: Design app shared by you and your coding agent
  that you have open. Everything stays on your computer, as plain files.
 `
 
+/** Copies the files of a package into a folder that Flatpak can make a package of. `flatpak build-init` would want the whole SDK for it. */
+export function forFlatpak(root: string, to: string, architecture = 'x86_64'): void {
+  const files = join(to, 'files'), share = join(files, 'share')
+  cpSync(join(root, 'usr'), files, { recursive: true })
+  // Flatpak only shows the desktop what has the id as its name.
+  renameSync(join(share, 'icons/hicolor/scalable/apps/magenta.svg'), join(share, `icons/hicolor/scalable/apps/${FLATPAK}.svg`))
+  renameSync(join(share, 'licenses/magenta'), join(share, 'licenses', FLATPAK))
+  rmSync(join(share, 'applications/magenta.desktop'))
+  writeFileSync(join(share, `applications/${FLATPAK}.desktop`), menuEntry({ app: '/app/bin/magenta' }, FLATPAK), { mode: 0o644 })
+  const of = (name: string) => `org.gnome.${name}/${architecture}/${GNOME}`
+  writeFileSync(join(to, 'metadata'), `[Application]\nname=${FLATPAK}\nruntime=${of('Platform')}\nsdk=${of('Sdk')}\n`)
+}
+
+/** Makes a Flatpak of a folder with all files, and gives back its name. */
+function flatpak(root: string, version: string, to: string): string {
+  const work = mkdtempSync(join(tmpdir(), 'magenta-flatpak-'))
+  try {
+    const run = (...args: string[]) => execFileSync('flatpak', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+    const architecture = run('--default-arch').trim(), build = join(work, 'build'), repo = join(work, 'repo')
+    forFlatpak(root, build, architecture)
+    run('build-finish', build, '--command=magenta', ...ALLOWED)
+    // The sandbox is only for looking at the icon, which is our own, and there is none inside Docker.
+    run('build-export', '--disable-sandbox', repo, build, 'stable')
+    mkdirSync(to, { recursive: true })
+    const file = join(to, `magenta_${version}_${architecture}.flatpak`)
+    run('build-bundle', '--runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo', repo, file, FLATPAK, 'stable')
+    return file
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+}
+
 /** Makes a .deb of a folder with all files, and gives back its name. */
 function deb(root: string, version: string, to: string): string {
   const work = mkdtempSync(join(tmpdir(), 'magenta-deb-'))
@@ -78,10 +117,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   try {
     const parts = { ...programs(readFileSync(0, 'utf8')), icon: join(project, 'assets/icon/magenta.svg'), license: join(project, 'LICENSE') }
     layOut(parts, thirdParty(project), root)
-    console.log(folder ? `The files are in ${root}.` : `Made ${deb(root, version, join(project, 'target/packages'))}`)
+    if (folder) console.log(`The files are in ${root}.`)
+    // The .deb comes last, because it adds files of its own.
+    else for (const make of [flatpak, deb]) console.log(`Made ${make(root, version, join(project, 'target/packages'))}`)
   } catch (error) {
-    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT' && /dpkg/.test(String((error as NodeJS.ErrnoException).path))
-    console.error(missing ? 'A .deb can only be made on Debian or Ubuntu. Run this in the image of the Dockerfile, as it says at its top.' : error instanceof Error ? error.message : error)
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT' && /dpkg|flatpak/.test(String((error as NodeJS.ErrnoException).path))
+    console.error(missing ? 'This needs flatpak and the tools of Debian or Ubuntu. Run it in the image of the Dockerfile, as it says at its top.' : error instanceof Error ? error.message : error)
     process.exitCode = 1
   } finally {
     if (!folder) rmSync(root, { recursive: true, force: true })

@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { control, layOut } from './package.ts'
+import { control, FLATPAK, forFlatpak, layOut } from './package.ts'
 
 function laidOut() {
   const from = mkdtempSync(join(tmpdir(), 'magenta-package-')), root = join(from, 'root')
@@ -36,6 +36,22 @@ test('a folder with other files in it stays as it is', () => {
   assert.throws(() => layOut({ app: own, agent: own, icon: own, license: own }, '', root), /is not empty. Give a new folder/)
   assert.deepEqual(readdirSync(root).sort(), ['own.sh', 'private'])
   for (const path of [own, folder]) assert.equal(statSync(path).mode & 0o777, 0o700, path)
+})
+test('a Flatpak has the same files, with its id as the name of the entry and the icon', () => {
+  const root = laidOut(), to = mkdtempSync(join(tmpdir(), 'magenta-package-'))
+  forFlatpak(root, to)
+  assert.deepEqual(files(to), [
+    '/files/bin/magenta', '/files/bin/magenta-mcp', `/files/share/applications/${FLATPAK}.desktop`, `/files/share/icons/hicolor/scalable/apps/${FLATPAK}.svg`,
+    `/files/share/licenses/${FLATPAK}/LICENSE`, `/files/share/licenses/${FLATPAK}/THIRD-PARTY`, '/metadata',
+  ])
+  assert.equal(statSync(join(to, 'files/bin/magenta-mcp')).mode & 0o777, 0o755)
+  const entry = readFileSync(join(to, `files/share/applications/${FLATPAK}.desktop`), 'utf8')
+  for (const line of ['Exec="/app/bin/magenta"', `Icon=${FLATPAK}`, 'StartupWMClass=magenta']) assert.ok(entry.split('\n').includes(line), line)
+  assert.match(readFileSync(join(to, 'metadata'), 'utf8'), /^\[Application\]\nname=(.+)\nruntime=org\.gnome\.Platform\/x86_64\/\d+\nsdk=org\.gnome\.Sdk\/x86_64\/\d+\n$/)
+  assert.equal(files(root).length, 6, 'the .deb is made of the same folder')
+})
+test('the id of the Flatpak is the one of the app', () => {
+  assert.equal(FLATPAK, JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')).identifier)
 })
 test('the .deb says what it is and what it needs', () => {
   const text = control({ version: '1.2.3', architecture: 'amd64', depends: 'libc6 (>= 2.34), libgtk-3-0', size: 2_049 })

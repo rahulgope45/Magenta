@@ -2,6 +2,7 @@
 
 use crate::{
     Closing, MAIN,
+    export::in_flatpak,
     look::Look,
     pictures,
     state::{Current, State},
@@ -21,6 +22,10 @@ use webkit2gtk::gio::{self, Cancellable, prelude::FileExt};
 
 /// Tells the window to ask for the design again. Carries no data: Tauri's events are for small messages.
 const CHANGED: &str = "design-changed";
+
+/// A file manager gives only the path of a file that is dropped, and a Flatpak cannot follow it.
+const NOT_IN_REACH: &str = "As a Flatpak, Magenta cannot read files that are dropped on it from outside ~/Magenta. \
+    Choose the photo with Image in the bar below, or copy and paste it.";
 
 type Shared<'a> = Managed<'a, Mutex<State>>;
 
@@ -149,6 +154,9 @@ pub fn redo(app: AppHandle, state: Shared<'_>) -> Result<(), String> {
 /// Keeps a photo that was dropped on the window. A large one takes half a second, and edits go on meanwhile.
 #[tauri::command(async)]
 pub fn keep_picture(pictures: Managed<'_, Arc<Pictures>>, path: PathBuf) -> Result<String, String> {
+    if in_flatpak() && !path.exists() {
+        return Err(NOT_IN_REACH.into());
+    }
     pictures::keep_file(&pictures, &path)
 }
 
