@@ -321,6 +321,19 @@ See [canvas](features/canvas.md#scaling) and the [plan](plans/10i-zoom-and-scale
 | 60 frames a second with 500 layers | Not reached while a screen with 501 layers is scaled, all of which change: median 21 ms, 90% within 25 ms, in a hidden desktop without graphics card |
 | Memory | No change: 373 MB with 500 layers and 377 MB before, measured in the same way, one run of each. Zooming to 5% or 3,200% adds nothing |
 
+## 40. Flatpak and AppImage (2026-12-28)
+See [install](features/install.md) and the [plan](plans/10j-flatpak.md).
+
+- **The Flatpak reaches only `~/Magenta`** and what the user chooses in the windows of the desktop. No network, because Magenta needs none. The price: a photo dropped from another folder cannot be read, and Magenta says so.
+- **Made with `flatpak` alone,** from the same programs as the `.deb`. `flatpak-builder` would build everything a second time. Flathub will want that, but it is for later.
+- **The AppImage stays, because its windows are not blank:** not here on Wayland and X11, and not in a clean Fedora. It is the last choice in the README, because it brings its own WebKit, which gets no fixes until the next version of Magenta.
+
+| | Size | Memory with 500 layers |
+|---|---|---|
+| `.deb` | 3.8 MB | 373 MB |
+| Flatpak | 3.7 MB, and 1.1 GB of GNOME that apps share | 360 MB |
+| AppImage | 83 MB | Not measured |
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

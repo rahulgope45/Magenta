@@ -34,6 +34,8 @@ Magenta is then in your app menu. The package brings in all it needs. The same c
 
 **The Flatpak** gets a part of GNOME from [Flathub](https://flathub.org), about 1.1 GB that all such apps share. It runs shut in: it reaches only `~/Magenta` and the files that you choose. So a photo dropped on it from another folder does not work. Use Image in the bar, or paste it.
 
+**The AppImage** is for when none of these work. It is one file that needs no installing: allow it to run with `chmod +x magenta_*.AppImage`, and start it. It is larger, is not in your app menu, and only gets fixes for the parts of the system in it with a new version of Magenta.
+
 If you installed Magenta from this folder before, run `npm run uninstall-app` first. Otherwise you have two, and the old one can hide the new one. If Claude Code was connected to it, also run `claude mcp remove --scope user magenta`, and [connect it again](#let-claude-code-draw) after installing the package.
 
 | System | Does it work? |
@@ -97,6 +99,12 @@ If you installed it from this folder, it is `"$HOME/.local/bin/magenta-mcp"` ins
 
 ```sh
 claude mcp add --transport stdio --scope user magenta -- flatpak run --command=magenta-mcp io.github.rahulgope45.Magenta
+```
+
+For the AppImage, with the folder where you keep it:
+
+```sh
+claude mcp add --transport stdio --scope user magenta -- "$HOME/Downloads/magenta_0.1.0_x86_64.AppImage" magenta-mcp
 ```
 
 Open a design in Magenta, then ask Claude Code for something, for example:

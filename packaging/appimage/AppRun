@@ -1,0 +1,14 @@
+#!/bin/bash
+# What an AppImage starts: Magenta, or with "magenta-mcp" the program for Claude Code, which cannot reach into it.
+set -e
+here=$(dirname "$(readlink -f "$0")")
+if [ "$1" = magenta-mcp ]; then exec "$here/usr/bin/magenta-mcp"; fi
+
+# The GTK plugin only allows X11, because others saw crashes on Wayland. This also works where there is no X11.
+chosen=${GDK_BACKEND:-x11,wayland}
+export APPDIR=$here
+source "$here/apprun-hooks/linuxdeploy-plugin-gtk.sh"
+export GDK_BACKEND=$chosen
+# WebKit looks for its other programs from here: see `appImage` in scripts/package.ts.
+cd "$here/usr"
+exec "$here/usr/bin/magenta" "$@"

@@ -1,6 +1,6 @@
 # 10J Flatpak and AppImage
 
-**State:** starts after [10I](10i-zoom-and-scale.md), in the same pull request.
+**State:** built on 2026-12-28, in the same pull request as [10I](10i-zoom-and-scale.md). `flatpak-builder` was not needed. A real Fedora is still to try.
 
 **Goal:** people can install Magenta on systems without a package of their own, such as Fedora.
 

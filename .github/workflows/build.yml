@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   ubuntu:
-    name: Checks, .deb and Flatpak
+    name: Checks, .deb, Flatpak and AppImage
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -26,12 +26,14 @@ jobs:
         run: docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/magenta" -v magenta-cargo:/cargo-cache magenta-dev
       - name: The TypeScript types are the ones that Rust writes
         run: git diff --exit-code
-      - name: Make the .deb and the Flatpak
+      - name: Make the packages
         run: docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/magenta" -v magenta-cargo:/cargo-cache magenta-dev npm run package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: deb, path: target/packages/*.deb, if-no-files-found: error }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: flatpak, path: target/packages/*.flatpak, if-no-files-found: error }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: appimage, path: target/packages/*.AppImage, if-no-files-found: error }
 
   arch:
     name: Arch package

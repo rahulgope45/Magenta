@@ -28,7 +28,7 @@ Update this when a stage or feature changes state.
 | 10G Drawing and handling: arrow keys, copying, snapping, pencil and brush | Built: [results](decisions.md#37-drawing-and-handling-2026-12-28), the user still tries it, [plan](plans/10g-handling.md) |
 | 10H Sharing Magenta: a Dockerfile for contributors, and packages | Built: [results](decisions.md#38-packages-2026-12-28), a real Ubuntu or Mint is still to try, [plan](plans/10h-sharing.md) |
 | 10I Zoom and scale | Built: [results](decisions.md#39-zoom-and-scale-2026-12-28), the user still tries it, [plan](plans/10i-zoom-and-scale.md) |
-| 10J Flatpak and AppImage | Started: [plan](plans/10j-flatpak.md) |
+| 10J Flatpak and AppImage | Built: [results](decisions.md#40-flatpak-and-appimage-2026-12-28), a real Fedora is still to try, [plan](plans/10j-flatpak.md) |
 | 11 Components (was 8B) | Planned |
 | 12 Export and install | Started: Magenta installs into the app menu of this computer, exports (10D), and has packages (10H) |
 
