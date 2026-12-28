@@ -27,9 +27,14 @@ Get the package for your system from the [Releases page](https://github.com/rahu
 ```sh
 sudo apt install ./magenta_*_amd64.deb            # Ubuntu, Linux Mint
 sudo pacman -U magenta-*-x86_64.pkg.tar.zst       # Arch, CachyOS
+flatpak install --user ./magenta_*.flatpak        # Fedora and others with Flatpak
 ```
 
-Magenta is then in your app menu. The package brings in all it needs. The same command with a newer package updates it, and `sudo apt remove magenta` or `sudo pacman -R magenta` removes it. Your designs stay.
+Magenta is then in your app menu. The package brings in all it needs. The same command with a newer package updates it, and `sudo apt remove magenta`, `sudo pacman -R magenta` or `flatpak uninstall --user io.github.rahulgope45.Magenta` removes it. Your designs stay.
+
+**The Flatpak** gets a part of GNOME from [Flathub](https://flathub.org), about 1.1 GB that all such apps share. It runs shut in: it reaches only `~/Magenta` and the files that you choose. So a photo dropped on it from another folder does not work. Use Image in the bar, or paste it.
+
+**The AppImage** is for when none of these work. It is one file that needs no installing: allow it to run with `chmod +x magenta_*.AppImage`, and start it. It is larger, is not in your app menu, and only gets fixes for the parts of the system in it with a new version of Magenta.
 
 If you installed Magenta from this folder before, run `npm run uninstall-app` first. Otherwise you have two, and the old one can hide the new one. If Claude Code was connected to it, also run `claude mcp remove --scope user magenta`, and [connect it again](#let-claude-code-draw) after installing the package.
 
@@ -38,7 +43,7 @@ If you installed Magenta from this folder before, run `npm run uninstall-app` fi
 | Arch, CachyOS and similar | Yes, tested on CachyOS |
 | Ubuntu 22.04 and 24.04 | Yes in tests without a screen. Nobody has tried it on a real desktop yet |
 | Linux Mint 21 and 22, newer Ubuntu | It should, because they are close to those two. Not tried |
-| Fedora | Probably. Not tried, and there is no package yet |
+| Fedora and others with Flatpak | The Flatpak works in tests on CachyOS. Nobody has tried it on a real Fedora yet |
 | Older systems, such as Ubuntu 20.04 | No, their libraries are too old |
 | Computers with an ARM processor | Not tried, and there is no package yet |
 
@@ -90,7 +95,17 @@ Connect it once, after installing Magenta:
 claude mcp add --transport stdio --scope user magenta -- /usr/bin/magenta-mcp
 ```
 
-If you installed it from this folder, it is `"$HOME/.local/bin/magenta-mcp"` instead.
+If you installed it from this folder, it is `"$HOME/.local/bin/magenta-mcp"` instead. For the Flatpak:
+
+```sh
+claude mcp add --transport stdio --scope user magenta -- flatpak run --command=magenta-mcp io.github.rahulgope45.Magenta
+```
+
+For the AppImage, with the folder where you keep it:
+
+```sh
+claude mcp add --transport stdio --scope user magenta -- "$HOME/Downloads/magenta_0.1.0_x86_64.AppImage" magenta-mcp
+```
 
 Open a design in Magenta, then ask Claude Code for something, for example:
 
@@ -117,7 +132,7 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 - Click a layer to select it. Hold Shift to select more, or drag a box around them from an empty spot.
 - Press Ctrl+G to group what is selected, so that it moves and resizes as one. Double-click a group to reach a layer in it, and press Ctrl+Shift+G to take it apart.
 - Drag it to move it. In a row or column, dragging changes the order.
-- Drag its handles to resize it.
+- Drag its handles to resize it. With the Scale tool (K) everything in it grows along: letters, corners, strokes and spacing.
 - Double-click a text to edit it. Ctrl+Enter or a click elsewhere saves.
 - Select a word or a letter in it to give only that another font, weight, slant or color, in the panel on the right.
 
@@ -130,8 +145,11 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 
 | Keys | |
 |---|---|
-| Scroll, Ctrl+scroll | Pan, zoom |
-| V, F, T, I | Select, frame, text, image |
+| Scroll, Space+drag, middle button | Move the canvas |
+| Ctrl+scroll, Ctrl + and Ctrl − | Zoom |
+| Ctrl+0, Shift+1, Shift+2 | 100%, show everything, show the selection |
+| Shift+R | Show or hide the rulers |
+| V, K, F, T, I | Select, scale, frame, text, image |
 | R, O, L, A | Rectangle, ellipse, line, arrow. Hold Shift for a square, a circle or a straight line |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo: the last 200 changes, until you close the design |
 | Ctrl+G, Ctrl+Shift+G | Group, take a group apart |

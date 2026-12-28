@@ -32,7 +32,7 @@ export function places(home: string, data = ''): Places {
 }
 
 /** The whole path, because a desktop does not always look in ~/.local/bin. */
-export function menuEntry(to: Pick<Places, 'app'>): string {
+export function menuEntry(to: Pick<Places, 'app'>, icon = 'magenta'): string {
   const text = (value: string) => value.replaceAll('\\', '\\\\')
   const argument = (value: string) => `"${value.replace(/["`$\\]/g, '\\$&').replaceAll('%', '%%')}"`
   // GNOME does not turn %% back into % in the name of the program, only in what comes after it.
@@ -44,7 +44,7 @@ GenericName=Design App
 Comment=Draw together with your coding agent
 Exec=${start}${text(argument(to.app))}
 TryExec=${text(to.app)}
-Icon=magenta
+Icon=${icon}
 Categories=Graphics;
 Keywords=design;draw;ui;agent;
 StartupWMClass=magenta

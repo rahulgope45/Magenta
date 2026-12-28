@@ -10,12 +10,41 @@ A **frame** is a screen, a card or any other box that holds layers. A **page** i
 - Shadows, and six fonts included: see `src/web/fonts.css`
 - Frames can be glass, which blurs what is behind them, and can be cut to a shape that stretches with them. A shape comes from an agent; the side panel can only take it away
 - Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is at the top level, or has opacity, blur, blending or rotation itself
-- Pan (scroll), zoom (Ctrl+scroll)
+- Moving, zooming and scaling, as follows
 - Selecting one or several layers, and grouping them, as follows
 - Pages and a layer list, as follows
 - Photos in frames, as follows
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z)
 - Editing by hand, as follows
+
+## Moving and zooming
+- **Move the canvas** by scrolling, by dragging with Space held down, or by dragging with the middle mouse button. The last two work with every tool.
+- **Zoom** with Ctrl+scroll, around the pointer, or with the keys. The percentage at the top opens a menu with the same.
+
+| Key | What it does |
+|---|---|
+| Ctrl +, Ctrl − | To the next round size, around what is selected if it is in view, or else around the middle |
+| Ctrl+0 | 100% |
+| Shift+1, Shift+2 | Shows everything on the page, or what is selected, at 800% at most |
+
+- From 5% to 3,200%. The keys do nothing while someone types.
+
+## Rulers
+Along the top and the left, to line things up. Their numbers and lines get finer when zooming in and rounder when zooming out.
+
+- They count from the frame at the top level that the selected layers are in, or else from the canvas. A turned frame does not count, because it is not level.
+- They mark where the selection starts and ends, also while it is dragged.
+- Shift+R or the zoom menu hides and shows them. Magenta remembers that for all designs.
+
+## Scaling
+Resizing changes the box, and letters, corners and strokes keep their size. **The Scale tool (K)** makes all of it larger or smaller together, always in proportion.
+
+- Drag a handle: the other side stays where it is, or the middle with Alt. Or type a size such as `2` or `50%` in the side panel, which goes around the middle.
+- It works on one layer, several, groups and whole screens, and is one undo step. A press selects and drags as with Select.
+- Places, sizes, letters, corners, strokes, shadows, blur, glass, padding and gaps go along. Blur stops at 200 and glass at 100, the most that a layer can have.
+- **A size from a token or a text style** becomes a plain number in the scaled layer, because others use the token too. Colors keep their token.
+- `hug` stays, and so does `fill` in what is scaled. In a row or column the others make room.
+- It does not snap. A text can break its lines in another place, because letters are not exactly in proportion: 1 of 144 did in a test with all fonts.
 
 ## Drawing
 The bar at the bottom of the canvas has the tools. After each use Magenta goes back to Select, with the new layer selected. The pencil and the brush stay on instead.
@@ -23,6 +52,7 @@ The bar at the bottom of the canvas has the tools. After each use Magenta goes b
 | Tool | Key | What it does |
 |---|---|---|
 | Select | V | As described under editing by hand |
+| Scale | K | As described under scaling |
 | Frame | F | Drag a screen, or a box that holds other layers. **Double-click** for another frame as large as the one you work in, to the right of all others. The arrow next to it has ready sizes. The canvas moves to show the new one |
 | Rectangle, ellipse | R, O | Drag. Shift keeps a square or a circle |
 | Line, arrow | L, A | Drag. Shift keeps it straight or diagonal |
@@ -143,8 +173,8 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. `Toolbar.tsx` has the tools, `draw.ts` what they make and `arrow.ts` the outline of an arrow; a new layer is a preview with a `place` until it is saved (`tree.ts`). `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. `Pages.tsx` has the pages and `pages.ts` its rules; a tree is always one page, and the canvas is made anew for each. `several.ts` has the rules for selecting, and `group.ts` those for groups: `fitted` adds to a change what makes the groups around it fit. `drop.ts` has those for another frame, `copy.ts` those for copies, `snap.ts` those for what sticks and `nudge.ts` those for the arrow keys. `pen.ts` makes a layer of what the hand drew, and `Pen.tsx` has its color and size. Over one, the canvas shows copies of what is dragged and hides the layers themselves, because in their own frame they could be cut off. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+Code: `src/web`. `Toolbar.tsx` has the tools, `draw.ts` what they make and `arrow.ts` the outline of an arrow; a new layer is a preview with a `place` until it is saved (`tree.ts`). `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. `Pages.tsx` has the pages and `pages.ts` its rules; a tree is always one page, and the canvas is made anew for each. `several.ts` has the rules for selecting, and `group.ts` those for groups: `fitted` adds to a change what makes the groups around it fit. `drop.ts` has those for another frame, `copy.ts` those for copies, `snap.ts` those for what sticks, `zoom.ts` those for the canvas, `ruler.ts` the rulers, `scale.ts` those for the Scale tool and `nudge.ts` those for the arrow keys. `pen.ts` makes a layer of what the hand drew, and `Pen.tsx` has its color and size. Over one, the canvas shows copies of what is dragged and hides the layers themselves, because in their own frame they could be cut off. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
 
 Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 
-Tried in WebKitGTK 2.54: the clipboard keeps data of a kind of our own (`application/x-magenta`) next to plain words, also between two designs. A `textarea` with `field-sizing: content` takes the place of a text at exactly the same size, and grows with it. Pressing a button or the canvas takes the focus out of a field. A captured pointer keeps sending moves outside the canvas. Reading where a layer is after moving another one makes WebKit work out the whole layout again, so with many outlines all are measured first: 17 ms a frame instead of 74 with 400 layers. A hidden `<input type="file">` opens the file chooser of the desktop, but not while WebDriver controls the window.
+Tried in WebKitGTK 2.54: the clipboard keeps data of a kind of our own (`application/x-magenta`) next to plain words, also between two designs. A `textarea` with `field-sizing: content` takes the place of a text at exactly the same size, and grows with it. Pressing a button or the canvas takes the focus out of a field. A captured pointer keeps sending moves outside the canvas. WebDriver lets go of the wrong button after a press with the middle one, so that was tried with input from `org.gnome.Mutter.RemoteDesktop`. Reading where a layer is after moving another one makes WebKit work out the whole layout again, so with many outlines all are measured first: 17 ms a frame instead of 74 with 400 layers. A hidden `<input type="file">` opens the file chooser of the desktop, but not while WebDriver controls the window.

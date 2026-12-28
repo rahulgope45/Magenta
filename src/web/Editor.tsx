@@ -12,7 +12,7 @@ import type { Node } from './generated/Node.ts'
 import type { GroupNode } from './generated/GroupNode.ts'
 import type { Move } from './generated/Move.ts'
 import type { Op } from './generated/Op.ts'
-import { affects, fitted, grouped, snug, stretched, ungrouped } from './group.ts'
+import { affects, bounds, fitted, grouped, snug, stretched, ungrouped } from './group.ts'
 import { LOOKS, type Look, type Pen } from './pen.ts'
 import { PHOTOS, usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
@@ -23,9 +23,11 @@ import { arrow, inLine, nudged, stepped } from './nudge.ts'
 import { onPage } from './pages.ts'
 import { Panel } from './Panel.tsx'
 import { queue } from './queue.ts'
-import { Toolbar } from './Toolbar.tsx'
+import { Menu, Toolbar } from './Toolbar.tsx'
+import { anchor, scaled } from './scale.ts'
 import { outermost, toggled } from './several.ts'
 import { applied, ids as taken, overlay, withNew, type Preview, type Tree } from './tree.ts'
+import { zoomFor, type Zoom } from './zoom.ts'
 
 /** Does an action, and shows why if it fails. Says whether it worked. */
 export type Run = (action: Promise<unknown>) => Promise<boolean>
@@ -41,6 +43,14 @@ export type Create = (made: New, keep?: boolean) => Promise<boolean>
 export type Save = (ops: Op[]) => Promise<boolean>
 /** Tells the user what went wrong. */
 export type Fail = (message: string) => void
+
+const ZOOMS: [name: string, to: Zoom, keys?: string][] = [
+  ['Zoom in', 'in', 'Ctrl +'], ['Zoom out', 'out', 'Ctrl −'], ['Show everything', 'all', 'Shift 1'], ['Show selection', 'selection', 'Shift 2'],
+  ['50%', 0.5], ['100%', 'full', 'Ctrl 0'], ['200%', 2],
+]
+
+/** Whether the user wants rulers. Kept in the window's own storage, because it is not part of a design. */
+const NO_RULERS = 'no-rulers'
 
 type Pending = { preview: Preview | Preview[]; until: number; saving: boolean }
 
@@ -58,7 +68,13 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const saving = pending?.saving ? preview : null, settled = useMemo(() => overlay(tree, saving), [tree, saving])
   /** Where the canvas of each page is, until the design is closed. */
   const spots = useRef<Spots>(new Map())
-  const view = useRef<View>(null), percent = useRef<HTMLButtonElement>(null)
+  const [rulers, setRulers] = useState(() => localStorage.getItem(NO_RULERS) === null)
+  const measure = useCallback(() => {
+    if (rulers) localStorage.setItem(NO_RULERS, '')
+    else localStorage.removeItem(NO_RULERS)
+    setRulers(!rulers)
+  }, [rulers])
+  const view = useRef<View>(null), percent = useRef<HTMLSpanElement>(null)
 
   const [chosen, setChosen] = useState<readonly string[]>([])
   /** The same list for as long as the same layers are selected, because the window is drawn again for another one. */
@@ -235,6 +251,11 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     const { ops, ids } = ungrouped(settled, outermost(settled, selection), view.current!.where)
     if (ops.length && await save(fit(ops))) pick(ids)
   }, [settled, selection, save, fit, pick])
+  /** Makes what is selected this many times as large, around its middle. */
+  const scale = useCallback((by: number) => {
+    const ids = outermost(settled, selection), { where } = view.current!, box = bounds(ids.map((id) => { const at = where(id); return { ...at, rotation: at.angle, middle: anchor(at, null) } }))
+    return box ? changeAll(scaled(settled, ids, by, anchor({ ...box, angle: 0 }, null), where)) : Promise.resolve(false)
+  }, [settled, selection, changeAll])
   /** What was pasted last, which the next copy does not go into. */
   const recent = useRef<Pasted>(undefined)
   /** Puts copies in the design. Without a clip, of what is selected, next to it. */
@@ -354,6 +375,17 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         e.preventDefault()
         return nudge(by, e.repeat)
       }
+      const zoom = zoomFor(e)
+      if (zoom && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) {
+        e.preventDefault()
+        return view.current?.zoom(zoom)
+      }
+      // Whoever goes through the window with Tab presses a button with it.
+      if (e.code === 'Space' && !(e.ctrlKey || e.metaKey || e.altKey) && !target.closest(tabbing.current ? 'input, textarea, select, dialog, button, [tabindex]' : 'input, textarea, select, dialog') && field.current?.isConnected !== false) {
+        e.preventDefault()
+        return view.current?.hand(true)
+      }
+      if (e.code === 'KeyR' && e.shiftKey && !(e.ctrlKey || e.metaKey || e.altKey) && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return e.repeat ? undefined : measure()
       const chosen = toolFor(e)
       // Also not in a list, where a letter goes to a word, or after the field that was typed in went away.
       if (chosen && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return choose(chosen)
@@ -373,9 +405,12 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       e.preventDefault()
       void run(e.shiftKey ? redo() : undo())
     }
+    const lift = (e: KeyboardEvent) => { if (e.code === 'Space') view.current?.hand(false) }, away = () => view.current?.hand(false)
     addEventListener('keydown', key)
-    return () => removeEventListener('keydown', key)
-  }, [run, remove, nudge, paste, group, ungroup, selection, setSelection, tree, tool, choose])
+    addEventListener('keyup', lift)
+    addEventListener('blur', away)
+    return () => { removeEventListener('keydown', key); removeEventListener('keyup', lift); removeEventListener('blur', away) }
+  }, [run, remove, nudge, paste, group, ungroup, selection, setSelection, tree, tool, choose, measure])
 
   return (
     <div className="app">
@@ -384,21 +419,24 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <strong>{name}</strong>
         <button onClick={() => run(undo())}>Undo</button>
         <button onClick={() => run(redo())}>Redo</button>
-        <button ref={percent} title="Back to 100%" onClick={() => view.current?.reset()} />
+        <Menu label="Zoom" button={<span ref={percent} />}>
+          {ZOOMS.map(([name, to, keys]) => <button key={name} disabled={to === 'selection' && !selection.length} onClick={() => view.current?.zoom(to)}><span>{name}</span><small>{keys}</small></button>)}
+          <button onClick={measure}><span>{rulers ? 'Hide rulers' : 'Show rulers'}</span><small>Shift R</small></button>
+        </Menu>
       </header>
       <div className="left">
         <Pages tree={settled} run={run} save={save} fail={fail} tabbing={tabbing} />
         <Layers tree={settled} selection={selection} picked={picked} select={list} change={change} fail={fail} point={point} />
       </div>
       <Canvas key={tree.page} ref={view} spots={spots.current} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail} lost={lost}
-        selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} percent={percent}
+        selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} rulers={rulers} percent={percent}
         create={create} tool={tool} look={pen && looks[pen]} done={() => setTool('select')}>
         <Toolbar tool={tool} choose={choose} ready={(size) => void ready(size)} again={again} />
         <input ref={chooser} type="file" hidden multiple accept={PHOTOS} aria-label="Choose images"
           // Emptied, so that the same file can be chosen again.
           onChange={(e) => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; if (files.length) addPhotos(files) }} />
       </Canvas>
-      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} group={group} ungroup={ungroup} pen={pen} look={pen && looks[pen]} setLook={setLook} />
+      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} group={group} ungroup={ungroup} pen={pen} look={pen && looks[pen]} setLook={setLook} scale={tool === 'scale' ? scale : null} />
     </div>
   )
 }

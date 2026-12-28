@@ -1,4 +1,4 @@
-# Runs every check on each pull request, and makes both packages. A tag such as v0.1.0 also puts them in a draft of a
+# Runs every check on each pull request, and makes the packages. A tag such as v0.1.0 also puts them in a draft of a
 # release, which people only see once it is published by hand.
 name: Build
 on:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   ubuntu:
-    name: Checks and .deb
+    name: Checks, .deb, Flatpak and AppImage
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -26,10 +26,14 @@ jobs:
         run: docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/magenta" -v magenta-cargo:/cargo-cache magenta-dev
       - name: The TypeScript types are the ones that Rust writes
         run: git diff --exit-code
-      - name: Make the .deb
+      - name: Make the packages
         run: docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/magenta" -v magenta-cargo:/cargo-cache magenta-dev npm run package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: deb, path: target/packages/*.deb, if-no-files-found: error }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: flatpak, path: target/packages/*.flatpak, if-no-files-found: error }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: appimage, path: target/packages/*.AppImage, if-no-files-found: error }
 
   arch:
     name: Arch package
@@ -67,10 +71,28 @@ jobs:
           ldd /usr/bin/magenta /usr/bin/magenta-mcp
           ! ldd /usr/bin/magenta /usr/bin/magenta-mcp | grep 'not found'
 
+  install-flatpak:
+    name: Install the Flatpak
+    needs: ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: flatpak }
+      - run: sudo apt-get update && sudo apt-get install -y flatpak
+      - run: |
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install -y --noninteractive ./magenta_*.flatpak
+      - name: It finds all its libraries
+        run: |
+          flatpak run --command=ldd io.github.rahulgope45.Magenta /app/bin/magenta /app/bin/magenta-mcp | tee libraries
+          grep -q libwebkit2gtk libraries
+          ! grep 'not found' libraries
+
   release:
     name: Draft of the release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ubuntu, arch, install]
+    needs: [ubuntu, arch, install, install-flatpak]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

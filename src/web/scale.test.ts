@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { around, type Box } from './drag.ts'
+import type { Doc } from './generated/Doc.ts'
+import type { Where } from './group.ts'
+import { anchor, factor, scaled, times } from './scale.ts'
+import { grow, layoutAround, overlay, turn, type Tree } from './tree.ts'
+
+const look = { opacity: 1, blur: 0, blend: 'normal', rotation: 0 }
+const frame = { ...look, type: 'frame', strokeWidth: 0, radius: 0, layout: 'none', gap: 0, padding: 0, glass: 0, clip: false, align: 'start', justify: 'start', shadows: [], children: [] as string[] }
+const own = { font: 'Inter', size: 16, weight: 400, lineHeight: 1.5, letterSpacing: 0.1, italic: false }
+const text = { ...look, type: 'text', w: 'hug', h: 'hug', text: 'Hi', color: '$ink', textAlign: 'left', accents: [] }
+const shape = { ...look, type: 'shape', kind: 'rectangle', w: 10, h: 10, strokeWidth: 0, radius: 0, shadows: [] }
+const design = (roots: string[], nodes: Record<string, object>): Tree => grow({
+  version: 10, name: 'T', tokens: { gap: 8, ink: '#111111' }, textStyles: { title: { ...own, size: '$gap' } }, pages: [{ id: 'canvas', name: 'Page 1', roots }],
+  nodes: Object.fromEntries(Object.entries(nodes).map(([id, node]) => [id, { id, name: id, x: 0, y: 0, ...node }])),
+} as unknown as Doc)
+/** Where layers are, worked out from numbers alone. Those without are 40 by 20. */
+const whereIn = (tree: Tree): Where => (id) => {
+  const { node } = tree.branches.get(id)!, parent = tree.parents.get(id), number = (side: unknown, usual: number) => (typeof side === 'number' ? side : usual)
+  const w = number(node.w, 40), h = number('h' in node ? node.h : 2, 20), home = parent ? whereIn(tree)(parent) : null, at = { x: node.x + w / 2, y: node.y + h / 2 }
+  const middle = home ? around({ x: home.x + at.x, y: home.y + at.y }, { x: home.x + home.w / 2, y: home.y + home.h / 2 }, home.angle) : at
+  return { x: middle.x - w / 2, y: middle.y - h / 2, w, h, angle: turn(tree, id) }
+}
+const run = (tree: Tree, ids: string[], by: number, at = { x: 0, y: 0 }) => Object.fromEntries(scaled(tree, ids, by, at, whereIn(tree)).map(({ id, props }) => [id, props]))
+
+test('everything in a frame grows with it', () => {
+  const tree = design(['card'], {
+    card: { ...frame, x: 100, y: 50, w: 200, h: 'hug', strokeWidth: 1, radius: 12, layout: 'column', gap: '$gap', padding: 16, glass: 10, blur: 2, shadows: [{ x: 0, y: 4, blur: 8, spread: -1, color: '#000000' }], children: ['title', 'line'] },
+    title: { ...text, ...own }, line: { ...look, type: 'line', w: 'fill', stroke: '#111111', strokeWidth: 2, start: 'none', end: 'arrow' },
+  })
+  assert.deepEqual(run(tree, ['card'], 2, { x: 100, y: 50 }), {
+    card: { x: 100, y: 50, w: 400, strokeWidth: 2, radius: 24, gap: 16, padding: 32, glass: 20, blur: 4, shadows: [{ x: 0, y: 8, blur: 16, spread: -2, color: '#000000' }] },
+    // Its place is for the column to decide, and it still fills it.
+    title: { size: 32 }, line: { strokeWidth: 4 },
+  })
+})
+test('a size from a token or a text style becomes a number, and colors keep their token', () => {
+  const tree = design(['a', 'b'], { a: { ...text, style: 'title' }, b: { ...text, ...own, size: '$gap' } }), { a, b } = run(tree, ['a', 'b'], 3)
+  assert.deepEqual(a, { x: 0, y: 0, style: null, ...own, size: 24 })
+  assert.deepEqual(b, { x: 0, y: 0, size: 24 })
+})
+test('the thickness of a drawn line grows with its box already', () => {
+  const vector = { ...look, type: 'vector', stroke: '#111111', strokeWidth: 3, strokeCap: 'round', viewBox: [0, 0, 24, 12], path: 'M0 0h9', fillRule: 'nonzero' }
+  const tree = design(['a', 'b'], { a: { ...vector, w: 48, h: 24 }, b: { ...vector, w: 'hug', h: 'hug' } }), { a, b } = run(tree, ['a', 'b'], 2)
+  assert.deepEqual(a, { x: 0, y: 0, w: 96, h: 48 })
+  assert.deepEqual([b!.w, b!.h], [48, 24], 'one as large as its drawing gets a size, or it would stay')
+})
+test('what is in a group or a free frame keeps its place in it', () => {
+  const tree = design(['group'], { group: { ...look, type: 'group', x: 10, y: 10, w: 100, h: 50, children: ['dot', 'inner'] }, dot: { ...shape, x: 90, y: 40 }, inner: { ...frame, x: 5, y: 6, w: 40, h: 20, children: ['deep'] }, deep: { ...shape, x: 3, y: 4 } })
+  assert.deepEqual(run(tree, ['group', 'dot'], 0.5, { x: 10, y: 10 }), {
+    group: { x: 10, y: 10, w: 50, h: 25 }, dot: { x: 45, y: 20, w: 5, h: 5 }, inner: { x: 2.5, y: 3, w: 20, h: 10 }, deep: { x: 1.5, y: 2, w: 5, h: 5 },
+  }, 'also when a layer in it is selected too')
+})
+test('the anchor stays where it is, also of turned layers in turned frames', () => {
+  const tree = design(['page'], { page: { ...frame, x: 40, y: 30, w: 300, h: 200, rotation: 30, children: ['a', 'b'] }, a: { ...shape, x: 20, y: 30, w: 80, h: 40, rotation: 20 }, b: { ...shape, x: 150, y: 90, w: 50, h: 60 } })
+  const where = whereIn(tree), at = anchor(where('a'), { x: 1, y: 1 }), after = overlay(tree, scaled(tree, ['a', 'b'], 1.5, at, where)), now = whereIn(after)
+  const near = (one: { x: number; y: number }, other: { x: number; y: number }) => assert.ok(Math.hypot(one.x - other.x, one.y - other.y) < 0.02, `${JSON.stringify(one)} ${JSON.stringify(other)}`)
+  near(anchor(now('a'), { x: 1, y: 1 }), at)
+  // The other one is half as far away again.
+  const [old, next] = [anchor(where('b'), null), anchor(now('b'), null)]
+  near(next, { x: at.x + (old.x - at.x) * 1.5, y: at.y + (old.y - at.y) * 1.5 })
+})
+test('in a row a layer only gets a size, in numbers where it filled the row', () => {
+  const tree = design(['row'], { row: { ...frame, w: 300, h: 100, layout: 'row', children: ['a'] }, a: { ...shape, w: 'fill', h: 30 } })
+  assert.equal(layoutAround(tree, 'a'), 'row')
+  assert.deepEqual(run(tree, ['a'], 2), { a: { w: 80, h: 60 } })
+})
+test('blur and glass stop where the format does, and 100% changes nothing', () => {
+  const tree = design(['a'], { a: { ...frame, w: 10, h: 10, blur: 150, glass: 80 } }), { a } = run(tree, ['a'], 2)
+  assert.deepEqual([a!.blur, a!.glass], [200, 100])
+  assert.deepEqual(scaled(tree, ['a'], 1, { x: 0, y: 0 }, whereIn(tree)), [])
+})
+test('how far a handle was dragged decides the size', () => {
+  const box: Box = { x: 0, y: 0, w: 200, h: 100 }
+  assert.equal(factor(box, { x: 1, y: 0 }, { x: 100, y: 999 }), 1.5, 'a side goes by its own direction')
+  assert.equal(factor(box, { x: 0, y: -1 }, { x: 0, y: -100 }), 2)
+  assert.equal(factor(box, { x: 1, y: 1 }, { x: 200, y: 100 }), 2)
+  assert.equal(factor(box, { x: -1, y: -1 }, { x: 100, y: 50 }), 0.5)
+  assert.equal(factor(box, { x: 1, y: 0 }, { x: 50, y: 0 }, true), 1.5, 'around the middle it goes twice as fast')
+  assert.equal(factor(box, { x: 1, y: 0 }, { x: 0.3, y: 0 }), 1, 'to a whole pixel')
+  assert.equal(factor(box, { x: 1, y: 0 }, { x: -900, y: 0 }), 0.01, 'never away')
+})
+test('the anchor is across from the handle, or in the middle', () => {
+  assert.deepEqual(anchor({ x: 10, y: 20, w: 100, h: 40, angle: 0 }, { x: 1, y: 0 }), { x: 10, y: 40 })
+  assert.deepEqual(anchor({ x: 10, y: 20, w: 100, h: 40, angle: 90 }, null), { x: 60, y: 40 })
+})
+test('a typed size', () => {
+  assert.deepEqual(['2', '50%', ' 1.5x ', '0,5', '200 %'].map(times), [2, 0.5, 1.5, 0.5, 2])
+  for (const wrong of ['', 'big', '0', '-2', '1000', '0.1%', '2 3']) assert.match(String(times(wrong)), /such as 2 or 50%/, wrong)
+})

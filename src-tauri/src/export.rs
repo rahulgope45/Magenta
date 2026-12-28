@@ -10,11 +10,17 @@ use gtk::{FileChooserAction, FileChooserNative, ResponseType, prelude::*};
 use serde::Deserialize;
 use std::{
     cell::RefCell,
+    env,
+    ffi::OsString,
+    os::unix::ffi::OsStringExt,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError, mpsc},
 };
 use tauri::{AppHandle, Manager, async_runtime};
-use webkit2gtk::glib;
+use webkit2gtk::{
+    gio::{self, Cancellable, FileQueryInfoFlags},
+    glib,
+};
 
 /// As the interface calls them.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -72,7 +78,7 @@ pub async fn export_design(
             return Ok(None);
         };
         magenta_store::save_export(&path, &bytes).map_err(|e| e.to_string())?;
-        Ok(Some(path))
+        Ok(Some(real_place(&path)))
     };
     async_runtime::spawn_blocking(export).await.map_err(|e| e.to_string())?
 }
@@ -87,10 +93,10 @@ fn ask(app: &AppHandle, name: &str, format: Format) -> Result<Option<PathBuf>, S
             return Ok(None);
         };
         let whole = with_ending(&path, format);
-        // The window asked about the name that was typed, and not about this one.
-        let taken = whole != path && whole.exists();
-        folder = whole.parent().map(Path::to_owned);
-        if !taken {
+        // The window asked about the name that was typed, and not about this one. A Flatpak may save only what was typed.
+        let ask_again = whole != path && (whole.exists() || in_flatpak());
+        folder = whole.parent().map(real_place);
+        if !ask_again {
             last.0
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -136,6 +142,41 @@ fn show(app: &AppHandle, name: String, folder: Option<PathBuf>) -> Result<Option
     app.run_on_main_thread(open).map_err(|e| e.to_string())?;
     // Without an answer it was closed with Magenta.
     Ok(chosen.recv().unwrap_or_default())
+}
+
+/// Then Magenta reaches only `~/Magenta` and what the user chooses in the windows of the desktop.
+pub fn in_flatpak() -> bool {
+    env::var_os("FLATPAK_ID").is_some_and(|id| !id.is_empty())
+}
+
+/// Where a file or folder is for the user. In a Flatpak, the save window answers with a path that only Magenta knows.
+fn real_place(path: &Path) -> PathBuf {
+    const REAL: &str = "xattr::document-portal.host-path";
+    gio::File::for_path(path)
+        .query_info(REAL, FileQueryInfoFlags::NONE, None::<&Cancellable>)
+        .ok()
+        .and_then(|info| info.attribute_string(REAL))
+        .map_or_else(|| path.to_owned(), |real| unescape(&real))
+}
+
+/// GIO writes all but plain letters in such a value as `\xc3`.
+fn unescape(value: &str) -> PathBuf {
+    let mut parts = value.split("\\x");
+    let mut bytes = parts.next().unwrap_or_default().as_bytes().to_vec();
+    for part in parts {
+        let code = part.get(..2).and_then(|code| u8::from_str_radix(code, 16).ok());
+        match code {
+            Some(byte) => {
+                bytes.push(byte);
+                bytes.extend(&part.as_bytes()[2..]);
+            }
+            None => {
+                bytes.extend(b"\\x");
+                bytes.extend(part.as_bytes());
+            }
+        }
+    }
+    OsString::from_vec(bytes).into()
 }
 
 /// The name of a layer as that of a file.
@@ -188,6 +229,19 @@ mod tests {
         }
         let long = file_name(&"é".repeat(300));
         assert_eq!(long, "é".repeat(MAX_NAME / 2));
+    }
+
+    #[test]
+    fn the_real_place_can_have_any_letters() {
+        for (value, wanted) in [
+            ("/home/me/Pictures/Page.png", "/home/me/Pictures/Page.png"),
+            (r"/home/me/Caf\xc3\xa9 1.png", "/home/me/Café 1.png"),
+            (r"/a\x5cx41", r"/a\x41"),
+            (r"\xc3\xa9", "é"),
+        ] {
+            assert_eq!(unescape(value), Path::new(wanted), "{value}");
+        }
+        assert_eq!(real_place(Path::new("/nowhere/a.png")), Path::new("/nowhere/a.png"));
     }
 
     #[test]
