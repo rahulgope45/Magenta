@@ -179,9 +179,15 @@ To use another folder:
 MAGENTA_DIR=~/work/designs magenta
 ```
 
-From the app menu, Magenta always opens `~/Magenta`.
+From the app menu, Magenta opens `~/Magenta`.
 
 Claude Code needs the same folder: add `--env MAGENTA_DIR="$HOME/work/designs"` before `--transport`.
+
+The Flatpak only reaches another folder once you share it. This does that, and sets it for the app menu and Claude Code too:
+
+```sh
+flatpak override --user --filesystem="$HOME/work/designs:create" --env=MAGENTA_DIR="$HOME/work/designs" io.github.rahulgope45.Magenta
+```
 
 These fonts come with Magenta, all under the free OFL license: Inter, Fraunces, Instrument Serif, Bricolage Grotesque, Space Grotesk and JetBrains Mono. Other fonts work if they are installed on your computer.
 

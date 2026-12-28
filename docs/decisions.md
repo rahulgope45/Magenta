@@ -325,7 +325,7 @@ See [canvas](features/canvas.md#scaling) and the [plan](plans/10i-zoom-and-scale
 ## 40. Flatpak and AppImage (2026-12-28)
 See [install](features/install.md) and the [plan](plans/10j-flatpak.md).
 
-- **The Flatpak reaches only `~/Magenta`** and what the user chooses in the windows of the desktop. No network, because Magenta needs none. The price: a photo dropped from another folder cannot be read, and Magenta says so.
+- **The Flatpak reaches only `~/Magenta`** and what the user chooses in the windows of the desktop. No network, because Magenta needs none. The price: a photo dropped from another folder cannot be read, and Magenta says so, also to an agent that names one. Another designs folder has to be shared first, or Magenta does not open it.
 - **Made with `flatpak` alone,** from the same programs as the `.deb`. `flatpak-builder` would build everything a second time. Flathub will want that, but it is for later.
 - **The AppImage stays, because its windows are not blank:** not here on Wayland and X11, and not in a clean Fedora. It is the last choice in the README, because it brings its own WebKit, which gets no fixes until the next version of Magenta.
 
