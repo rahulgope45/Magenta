@@ -31,7 +31,7 @@ sudo pacman -U magenta-*-x86_64.pkg.tar.zst       # Arch, CachyOS
 
 Magenta is then in your app menu. The package brings in all it needs. The same command with a newer package updates it, and `sudo apt remove magenta` or `sudo pacman -R magenta` removes it. Your designs stay.
 
-If you installed Magenta from this folder before, run `npm run uninstall-app` first. Otherwise you have two, and the old one can hide the new one.
+If you installed Magenta from this folder before, run `npm run uninstall-app` first. Otherwise you have two, and the old one can hide the new one. If Claude Code was connected to it, also run `claude mcp remove --scope user magenta`, and [connect it again](#let-claude-code-draw) after installing the package.
 
 | System | Does it work? |
 |---|---|
