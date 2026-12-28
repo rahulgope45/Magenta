@@ -299,6 +299,16 @@ See [canvas](features/canvas.md#drawing) and the [plan](plans/10g-handling.md).
 
 Window tests that use the clipboard run in a hidden `mutter --headless`, which has a clipboard of its own.
 
+## 38. Packages (2026-12-28)
+See [install](features/install.md) and the [plan](plans/10h-sharing.md).
+
+- **A small script of our own makes the packages,** not Tauri's bundler. That would be a new dependency, and does not make packages for Arch. `dpkg-shlibdeps` finds out what the `.deb` needs.
+- **Built on Ubuntu 22.04,** the oldest system that Magenta supports, so that the same `.deb` works on newer ones.
+- **The image has the tools and not the project,** so what a contributor changes in the folder is what is built.
+- **The licenses of all parts go along,** because most of them ask for that wherever the program goes.
+- **GitHub only makes a draft of a release.** The user publishes it, after trying a package.
+- **The first version is 0.1.0.** It is 1.0.0 once it ran on a real Ubuntu or Mint.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 
