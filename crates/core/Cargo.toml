@@ -1,6 +1,6 @@
 [package]
 name = "magenta-core"
-version = "0.0.0"
+version.workspace = true
 description = "The Magenta document, its operations and undo. No files, network or windows."
 edition.workspace = true
 rust-version.workspace = true

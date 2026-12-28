@@ -1,6 +1,6 @@
 {
   "name": "magenta",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "A local design canvas that you and your coding agent share.",
@@ -12,9 +12,11 @@
     "start": "vite build && cargo build --release --target-dir target -p magenta -p magenta-agent --features magenta/custom-protocol && target/release/magenta",
     "install-app": "vite build && cargo build --release -p magenta -p magenta-agent --features magenta/custom-protocol --message-format=json-render-diagnostics | node scripts/install.ts",
     "uninstall-app": "node scripts/install.ts --remove",
+    "package": "vite build && cargo build --release --locked -p magenta -p magenta-agent --features magenta/custom-protocol --message-format=json-render-diagnostics | node scripts/package.ts",
     "check": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
-    "build": "vite build"
+    "build": "vite build",
+    "verify": "npm run check && npm test && npm run build && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",

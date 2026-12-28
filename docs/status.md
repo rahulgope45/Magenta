@@ -26,9 +26,10 @@ Update this when a stage or feature changes state.
 | 10D Export: PNG, JPEG and SVG | Built: [results](decisions.md#35-export-2026-12-27), the user still tries it, [plan](plans/10d-export.md) |
 | 10F Pages, and moving layers between frames and pages | Built: [results](decisions.md#36-pages-2026-12-28), the user still tries it, [plan](plans/10f-pages.md) |
 | 10G Drawing and handling: arrow keys, copying, snapping, pencil and brush | Built: [results](decisions.md#37-drawing-and-handling-2026-12-28), the user still tries it, [plan](plans/10g-handling.md) |
-| 10H Sharing Magenta: a Dockerfile for contributors, and packages | Next |
+| 10H Sharing Magenta: a Dockerfile for contributors, and packages | Built: [results](decisions.md#38-packages-2026-12-28), a real Ubuntu or Mint is still to try, [plan](plans/10h-sharing.md) |
+| 10I AppImage and Flatpak | Next |
 | 11 Components (was 8B) | Planned |
-| 12 Export and install | Started: Magenta installs into the app menu of this computer, and exports (10D). A package for others is planned |
+| 12 Export and install | Started: Magenta installs into the app menu of this computer, exports (10D), and has packages (10H) |
 
 ## Features
 
@@ -42,6 +43,6 @@ Update this when a stage or feature changes state.
 | [Look: picture and checks](features/checks.md) | Works |
 | [Components](features/components.md) | Planned |
 | [Export](features/export.md) | Works: PNG, JPEG and SVG |
-| [Install](features/install.md) | Works on this computer: app menu, icon, update and removal |
+| [Install](features/install.md) | Works on this computer: app menu, icon, update and removal. Packages for Ubuntu, Mint and Arch, tried in containers but not on a real Ubuntu yet |
 
 After version 1: video, import a website, variations board, comments on the canvas, React and Tailwind export.

@@ -16,20 +16,37 @@ Everything stays on your computer: no account, no hosting, no network port. Desi
 | Color and number tokens, text styles, and words in a text that look different | Light and dark values |
 | Several pages in one design, and dragging layers between frames and pages | Copying a page |
 | Export as PNG, JPEG and SVG | Export as PDF |
-| Reading, drawing and checking by an agent | Export to code, and a package for other computers |
+| Reading, drawing and checking by an agent | Export to code |
 
 The plan and its state are in [docs/status.md](docs/status.md).
 
 ## Install it
 
-There is no download yet: each computer builds Magenta from this folder. That needs Node 24, Rust 1.100 and WebKitGTK 4.1.
+Get the package for your system from the [Releases page](https://github.com/rahulgope45/Magenta/releases). In the folder where you saved it:
+
+```sh
+sudo apt install ./magenta_*_amd64.deb            # Ubuntu, Linux Mint
+sudo pacman -U magenta-*-x86_64.pkg.tar.zst       # Arch, CachyOS
+```
+
+Magenta is then in your app menu. The package brings in all it needs. The same command with a newer package updates it, and `sudo apt remove magenta` or `sudo pacman -R magenta` removes it. Your designs stay.
+
+If you installed Magenta from this folder before, run `npm run uninstall-app` first. Otherwise you have two, and the old one can hide the new one. If Claude Code was connected to it, also run `claude mcp remove --scope user magenta`, and [connect it again](#let-claude-code-draw) after installing the package.
 
 | System | Does it work? |
 |---|---|
 | Arch, CachyOS and similar | Yes, tested on CachyOS |
-| Ubuntu 22.04 and newer, Linux Mint 21 and 22 | It should, but nobody has tried it yet |
-| Fedora | Probably. Not tried, and there are no steps here yet |
+| Ubuntu 22.04 and 24.04 | Yes in tests without a screen. Nobody has tried it on a real desktop yet |
+| Linux Mint 21 and 22, newer Ubuntu | It should, because they are close to those two. Not tried |
+| Fedora | Probably. Not tried, and there is no package yet |
 | Older systems, such as Ubuntu 20.04 | No, their libraries are too old |
+| Computers with an ARM processor | Not tried, and there is no package yet |
+
+Only one Magenta can use a designs folder at a time, so that two copies never overwrite each other's work.
+
+## Install it from this folder
+
+For the newest version, or to change Magenta. That needs Node 24, Rust 1.100 and WebKitGTK 4.1.
 
 **1. Get what it needs**
 
@@ -65,15 +82,15 @@ Magenta is now in your app menu. If you do not see it, log out and back in. Buil
 
 Everything goes into your own `~/.local` folder, so it needs no administrator password. To run Magenta without installing it, use `npm start`.
 
-Only one Magenta can use a designs folder at a time, so that two copies never overwrite each other's work.
-
 ## Let Claude Code draw
 
 Connect it once, after installing Magenta:
 
 ```sh
-claude mcp add --transport stdio --scope user magenta -- "$HOME/.local/bin/magenta-mcp"
+claude mcp add --transport stdio --scope user magenta -- /usr/bin/magenta-mcp
 ```
+
+If you installed it from this folder, it is `"$HOME/.local/bin/magenta-mcp"` instead.
 
 Open a design in Magenta, then ask Claude Code for something, for example:
 
@@ -141,7 +158,7 @@ Designs from older versions of Magenta open as they are. They get the new format
 To use another folder:
 
 ```sh
-MAGENTA_DIR=~/work/designs ~/.local/bin/magenta
+MAGENTA_DIR=~/work/designs magenta
 ```
 
 From the app menu, Magenta always opens `~/Magenta`.
@@ -161,15 +178,25 @@ Rust holds the document and its rules, and the window is React inside [Tauri 2](
 | `crates/agent` | `magenta-mcp`, which Claude Code starts |
 | `src-tauri` | The window and its commands |
 | `src/web` | The interface |
-| `scripts` | Live reload, and installing into the app menu |
+| `scripts` | Live reload, installing into the app menu, and making packages |
 | `assets/icon` | The icon, and the Magenta design it was made from |
 | `docs` | [Status](docs/status.md), [decisions](docs/decisions.md), and a page for each feature |
 
 ```sh
 MAGENTA_DIR=/tmp/magenta-try npm run dev   # live reload, on a scratch folder
-npm run check && npm test && npm run build
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+npm run verify                             # all checks
 ```
+
+Without Node, Rust and WebKitGTK on your computer, Docker can run the checks and make the `.deb`. It needs about 8 GB of disk and 3 GB of memory:
+
+```sh
+docker build -t magenta-dev - < Dockerfile
+alias in-magenta='docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD:/magenta" -v magenta-cargo:/cargo-cache magenta-dev'
+in-magenta                                 # all checks
+in-magenta npm run package                 # target/packages/magenta_0.1.0_amd64.deb
+```
+
+The window itself is easier to try outside Docker. For Arch, `makepkg -s` in `packaging/arch` makes the package. GitHub does all of this for each pull request.
 
 [CLAUDE.md](CLAUDE.md) has the rules for changes, for people and agents alike.
 

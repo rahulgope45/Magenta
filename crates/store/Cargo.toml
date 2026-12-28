@@ -1,6 +1,6 @@
 [package]
 name = "magenta-store"
-version = "0.0.0"
+version.workspace = true
 description = "The designs folder and the open design. No windows."
 edition.workspace = true
 rust-version.workspace = true

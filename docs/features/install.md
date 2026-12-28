@@ -7,11 +7,25 @@
 - `npm run uninstall-app` removes those four files. Designs stay.
 - It never replaces or removes a file that it did not install, or that was changed since. `~/.local/share/magenta-installed.json` has the place and the hash of each, so it also finds them when the menu entry is gone or `XDG_DATA_HOME` has changed.
 
+- **Packages:** a `.deb` for Ubuntu 22.04 and Mint 21 or newer, and one for Arch. Both have the two programs in `/usr/bin`, the menu entry, the icon, and the licenses of all that the programs contain.
+- **GitHub** runs all checks on each pull request and makes both packages (`.github/workflows/build.yml`).
+
+## A new version
+1. Change the number in `package.json`, `Cargo.toml` and `packaging/arch/PKGBUILD`, and run `npm install` and `cargo check` for the lock files. A test fails until all are the same.
+2. Once that is merged: `git tag v0.1.0 origin/main && git push origin v0.1.0`, with the new number.
+3. GitHub puts both packages in the draft of a release. Try one, then publish the draft by hand.
+
 ## To do
 - Try the README's steps for Ubuntu and Linux Mint on a real one. They come from the packages that Tauri and Ubuntu list, and have not been run.
-- Packages for other people: a `.deb` for Ubuntu and Mint, and one for Arch (stage 12).
+- Try the `.deb` on a real Ubuntu or Mint, with its app menu. Until now it was only in clean containers with a hidden desktop.
+- AppImage and Flatpak (10I). For the AUR, the PKGBUILD still needs the source from a release.
 
 ## Notes
+- **Tried on 2026-12-28** in clean containers of Ubuntu 22.04 and 24.04: install, draw a frame, add a WebP photo, an agent's edit and picture, update, and remove. The designs stayed. The Arch package was built, installed and removed in a clean Arch, and used on CachyOS, unpacked in a scratch folder.
+- `desktop-file-validate` of Ubuntu 22.04 does not know `SingleMainWindow` in the menu entry yet, which newer systems do. It is only a hint for the desktop.
+- `scripts/package.ts` lays out the files and makes the `.deb`, `scripts/licenses.ts` collects the licenses, and `packaging/arch/PKGBUILD` uses the first for Arch. Decision 38.
+- The `.deb` is made in the image of the `Dockerfile`, because a program needs the libraries of the system it was built on, or newer ones. What is built there goes to `target/ubuntu`.
+- Someone can have Magenta twice, from this folder and from a package. `~/.local` goes first, so the README says to remove that one.
 - Cargo says where it put the programs, because it can be set to build elsewhere. That is why its output goes to the script.
 - `scripts/install.ts`, decision 31. To try it, give it another home: `HOME=/tmp/home XDG_DATA_HOME= npm run install-app`, with `CARGO_HOME` and `RUSTUP_HOME` set to the real folders.
 - The menu entry is called `magenta.desktop` because the window calls itself `magenta` on Wayland. With another name, the desktop shows no icon for the window.

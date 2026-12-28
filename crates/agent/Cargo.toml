@@ -1,6 +1,6 @@
 [package]
 name = "magenta-agent"
-version = "0.0.0"
+version.workspace = true
 description = "The way in for coding agents: MCP, and the private socket to the open app. No windows."
 edition.workspace = true
 rust-version.workspace = true
