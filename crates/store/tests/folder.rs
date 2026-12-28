@@ -107,7 +107,14 @@ fn a_far_future_date_is_one_the_window_can_show() {
     let file = File::create(scratch.0.join("Future.json")).expect("creates");
     file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(9_999_999_999_999))
         .expect("sets the time");
-    assert_eq!(folder.list().expect("lists")[0].modified, 8_640_000_000_000_000);
+    // Some disks have a last date of their own, such as the year 2446 with ext4.
+    let kept = file.metadata().and_then(|data| data.modified()).expect("has a date");
+    let kept = kept
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_millis();
+    let shown = u128::from(folder.list().expect("lists")[0].modified);
+    assert_eq!(shown, kept.min(8_640_000_000_000_000));
 }
 
 #[test]

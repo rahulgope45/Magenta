@@ -14,7 +14,8 @@
     "uninstall-app": "node scripts/install.ts --remove",
     "check": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
-    "build": "vite build"
+    "build": "vite build",
+    "verify": "npm run check && npm test && npm run build && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",
