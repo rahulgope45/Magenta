@@ -59,12 +59,17 @@ test('an AppImage starts the app from the folder that WebKit needs, or the side 
   for (const folder of ['usr/bin', 'apprun-hooks']) mkdirSync(join(root, folder), { recursive: true })
   cpSync(new URL('../packaging/appimage/AppRun', import.meta.url), start)
   writeFileSync(join(root, 'apprun-hooks/linuxdeploy-plugin-gtk.sh'), 'export GTK_THEME=Adwaita GDK_BACKEND=x11\n')
-  writeFileSync(join(root, 'usr/bin/magenta'), '#!/bin/sh\necho "app $1 in $PWD, $GTK_THEME, $GDK_BACKEND"\n', { mode: 0o755 })
+  writeFileSync(join(root, 'usr/bin/magenta'), '#!/bin/sh\necho "app $1 in $PWD, $GTK_THEME, $GDK_BACKEND${MAGENTA_DIR:+, designs in $MAGENTA_DIR}"\n', { mode: 0o755 })
   writeFileSync(join(root, 'usr/bin/magenta-mcp'), '#!/bin/sh\necho "agent in $PWD, $GTK_THEME"\n', { mode: 0o755 })
   const run = (args: string[], more = {}) => execFileSync(start, args, { cwd: '/', encoding: 'utf8', env: { PATH: process.env.PATH, ...more } }).trim()
   assert.equal(run(['x']), `app x in ${root}/usr, Adwaita, x11,wayland`)
   assert.equal(run([], { GDK_BACKEND: 'wayland' }), `app  in ${root}/usr, Adwaita, wayland`)
   assert.equal(run(['magenta-mcp']), 'agent in /,', 'the folder where the agent works')
+  // From where the user is, and not from inside the AppImage.
+  const designs = (MAGENTA_DIR: string) => run([], { MAGENTA_DIR }).split(', designs in ')[1]
+  assert.equal(designs('tmp/my designs'), '//tmp/my designs')
+  assert.equal(designs('/tmp/designs'), '/tmp/designs')
+  assert.equal(designs(''), undefined, 'the usual folder')
 })
 test('the .deb says what it is and what it needs', () => {
   const text = control({ version: '1.2.3', architecture: 'amd64', depends: 'libc6 (>= 2.34), libgtk-3-0', size: 2_049 })

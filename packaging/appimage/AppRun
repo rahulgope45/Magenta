@@ -9,6 +9,8 @@ chosen=${GDK_BACKEND:-x11,wayland}
 export APPDIR=$here
 source "$here/apprun-hooks/linuxdeploy-plugin-gtk.sh"
 export GDK_BACKEND=$chosen
+# From where the user is, before going to another folder.
+case ${MAGENTA_DIR:-/} in /*) ;; *) export MAGENTA_DIR=$PWD/$MAGENTA_DIR ;; esac
 # WebKit looks for its other programs from here: see `appImage` in scripts/package.ts.
 cd "$here/usr"
 exec "$here/usr/bin/magenta" "$@"
