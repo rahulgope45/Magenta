@@ -1,0 +1,23 @@
+# Maintainer: Rahul Gope <rahulgope45@users.noreply.github.com>
+# Builds the project that this file is in: cd packaging/arch && makepkg -s
+pkgname=magenta
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Design app shared by you and your coding agent'
+arch=('x86_64')
+url='https://github.com/rahulgope45/Magenta'
+license=('MIT')
+depends=('cairo' 'dbus' 'gcc-libs' 'gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'hicolor-icon-theme' 'libsoup3' 'webkit2gtk-4.1')
+makedepends=('cargo' 'nodejs>=24' 'npm')
+optdepends=('webp-pixbuf-loader: WebP photos')
+options=('!debug' '!lto')
+
+build() {
+  cd "$startdir/../.."
+  npm ci
+  npm run package -- "$srcdir/root"
+}
+
+package() {
+  cp -a "$srcdir/root/." "$pkgdir"
+}

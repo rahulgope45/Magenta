@@ -8,3 +8,6 @@ target/
 # Agent working notes
 .superpowers/
 /src-tauri/gen/
+# What makepkg leaves next to its file
+/packaging/arch/*
+!/packaging/arch/PKGBUILD

@@ -10,6 +10,7 @@ test('Magenta has one version, whoever is asked', () => {
   assert.match(version, /^\d+\.\d+\.\d+$/)
   assert.equal(/^\[workspace\.package\]\n(?:.+\n)*?version = "(.+)"$/m.exec(read('Cargo.toml'))?.[1], version, 'Cargo.toml')
   for (const crate of ['crates/core', 'crates/store', 'crates/agent', 'src-tauri']) assert.match(read(`${crate}/Cargo.toml`), /^version\.workspace = true$/m, crate)
+  assert.match(read('packaging/arch/PKGBUILD'), new RegExp(`^pkgver=${version}$`, 'm'), 'PKGBUILD')
   // Tauri looks it up there itself.
   assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).version, '../package.json')
 })
