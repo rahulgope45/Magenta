@@ -1,0 +1,90 @@
+# Runs every check on each pull request, and makes both packages. A tag such as v0.1.0 also puts them in a draft of a
+# release, which people only see once it is published by hand.
+name: Build
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ubuntu:
+    name: Checks and .deb
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Make the image of the Dockerfile
+        run: docker build -t magenta-dev - < Dockerfile
+      - name: Run all checks
+        run: docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/magenta" -v magenta-cargo:/cargo-cache magenta-dev
+      - name: The TypeScript types are the ones that Rust writes
+        run: git diff --exit-code
+      - name: Make the .deb
+        run: docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/magenta" -v magenta-cargo:/cargo-cache magenta-dev npm run package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: deb, path: target/packages/*.deb, if-no-files-found: error }
+
+  arch:
+    name: Arch package
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 40
+    steps:
+      - run: pacman -Syu --noconfirm git nodejs npm rust webkit2gtk-4.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # makepkg refuses to run as root.
+      - run: |
+          useradd -m builder
+          chown -R builder: .
+          cd packaging/arch
+          runuser -u builder -- env HOME=/home/builder makepkg
+      - run: pacman -U --noconfirm packaging/arch/*.pkg.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: arch, path: packaging/arch/*.pkg.tar.zst, if-no-files-found: error }
+
+  install:
+    name: Install on ${{ matrix.system }}
+    needs: ubuntu
+    runs-on: ubuntu-latest
+    container: ${{ matrix.system }}
+    timeout-minutes: 15
+    strategy:
+      matrix: { system: ['ubuntu:22.04', 'ubuntu:24.04'] }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: deb }
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y ./magenta_*.deb
+      - name: It finds all its libraries
+        run: |
+          ldd /usr/bin/magenta /usr/bin/magenta-mcp
+          ! ldd /usr/bin/magenta /usr/bin/magenta-mcp | grep 'not found'
+
+  release:
+    name: Draft of the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ubuntu, arch, install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: packages, merge-multiple: true }
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          test "$TAG" = "v$(jq -r .version package.json)" || { echo "The tag $TAG is not the version in package.json."; exit 1; }
+          (cd packages && sha256sum -- * > SHA256SUMS)
+          gh release create "$TAG" packages/* --draft --verify-tag --generate-notes --title "Magenta ${TAG#v}"
