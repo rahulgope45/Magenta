@@ -49,6 +49,9 @@ const ZOOMS: [name: string, to: Zoom, keys?: string][] = [
   ['50%', 0.5], ['100%', 'full', 'Ctrl 0'], ['200%', 2],
 ]
 
+/** Whether the user wants rulers. Kept in the window's own storage, because it is not part of a design. */
+const NO_RULERS = 'no-rulers'
+
 type Pending = { preview: Preview | Preview[]; until: number; saving: boolean }
 
 export function Editor({ design, revision, run }: { design: NonNullable<Shown['design']>; revision: number; run: Run }) {
@@ -65,6 +68,12 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const saving = pending?.saving ? preview : null, settled = useMemo(() => overlay(tree, saving), [tree, saving])
   /** Where the canvas of each page is, until the design is closed. */
   const spots = useRef<Spots>(new Map())
+  const [rulers, setRulers] = useState(() => localStorage.getItem(NO_RULERS) === null)
+  const measure = useCallback(() => {
+    if (rulers) localStorage.setItem(NO_RULERS, '')
+    else localStorage.removeItem(NO_RULERS)
+    setRulers(!rulers)
+  }, [rulers])
   const view = useRef<View>(null), percent = useRef<HTMLSpanElement>(null)
 
   const [chosen, setChosen] = useState<readonly string[]>([])
@@ -376,6 +385,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         e.preventDefault()
         return view.current?.hand(true)
       }
+      if (e.code === 'KeyR' && e.shiftKey && !(e.ctrlKey || e.metaKey || e.altKey) && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return e.repeat ? undefined : measure()
       const chosen = toolFor(e)
       // Also not in a list, where a letter goes to a word, or after the field that was typed in went away.
       if (chosen && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return choose(chosen)
@@ -400,7 +410,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     addEventListener('keyup', lift)
     addEventListener('blur', away)
     return () => { removeEventListener('keydown', key); removeEventListener('keyup', lift); removeEventListener('blur', away) }
-  }, [run, remove, nudge, paste, group, ungroup, selection, setSelection, tree, tool, choose])
+  }, [run, remove, nudge, paste, group, ungroup, selection, setSelection, tree, tool, choose, measure])
 
   return (
     <div className="app">
@@ -411,6 +421,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <button onClick={() => run(redo())}>Redo</button>
         <Menu label="Zoom" button={<span ref={percent} />}>
           {ZOOMS.map(([name, to, keys]) => <button key={name} disabled={to === 'selection' && !selection.length} onClick={() => view.current?.zoom(to)}><span>{name}</span><small>{keys}</small></button>)}
+          <button onClick={measure}><span>{rulers ? 'Hide rulers' : 'Show rulers'}</span><small>Shift R</small></button>
         </Menu>
       </header>
       <div className="left">
@@ -418,7 +429,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         <Layers tree={settled} selection={selection} picked={picked} select={list} change={change} fail={fail} point={point} />
       </div>
       <Canvas key={tree.page} ref={view} spots={spots.current} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail} lost={lost}
-        selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} percent={percent}
+        selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} rulers={rulers} percent={percent}
         create={create} tool={tool} look={pen && looks[pen]} done={() => setTool('select')}>
         <Toolbar tool={tool} choose={choose} ready={(size) => void ready(size)} again={again} />
         <input ref={chooser} type="file" hidden multiple accept={PHOTOS} aria-label="Choose images"

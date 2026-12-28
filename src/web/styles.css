@@ -55,6 +55,13 @@ main { position: relative; overflow: clip; background: #ecece8; user-select: non
 .world > * { isolation: isolate; }
 [data-group] > * { pointer-events: auto; }
 #picture { position: relative; overflow: hidden; background: #ecece8; }
+/* Over what is on the canvas, and under the tools. */
+.rulers { cursor: default; }
+.rulers canvas, .rulers i { position: absolute; top: 0; left: 0; background: var(--panel); }
+.rulers canvas:first-child { box-shadow: 0 1px var(--line); }
+.rulers canvas { box-shadow: 1px 0 var(--line); }
+/* The corner, where neither of them counts. */
+.rulers i { width: 20px; height: 20px; }
 .sweep { position: absolute; border: 1px solid var(--accent); background: #d6006c14; pointer-events: none; }
 .guides i { position: absolute; background: var(--accent); pointer-events: none; }
 .hint { position: absolute; top: 0; left: 0; border: 1px solid var(--accent); pointer-events: none; }

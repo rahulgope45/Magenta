@@ -1,6 +1,6 @@
 # 10I Zoom and scale
 
-**State:** built on 2026-12-28, the user still tries it. Pinching on a touchpad is not tried: a hidden desktop has no touchpad.
+**State:** built on 2026-12-28, the user still tries it. Rulers came later that day: they are what the user had meant by a scale. Pinching on a touchpad is not tried: a hidden desktop has no touchpad.
 
 **Goal:** people can get closer, further away and back with one key, and make anything larger or smaller as a whole.
 It ships in one pull request with [10J](10j-flatpak.md), as the user asked.

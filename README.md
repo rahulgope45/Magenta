@@ -148,6 +148,7 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 | Scroll, Space+drag, middle button | Move the canvas |
 | Ctrl+scroll, Ctrl + and Ctrl − | Zoom |
 | Ctrl+0, Shift+1, Shift+2 | 100%, show everything, show the selection |
+| Shift+R | Show or hide the rulers |
 | V, K, F, T, I | Select, scale, frame, text, image |
 | R, O, L, A | Rectangle, ellipse, line, arrow. Hold Shift for a square, a circle or a straight line |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo: the last 200 changes, until you close the design |

@@ -16,6 +16,7 @@ import { aim, css, ends } from './gradient.ts'
 import { bounds, meant, sameLayers, snug, stretched, type Where } from './group.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { boxOf } from './measure.ts'
+import { drawRuler, RULER, screenAround } from './ruler.ts'
 import { anchor, factor, scaled } from './scale.ts'
 import { gathered, isEmpty, joined, outermost, toggled, touched } from './several.ts'
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
@@ -153,19 +154,22 @@ type Props = {
   select: (ids: readonly string[]) => void
   /** Selects what a press was on, once it ends. */
   pick: (ids: readonly string[]) => void
+  /** Whether there are rulers along the edges. */
+  rulers: boolean
   /** Shows how far the canvas is zoomed. */
   percent: RefObject<HTMLElement | null>
   ref: Ref<View>
 }
 
 export function Canvas(props: Props) {
-  const { tree, spots, preview, trial, selection, painted, pick, percent, tool, children, ref } = props
+  const { tree, spots, preview, trial, selection, painted, pick, rulers, percent, tool, children, ref } = props
   const shown = useMemo(() => trial ?? overlay(tree, preview), [tree, preview, trial])
   /** The layer, if it is the only one. */
   const selected = selection.length === 1 ? selection[0]! : null
   const canvas = useRef<HTMLElement>(null), world = useRef<HTMLDivElement>(null), outline = useRef<HTMLDivElement>(null)
   const joint = useRef<HTMLDivElement>(null), line = useRef<HTMLDivElement>(null), hint = useRef<HTMLDivElement>(null), aimed = useRef<HTMLDivElement>(null)
   const guides = useRef<HTMLDivElement>(null), others = useRef<HTMLDivElement>(null), sweeping = useRef<HTMLDivElement>(null), carrier = useRef<HTMLDivElement>(null)
+  const across = useRef<HTMLCanvasElement>(null), along = useRef<HTMLCanvasElement>(null)
   // Not React state: moving the canvas must not render anything again.
   const view = useRef(spots.get(tree.page) ?? START), frame = useRef(0), press = useRef<Press | null>(null)
   /** The frame whose picture is being cropped. */
@@ -224,8 +228,14 @@ export function Canvas(props: Props) {
       box.toggleAttribute('data-narrow', a.w < 20)
       box.toggleAttribute('data-low', a.h < 20)
     }
+    const marked = jointly((places.length > 2 ? places.slice(2) : places.slice(0, 1)).flatMap((at) => at ?? []))
+    if (across.current && along.current) {
+      const { shown, selection } = now.current, screen = shown.branches.get(screenAround(shown, selection) ?? '')?.node ?? ZERO
+      drawRuler(across.current, 'across', { zero: x + screen.x * zoom, zoom, length: b.width, marked: marked && [marked.x - b.x, marked.x - b.x + marked.w] })
+      drawRuler(along.current, 'down', { zero: y + screen.y * zoom, zoom, length: b.height, marked: marked && [marked.y - b.y, marked.y - b.y + marked.h] })
+    }
     if (joint.current) {
-      const all = jointly(places.slice(2).flatMap((at) => at ?? []))
+      const all = marked
       joint.current.hidden = !all
       if (all) Object.assign(joint.current.style, { left: `${all.x - b.x}px`, top: `${all.y - b.y}px`, width: `${all.w}px`, height: `${all.h}px` })
     }
@@ -641,7 +651,8 @@ export function Canvas(props: Props) {
       canvas.current!.dataset.panning = ''
       return canvas.current!.setPointerCapture(e.pointerId)
     }
-    if (e.button !== 0) return
+    // What is under a ruler cannot be seen.
+    if (e.button !== 0 || (e.target as Element).closest('.rulers')) return
     settle()
     const { shown } = now.current
     const target = e.target as Element, under = picks(tool) ? meant(shown, idOf(target), selection) : idOf(target), grip = target.closest('[data-handle]')?.getAttribute('data-handle')
@@ -957,12 +968,17 @@ export function Canvas(props: Props) {
     now.current.fail('This layer was deleted while you were editing it.')
   }, [tree, editing])
 
+  /** Shows all of these boxes next to the rulers. */
+  const fit = useCallback((boxes: readonly Box[], most?: number): Lens | null => {
+    const b = canvas.current!.getBoundingClientRect(), edge = now.current.rulers ? RULER : 0, there = fitting(boxes, { w: b.width - edge, h: b.height - edge }, most)
+    return there && { ...there, x: there.x + edge, y: there.y + edge }
+  }, [])
   useImperativeHandle(ref, () => ({
     zoom: (to) => {
-      const { shown, selection } = now.current, b = canvas.current!.getBoundingClientRect(), size = { w: b.width, h: b.height }
+      const { shown, selection } = now.current, b = canvas.current!.getBoundingClientRect()
       const boxesOf = (ids: readonly string[]) => ids.flatMap((id) => { const el = element(id); return el ? [onCanvas(boxOf(el))] : [] })
       if (to === 'all' || to === 'selection') {
-        const there = fitting(boxesOf(to === 'all' ? shown.roots.map(({ node }) => node.id) : selection), size)
+        const there = fit(boxesOf(to === 'all' ? shown.roots.map(({ node }) => node.id) : selection))
         return there && move(there)
       }
       const v = view.current, zoom = to === 'full' ? 1 : typeof to === 'number' ? to : nextSize(v.zoom, to)
@@ -985,13 +1001,13 @@ export function Canvas(props: Props) {
     show: (id) => {
       const el = element(id)
       if (!el) return
-      const r = boxOf(el), b = canvas.current!.getBoundingClientRect(), v = view.current, bottom = b.bottom - TOOLS
-      if (r.x >= b.left && r.y >= b.top && r.x + r.w <= b.right && r.y + r.h <= bottom) return
+      const r = boxOf(el), b = canvas.current!.getBoundingClientRect(), v = view.current, bottom = b.bottom - TOOLS, edge = now.current.rulers ? RULER : 0
+      if (r.x >= b.left + edge && r.y >= b.top + edge && r.x + r.w <= b.right && r.y + r.h <= bottom) return
       const box = { x: (r.x - b.x - v.x) / v.zoom, y: (r.y - b.y - v.y) / v.zoom, w: r.w / v.zoom, h: r.h / v.zoom }
-      move(fitting([box], { w: b.width, h: b.height }, v.zoom)!)
+      move(fit([box], v.zoom)!)
     },
-  }), [move, place])
-  useLayoutEffect(place, [place, selection, painted, shown, editing, tool])
+  }), [move, place, fit])
+  useLayoutEffect(place, [place, selection, painted, shown, editing, tool, rulers])
   useEffect(() => {
     const el = canvas.current!
     // Added by hand because React's wheel listener cannot stop the page from zooming.
@@ -1044,6 +1060,7 @@ export function Canvas(props: Props) {
       <div ref={guides} className="guides"><i hidden /><i hidden /></div>
       <div ref={hint} className="hint" hidden />
       <div ref={line} className="drop" hidden />
+      {rulers && <div className="rulers" aria-hidden="true"><canvas ref={across} /><canvas ref={along} /><i /></div>}
       {cropping && photo?.type === 'frame' && photo.picture && <CropBar key={cropping} picture={photo.picture} zoom={(next) => zoomPicture(cropping, () => next)} done={(save) => crop(cropping, save)} />}
       {!cropping && children}
     </main>

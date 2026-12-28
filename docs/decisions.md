@@ -314,6 +314,7 @@ See [canvas](features/canvas.md#scaling) and the [plan](plans/10i-zoom-and-scale
 
 - **Scaling is a batch of `update` operations,** one for each layer. A scale in the format would need no batch, but then a size of 16 would not look like 16, and agents, the checks and the export would all have to count with it.
 - **It takes tokens and text styles off sizes,** because changing the token would change every other layer that uses it.
+- **Rulers count from the screen that is worked in,** as people line things up in that and not on the canvas. They are drawn on two `<canvas>` elements in the same step that places the outlines, and cost no speed or memory that could be measured with 500 layers. Hiding them is remembered in the window's own storage, not in a design.
 - **The thickness of a vector is left alone.** It is in the measure of the drawing, which grows with its box.
 
 | Limit | Result |
