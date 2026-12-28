@@ -43,6 +43,7 @@ Resizing changes the box, and letters, corners and strokes keep their size. **Th
 - It works on one layer, several, groups and whole screens, and is one undo step. A press selects and drags as with Select.
 - Places, sizes, letters, corners, strokes, shadows, blur, glass, padding and gaps go along. Blur stops at 200 and glass at 100, the most that a layer can have.
 - **A size from a token or a text style** becomes a plain number in the scaled layer, because others use the token too. Colors keep their token.
+- **When an agent changes what is being scaled,** so that it would come out differently, the drag is called off and Magenta says so. A new color does not matter.
 - `hug` stays, and so does `fill` in what is scaled. In a row or column the others make room.
 - It does not snap. A text can break its lines in another place, because letters are not exactly in proportion: 1 of 144 did in a test with all fonts.
 

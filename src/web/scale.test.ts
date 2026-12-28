@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { around, type Box } from './drag.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Where } from './group.ts'
-import { anchor, factor, scaled, times } from './scale.ts'
+import { alike, anchor, factor, scaled, times } from './scale.ts'
 import { grow, layoutAround, overlay, turn, type Tree } from './tree.ts'
 
 const look = { opacity: 1, blur: 0, blend: 'normal', rotation: 0 }
@@ -80,6 +80,33 @@ test('how far a handle was dragged decides the size', () => {
   assert.equal(factor(box, { x: 1, y: 0 }, { x: 50, y: 0 }, true), 1.5, 'around the middle it goes twice as fast')
   assert.equal(factor(box, { x: 1, y: 0 }, { x: 0.3, y: 0 }), 1, 'to a whole pixel')
   assert.equal(factor(box, { x: 1, y: 0 }, { x: -900, y: 0 }), 0.01, 'never away')
+})
+test('a layer without a size stays as it is', () => {
+  assert.equal(factor({ w: 0, h: 0 }, { x: 1, y: 1 }, { x: 50, y: 50 }), 1)
+  assert.equal(factor({ w: 0, h: 80 }, { x: 1, y: 0 }, { x: 50, y: 0 }), 1)
+  assert.equal(factor({ w: 0, h: 80 }, { x: 1, y: 1 }, { x: 50, y: 40 }), 1.5, 'the other side can still grow')
+})
+test('a thin layer grows pixel by pixel too', () => {
+  const tall = { w: 10, h: 1000 }, line = { w: 1, h: 800 }
+  assert.deepEqual([1, 40, 60].map((y) => Math.round(factor(tall, { x: 1, y: 1 }, { x: 0, y }) * 1000)), [1001, 1040, 1060])
+  assert.equal(factor(line, { x: 1, y: 1 }, { x: 0, y: -500 }), 0.375)
+  assert.equal(factor({ w: 800, h: 1 }, { x: 0, y: 1 }, { x: 0, y: 0.5 }), 1.5)
+})
+test('scaling goes on while an agent changes something else, and not when it would come out differently', () => {
+  const nodes = { page: { ...frame, w: 300, h: 200, children: ['a'] }, other: { ...frame, x: 400, w: 300, h: 200 }, a: { ...frame, x: 20, y: 30, w: 80, h: 40, radius: '$gap', shadows: [{ x: 0, y: 4, blur: 8, spread: 0, color: '#000000' }], children: ['b'] }, b: { ...text, ...own } }
+  const tree = design(['page', 'other'], nodes), where = whereIn(tree), same = (more: object) => alike(tree, design(['page', 'other'], { ...nodes, ...more }), ['a'], where)
+  assert.ok(same({}))
+  assert.ok(same({ a: { ...nodes.a, fill: '#ff0000', name: 'Card' }, other: { ...nodes.other, x: 900 } }), 'what scaling leaves alone')
+  assert.ok(same({ a: { ...nodes.a, shadows: [{ color: '#000000', spread: 0, blur: 8, y: 4, x: 0 }] } }), 'the same in another order')
+  assert.ok(!same({ page: { ...nodes.page, children: [] }, other: { ...nodes.other, children: ['a'] } }), 'in another frame, at the same place there')
+  assert.ok(!same({ page: { ...nodes.page, layout: 'row' } }))
+  assert.ok(!same({ a: { ...nodes.a, x: 25 } }))
+  assert.ok(!same({ b: { ...nodes.b, style: 'title' } }), 'its size comes from a style now')
+  assert.ok(!same({ b: { ...nodes.b, text: 'Much longer' } }), 'it has another width now')
+  assert.ok(!same({ a: { ...nodes.a, children: [] } }))
+  assert.ok(!alike(tree, design(['other'], { other: nodes.other }), ['a'], where), 'deleted')
+  const wider = { ...tree, tokens: { ...tree.tokens, gap: 12 } }
+  assert.ok(!alike(tree, wider, ['a'], where), 'a token that it uses')
 })
 test('the anchor is across from the handle, or in the middle', () => {
   assert.deepEqual(anchor({ x: 10, y: 20, w: 100, h: 40, angle: 0 }, { x: 1, y: 0 }), { x: 10, y: 40 })

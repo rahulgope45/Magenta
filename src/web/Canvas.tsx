@@ -17,14 +17,14 @@ import { bounds, meant, sameLayers, snug, stretched, type Where } from './group.
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { boxOf } from './measure.ts'
 import { drawRuler, RULER, screenAround } from './ruler.ts'
-import { anchor, factor, scaled } from './scale.ts'
+import { alike, anchor, factor, scaled } from './scale.ts'
 import { gathered, isEmpty, joined, outermost, toggled, touched } from './several.ts'
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
 import { drawn, LOOKS, usable, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
-import { ids as taken, inOrder, isSlow, layersIn, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
+import { ids as taken, inOrder, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
 import { fitting, next as nextSize, TOOLS, zoomedTo, type Lens, type Zoom } from './zoom.ts'
 
 const START: Lens = { x: 48, y: 48, zoom: 1 }
@@ -859,11 +859,10 @@ export function Canvas(props: Props) {
       if (dragging) now.current.fail('A layer was deleted or moved while you were dragging it.')
     }
     if (p?.scale && p.scale.tree !== tree) {
-      const list = (all: Tree) => p.scale!.ids.flatMap((id) => layersIn(all, id)).join()
-      if (list(p.scale.tree) === list(tree)) return
+      if (alike(p.scale.tree, tree, p.scale.ids, p.scale.where)) return
       const { dragging } = p
       cancel()
-      if (dragging) now.current.fail('A layer was added, deleted or moved while you were scaling it.')
+      if (dragging) now.current.fail('A layer was changed, added, deleted or moved while you were scaling it.')
     }
     if (!p?.drag) return
     const { id, parent, layout, fitting } = p.drag, whole = !fitting || sameLayers(fitting, tree, id)
