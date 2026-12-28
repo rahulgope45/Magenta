@@ -23,6 +23,12 @@ export function nudged(tree: Tree, ids: readonly string[], by: Point): Preview[]
   return free.map((id, i) => ({ id, props: went[i]! })).filter(({ props }) => Object.keys(props).length)
 }
 
+/** Whether these are all in the same row or column, where the keys change the order. */
+export function inLine(tree: Tree, ids: readonly string[]): boolean {
+  const all = outermost(tree, ids), [first] = all
+  return first !== undefined && layoutAround(tree, first) !== 'none' && all.every((id) => tree.parents.get(id) === tree.parents.get(first))
+}
+
 /** Moves layers of a row or column one place along it. Nothing when they are not all in the same one. */
 export function stepped(tree: Tree, ids: readonly string[], { x, y }: Point): Move[] {
   const all = outermost(tree, ids), parent = tree.parents.get(all[0] ?? ''), layout = all[0] ? layoutAround(tree, all[0]) : 'none'

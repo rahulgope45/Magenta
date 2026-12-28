@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { VectorNode } from './generated/VectorNode.ts'
-import { drawn, looked, simplified, type Dot } from './pen.ts'
+import { drawn, looked, simplified, usable, type Dot } from './pen.ts'
 
 type Vector = VectorNode & { type: string }
 const look = { color: '#D6006C', size: 4 }
@@ -79,4 +79,10 @@ test('the color and size are kept as they are typed, or it says what is wrong', 
   for (const [key, value] of [['color', 'red'], ['color', '$gap'], ['color', '$none'], ['color', null], ['size', 0], ['size', -1], ['size', 'x'], ['size', 1000], ['size', null]] as const) {
     assert.match(String(looked(look, key, value, tokens)), key === 'color' ? /#D6006C/ : /0\.5 to 200/, `${key} ${value}`)
   }
+})
+test('a color that an agent took away, or made a number, becomes the usual one', () => {
+  const own = { color: '$brand', size: 9 }
+  assert.deepEqual(usable('brush', own, { brand: '#D6006C' }), own)
+  assert.deepEqual(usable('brush', { ...own, color: '#112233' }, {}), { color: '#112233', size: 9 })
+  for (const tokens of [{}, { brand: 8 }] as Record<string, number>[]) assert.deepEqual(usable('brush', own, tokens), { color: '#1A1A1A', size: 9 })
 })

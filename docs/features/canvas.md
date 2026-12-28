@@ -58,8 +58,9 @@ It works as in Figma, so that nobody has to learn rules of our own.
 ## Copying
 - **Ctrl+C, Ctrl+X and Ctrl+V** copy, cut and paste what is selected, with all that is in it. **Ctrl+D** duplicates. **Dragging with Alt** leaves the layers where they are and drags copies; letting go of Alt before the end moves them instead. Each is one undo step.
 - **Where a copy goes:** into the frame or group of the original, on top and 10 px further, so that it can be seen. In a row or column right after the original. A screen goes to the right of the others.
-- **With another frame selected,** it goes into the middle of that one, if it is larger than the copy.
-- **On another page** it lands at the same place as before, and what was cut comes back to where it was.
+- **With another frame selected,** it goes into the middle of that one, if it is larger than the copy. Pasting again goes on in that frame, 10 px further each time.
+- **On another page** it lands at the same place as before, and what was cut comes back to where it was, also in a row, a column or a group.
+- With words selected outside a field, such as a message, Ctrl+C copies those and Ctrl+X does nothing.
 - **In another design,** a token or text style that is not there becomes a plain value, so the copy looks the same. One of the same name is used, also when it looks different there.
 - Ctrl+V takes what was copied last, also a screenshot from another program. A copied text layer can be pasted as words elsewhere.
 - In a field these keys are for the words in it.

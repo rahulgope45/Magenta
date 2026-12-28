@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { arrow, nudged, stepped } from './nudge.ts'
+import { arrow, inLine, nudged, stepped } from './nudge.ts'
 import { grow } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', layout: 'none', x: 0, y: 0, rotation: 0, children, ...props })
@@ -39,4 +39,8 @@ test('in a row or column a key goes to the next place', () => {
 })
 test('nothing happens at the end of a row, across it, or outside one', () => {
   for (const [ids, by] of [[['r1'], left], [['r3'], right], [['r2'], up], [['c1'], right], [['a'], right], [[], right]] as const) assert.deepEqual(stepped(tree, ids, by), [])
+})
+test('knows whether the keys change an order, also at its end', () => {
+  assert.deepEqual([['r1'], ['r1', 'r3'], ['c2']].map((ids) => inLine(tree, ids)), [true, true, true])
+  assert.deepEqual([[], ['a'], ['r1', 'c1'], ['r1', 'a'], ['gone']].map((ids) => inLine(tree, ids)), [false, false, false, false, false])
 })

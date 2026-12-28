@@ -25,7 +25,7 @@ const on = (tree: Tree): Where => (id) => {
   return { x: x + node.x, y: y + node.y, w: typeof node.w === 'number' ? node.w : 60, h: 'h' in node && typeof node.h === 'number' ? node.h : 40, angle: node.rotation }
 }
 const where = on(tree), clip = (...ids: string[]) => clipOf(tree, ids, where, 'Shop')
-const paste = (what: Clip, { to = tree, design = 'Shop', selection = [] as string[], recent = [] as string[] } = {}) => pasted(to, what, { design, selection, recent }, on(to))
+const paste = (what: Clip, { to = tree, design = 'Shop', selection = [] as string[], recent = undefined as { ids: string[]; into: string | null } | undefined } = {}) => pasted(to, what, { design, selection, recent }, on(to))
 const places = (ops: Op[]) => ops.flatMap((op) => (op.op === 'create' ? [[op.node.id, op.parent, op.index, op.node.x, op.node.y]] : []))
 
 test('a copy has all that is in the layers, back to front, and no layer twice', () => {
@@ -47,7 +47,7 @@ test('a copy lands next to the original, with ids of its own and all that is in 
 test('each next copy goes on from there, also when the one before is selected', () => {
   const first = paste(clip('card'), { selection: ['card'] }), after = applied(tree, first.ops)
   assert.equal(after.branches.get('card-2')!.node.name, 'card')
-  const second = paste(clip('card'), { to: after, selection: first.ids, recent: first.ids })
+  const second = paste(clip('card'), { to: after, selection: first.ids, recent: first })
   assert.deepEqual(places(second.ops)[0], ['card-3', 'home', undefined, 40, 50])
 })
 test('what was cut comes back to where it was', () => {
@@ -98,4 +98,51 @@ test('a copy that is dragged goes where it is dropped, and the original stays', 
   assert.deepEqual(places(landed(tree, clip('loose'), { parent: 'home' }, { x: -300, y: 10 }, where).ops)[0], ['loose-2', 'home', undefined, 200, 10])
   assert.deepEqual(places(landed(tree, clip('card', 'loose'), { parent: 'row', index: 1 }, { x: 0, y: 0 }, where).ops).filter(([, parent]) => parent === 'row').map(([id, , index]) => [id, index]), [['card-2', 1], ['loose-2', 2]])
   assert.deepEqual(places(landed(tree, clip('card'), { parent: 'other', page: true }, { x: 0, y: 0 }, where).ops)[0], ['card-2', 'other', undefined, 20, 30])
+})
+test('pasting again goes on in the same frame, not exactly on the copy before', () => {
+  const first = paste(clip('loose'), { selection: ['card'] }), after = applied(tree, first.ops)
+  assert.equal(first.into, 'card')
+  const second = paste(clip('loose'), { to: after, selection: first.ids, recent: first })
+  assert.deepEqual([places(second.ops)[0], second.into], [['loose-3', 'card', undefined, 35, 35], 'card'])
+  assert.deepEqual(places(paste(clip('loose'), { to: after, selection: ['card'], recent: first }).ops)[0], ['loose-3', 'card', undefined, 35, 35], 'also with the frame selected again')
+  const both = paste(clip('g1', 'loose'), { selection: ['home'] }), then = applied(tree, both.ops)
+  assert.deepEqual(places(paste(clip('g1', 'loose'), { to: then, selection: both.ids, recent: both }).ops).map(([, parent]) => parent), ['home', 'home'], 'and several of them')
+  const row = paste(clip('loose'), { selection: ['row'] })
+  assert.deepEqual(places(paste(clip('loose'), { to: applied(tree, row.ops), selection: row.ids, recent: row }).ops)[0]!.slice(0, 3), ['loose-3', 'row', 3])
+})
+test('a copy of what was just pasted lands next to that, and another selection counts again', () => {
+  const first = paste(clip('loose'), { selection: ['card'] }), after = applied(tree, first.ops)
+  const own = clipOf(after, first.ids, on(after), 'Shop')
+  assert.deepEqual(places(paste(own, { to: after, selection: first.ids, recent: first }).ops)[0], ['loose-3', 'card', undefined, 35, 35])
+  assert.equal(places(paste(clip('loose'), { to: after, selection: ['t'], recent: first }).ops)[0]![1], null)
+})
+test('what was cut from a row comes back to its place there', () => {
+  const without = (...ids: string[]) => applied(tree, ids.map((id) => ({ op: 'delete' as const, id })))
+  assert.equal(places(paste(clip('r1'), { to: without('r1') }).ops)[0]![2], 0)
+  assert.equal(places(paste(clip('r-2'), { to: without('r-2') }).ops)[0]![2], 1)
+  assert.deepEqual(places(paste(clip('r1', 'r-2'), { to: without('r1', 'r-2') }).ops).map(([, , index]) => index), [0, 1])
+  assert.equal(places(paste(clip('r-2'), { to: without('r1', 'r-2') }).ops)[0]![2], 0, 'or to the end of what is left')
+})
+test('what was cut from a group comes back to where it was, though the group fits again', () => {
+  const group = (nodes: object, children: string[], props: object) => grow(make({ pages: [{ id: 'canvas', name: 'Page 1', roots: ['g'] }], nodes: { g: { id: 'g', name: 'g', type: 'group', y: 0, h: 50, rotation: 0, children, ...props }, ...nodes } }))
+  const before = group({ a: frame('a', [], { w: 50, h: 50 }), b: frame('b', [], { x: 100, w: 50, h: 50 }) }, ['a', 'b'], { x: 0, w: 150 })
+  const after = group({ b: frame('b', [], { w: 50, h: 50 }) }, ['b'], { x: 100, w: 50 })
+  const cut = clipOf(before, ['a'], on(before), 'Shop')
+  assert.deepEqual(places(paste(cut, { to: { ...after, taken: new Set(['g', 'b']) } }).ops)[0], ['a', 'g', undefined, -100, 0])
+  // The original is there, but its place in the group is another one by now.
+  assert.deepEqual(places(paste(clipOf(before, ['b'], on(before), 'Shop'), { to: after }).ops)[0], ['b-2', 'g', undefined, 10, 10])
+})
+test('a layer with the longest id can be copied', () => {
+  const long = 'x'.repeat(64), to = grow(make({ pages: [{ id: 'canvas', name: 'Page 1', roots: [long] }], nodes: { [long]: frame(long, []) } }))
+  const first = paste(clipOf(to, [long], on(to), 'Shop'), { to }), second = paste(clipOf(to, [long], on(to), 'Shop'), { to: applied(to, first.ops) })
+  assert.ok([...first.ids, ...second.ids].every((id) => id.length <= 64), first.ids[0])
+  assert.notEqual(first.ids[0], second.ids[0])
+})
+test('layers from a turned frame stay as they were to each other in another one', () => {
+  const to = grow(make({ pages: [{ id: 'canvas', name: 'Page 1', roots: ['tilt', 'big'] }], nodes: { tilt: frame('tilt', ['one', 'two'], { rotation: 90 }), one: frame('one', [], { w: 20, h: 10 }), two: frame('two', [], { w: 20, h: 10, x: 30 }), big: frame('big', [], { w: 400, h: 400 }) } }))
+  // Next to each other in the frame, so below each other on the canvas. A box is given as if it was upright.
+  const at: Record<string, ReturnType<Where>> = { one: { x: 85, y: 5, w: 20, h: 10, angle: 90 }, two: { x: 85, y: 35, w: 20, h: 10, angle: 90 }, big: { x: 0, y: 0, w: 400, h: 400, angle: 0 } }
+  const { ops } = pasted(to, clipOf(to, ['one', 'two'], (id) => at[id]!, 'Shop'), { design: 'Shop', selection: ['big'] }, (id) => at[id]!)
+  assert.deepEqual(places(ops), [['one-2', 'big', undefined, 175, 195], ['two-2', 'big', undefined, 205, 195]])
+  assert.deepEqual(ops.map((op) => (op as { node: { rotation: number } }).node.rotation), [0, 0])
 })

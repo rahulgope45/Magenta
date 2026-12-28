@@ -14,7 +14,7 @@ type Copied = { node: Node; children: Copied[] }
 export type Clip = {
   magenta: 1
   design: string
-  layers: { branch: Copied; parent: string | null; /** Where it was on the canvas. */ at: ReturnType<Where> }[]
+  layers: { branch: Copied; parent: string | null; /** Its place among the others there. */ index: number; /** Where it was on the canvas. */ at: ReturnType<Where> }[]
   tokens: Tokens
   styles: Styles
 }
@@ -23,13 +23,18 @@ export type Clip = {
 export const KIND = 'application/x-magenta'
 /** How far a copy is from what it lies on. */
 const STEP = 10
+/** The longest that an id is before its number. Rust takes 64 characters in all. */
+const LONGEST = 58
 /** What is not a value, so a "$" in it is only a letter. */
 const WORDS = new Set(['id', 'name', 'type', 'text', 'path', 'file', 'style'])
 
 const copied = ({ node, children }: Copied): Copied => ({ node, children: children.map(copied) })
 
 export function clipOf(tree: Tree, ids: readonly string[], where: Where, design: string): Clip {
-  const layers = inOrder(tree, outermost(tree, ids)).map((id) => ({ branch: copied(tree.branches.get(id)!), parent: tree.parents.get(id) ?? null, at: where(id) }))
+  const layers = inOrder(tree, outermost(tree, ids)).map((id) => {
+    const parent = tree.parents.get(id) ?? null
+    return { branch: copied(tree.branches.get(id)!), parent, index: listOf(tree, parent).findIndex((node) => node.id === id), at: where(id) }
+  })
   return { magenta: 1, design, layers, tokens: tree.tokens, styles: tree.styles }
 }
 
@@ -67,7 +72,7 @@ function made(tree: Tree, clip: Clip, places: Place[]): { ops: Op[]; ids: string
   const used = new Set<string>(), all = taken(tree), ops: Op[] = []
   const add = ({ node, children }: Copied, { parent, index, props }: Place): string => {
     // Its own if that is free, as after cutting. After "card-2" comes "card-3".
-    const has = (one: string) => used.has(one) || all.has(one), id = has(node.id) ? freeId({ has }, node.id.replace(/-\d+$/, '') || node.id) : node.id
+    const has = (one: string) => used.has(one) || all.has(one), id = has(node.id) ? freeId({ has }, (node.id.replace(/-\d+$/, '') || node.id).slice(0, LONGEST)) : node.id
     used.add(id)
     ops.push({ op: 'create', parent, ...(index !== undefined && { index }), node: { ...local(tree, clip, node), ...props, id, ...('children' in node && { children: [] }) } as Node })
     for (const child of children) add(child, { parent: id, props: {} })
@@ -84,37 +89,56 @@ const around = (boxes: Box[]): Box => {
   return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y }
 }
 const over = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+/** How far copies go on, so that none lies exactly on another layer of its list. */
+function clear(copies: { at: Point; list: Node[] }[]): number {
+  let off = 0
+  while (copies.some(({ at, list }) => list.some(({ x, y }) => x === at.x + off && y === at.y + off))) off += STEP
+  return off
+}
 
+/** What was pasted, and the frame that was selected for it, if there was one. */
+export type Pasted = { ids: string[]; into: string | null }
 /** What is selected, and what was pasted last: a copy does not go into itself. */
-type Here = { design: string; selection: readonly string[]; recent: readonly string[] }
+type Here = { design: string; selection: readonly string[]; recent?: Pasted | undefined }
 
 /** Puts copies in the design: in the frame that is selected, or else next to the originals. */
-export function pasted(tree: Tree, clip: Clip, { design, selection, recent }: Here, where: Where): { ops: Op[]; ids: string[] } {
-  const { layers } = clip, same = design === clip.design, own = new Set([...recent, ...(same ? layers.map(({ branch }) => branch.node.id) : [])])
-  const [into = ''] = selection.length === 1 ? selection : [], target = tree.branches.get(into)?.node, room = target?.type === 'frame' && !own.has(into) ? where(into) : null
+export function pasted(tree: Tree, clip: Clip, { design, selection, recent }: Here, where: Where): { ops: Op[] } & Pasted {
+  const { layers } = clip, same = design === clip.design, copies = same ? layers.map(({ branch }) => branch.node.id) : [], last = recent?.ids ?? []
+  // The copy before is selected now, and the next one goes to the same frame. But a copy of that copy goes next to it.
+  const again = recent?.into && selection.length === last.length && last.every((id) => selection.includes(id)) && !copies.some((id) => last.includes(id)) ? recent.into : null
+  const into = again ?? (selection.length === 1 && ![...last, ...copies].includes(selection[0]!) ? selection[0]! : ''), room = tree.branches.get(into)?.node.type === 'frame' ? where(into) : null
   if (room && layers.every(({ at }) => at.w * at.h < room.w * room.h)) {
-    const all = middle(around(layers.map(({ at }) => at))), count = listOf(tree, into).length, flow = flows(tree, into)
-    return made(tree, clip, layers.map(({ branch, at }, i) => ({ parent: into, ...(flow && { index: count + i }),
-      props: changed(branch.node, { ...at, x: at.x - all.x + room.w / 2, y: at.y - all.y + room.h / 2, rotation: branch.node.rotation }).props })))
+    // As they were to each other in their frame, which can be turned. Those of another frame go along with the first one.
+    const [first] = layers as [Clip['layers'][number]], home = { x: 0, y: 0, w: 0, h: 0, angle: first.at.angle - first.branch.node.rotation }
+    const level = layers.map(({ at }) => moved((id) => (id === 'at' ? at : home), 'at', 'home'))
+    const all = middle(around(level)), list = listOf(tree, into), flow = flows(tree, into)
+    const spots = level.map((one, i) => changed(layers[i]!.branch.node, { ...one, x: one.x - all.x + room.w / 2, y: one.y - all.y + room.h / 2 }).props as { x: number; y: number }), off = flow ? 0 : clear(spots.map((at) => ({ at, list })))
+    return { ...made(tree, clip, spots.map((props, i) => ({ parent: into, ...(flow && { index: list.length + i }), props: { ...props, x: props.x + off, y: props.y + off } }))), into }
   }
   const homes = layers.map(({ parent }) => (same && parent && tree.branches.has(parent) ? parent : null))
-  // As it was, unless it was in a frame that is not here.
-  const props = layers.map(({ branch: { node }, parent, at }, i) => (homes[i] === parent ? { x: node.x, y: node.y } : changed(node, moved(() => at, node.id, null)).props as { x: number; y: number }))
+  const props = layers.map(({ branch: { node }, parent, at }, i): Point => {
+    const home = homes[i]!
+    // It was in a frame that is not here.
+    if (home !== parent) return changed(node, moved(() => at, node.id, null)).props as Point
+    if (!home || tree.branches.get(home)!.node.type !== 'group') return { x: node.x, y: node.y }
+    // A group can start somewhere else by now, because it fits what is left in it.
+    const now = listOf(tree, home).find(({ id }) => id === node.id)
+    return now ? { x: now.x, y: now.y } : changed(node, moved((id) => (id === node.id ? at : where(id)), node.id, home)).props as Point
+  })
   const screen = layers.map(({ branch }, i) => homes[i] === null && branch.node.type === 'frame'), screens = layers.flatMap(({ at }, i) => (screen[i] ? [at] : []))
   const there = tree.roots.map(({ node }) => where(node.id)), crowded = screens.some((one) => there.some((other) => over(one, other)))
   const aside = crowded ? beside(there).x - around(screens).x : 0
-  // So far that no copy lies exactly on another layer.
-  let off = 0
-  while (layers.some((_, i) => !screen[i] && !flows(tree, homes[i]!) && listOf(tree, homes[i]!).some(({ x, y }) => x === props[i]!.x + off && y === props[i]!.y + off))) off += STEP
+  const off = clear(props.flatMap((at, i) => (screen[i] || flows(tree, homes[i]!) ? [] : [{ at, list: listOf(tree, homes[i]!) }])))
   const count = new Map<string, number>()
-  return made(tree, clip, layers.map((_, i) => {
+  return { into: null, ...made(tree, clip, layers.map((_, i) => {
     const parent = homes[i]!, { x, y } = props[i]!
     if (screen[i]) return { parent, props: { ...props[i], x: x + aside } }
     if (!flows(tree, parent)) return { parent, props: { ...props[i], x: x + off, y: y + off } }
     const list = listOf(tree, parent), last = list.findLastIndex(({ id }) => layers.some(({ branch }) => branch.node.id === id)), before = count.get(parent) ?? 0
     count.set(parent, before + 1)
-    return { parent, index: (last < 0 ? list.length : last + 1) + before, props: {} }
-  }))
+    // Without the original, it was cut, and comes back to its place.
+    return { parent, index: last < 0 ? Math.min(layers[i]!.index, list.length + before) : last + 1 + before, props: {} }
+  })) }
 }
 
 /** Puts copies where they are dropped. `by` is how far they were dragged on the canvas. */

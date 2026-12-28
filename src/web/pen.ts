@@ -19,6 +19,9 @@ export function looked(look: Look, key: keyof Look, value: unknown, tokens: Toke
   return typeof value === 'string' && (value.startsWith('$') ? typeof resolve(tokens, value) === 'string' : /^#([\da-f]{6}|[\da-f]{8})$/i.test(value)) ? { ...look, color: value } : 'Use a color such as #D6006C, or a token that is one.'
 }
 
+/** The look for a line that is drawn now. An agent can have taken its token away since it was chosen, or made it a number. */
+export const usable = (pen: Pen, look: Look, tokens: Tokens): Look => (typeof resolve(tokens, look.color) === 'string' ? look : { ...look, color: LOOKS[pen].color })
+
 /** How far, on the screen, a line can be from where the hand went. */
 const CLOSE = 0.5
 /** From here on a turn is a corner, and not a bend. In radians. */

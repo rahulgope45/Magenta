@@ -18,11 +18,10 @@ import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { boxOf } from './measure.ts'
 import { gathered, isEmpty, joined, toggled, touched } from './several.ts'
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
-import { drawn, LOOKS, type Dot, type Look } from './pen.ts'
+import { drawn, LOOKS, usable, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
-import { resolve } from './token.ts'
 import { ids as taken, inOrder, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
 
 const START = { x: 48, y: 48, zoom: 1 }
@@ -72,7 +71,7 @@ type Press = {
   /** Whether Shift was down at the start, which adds to the selection. */
   more: boolean
   /** What is drawn: where it goes, and the point there where the drag began. */
-  fresh: { tool: Drawable | Pen | 'text'; place: Place; from: Point; /** The same, level with what is near it. */ start: Point | null; /** How far the frame there is turned. */ outside: number; /** Where the hand went, on the canvas, for a pencil or brush. */ dots: Dot[] } | null
+  fresh: { tool: Drawable | Pen | 'text'; place: Place; from: Point; /** The same, level with what is near it. */ start: Point | null; /** How far the frame there is turned. */ outside: number; /** Where the hand went, on the canvas, for a pencil or brush. */ dots: Dot[]; /** The color and size of that line, whatever is chosen before it ends. */ look: Look | null } | null
   dragging: boolean
   /** Whether Shift is down, which keeps things straight or square. */
   even: boolean
@@ -311,13 +310,12 @@ export function Canvas(props: Props) {
     return { ...place, x, y, room }
   }
   /** What is drawn so far. */
-  const drawing = (p: Press, { tool, place, from, start, outside, dots }: NonNullable<Press['fresh']>, id = UNSAVED): Node => {
+  const drawing = (p: Press, { tool, place, from, start, outside, dots, look }: NonNullable<Press['fresh']>, id = UNSAVED): Node => {
     if (tool === 'text') return blank(id, from)
     if (isPen(tool)) {
-      const { look, tree } = now.current, own = look ?? LOOKS[tool], first = dots[0]!
+      const first = dots[0]!
       const there = dots.map((dot) => { const by = around({ x: dot.x - first.x, y: dot.y - first.y }, ZERO, -outside); return { x: from.x + by.x, y: from.y + by.y, t: dot.t } })
-      // An agent can have taken the token away.
-      return drawn(tool, id, there, resolve(tree.tokens, own.color) === undefined ? { ...own, color: LOOKS[tool].color } : own, view.current.zoom)
+      return drawn(tool, id, there, usable(tool, look ?? LOOKS[tool], now.current.tree.tokens), view.current.zoom)
     }
     const by = around(went(p), ZERO, -outside)
     return draw(tool, id, (p.dragging && start) || from, p.dragging ? { x: from.x + by.x, y: from.y + by.y } : null, p.even, place.index !== undefined)
@@ -543,7 +541,7 @@ export function Canvas(props: Props) {
     const to = goal(p), ids = carrying(p)
     if (p.held === undefined) p.held = holding(p)
     if (!p.held || p.loose || to?.page || (p.drag?.tip && p.even)) unstick(p)
-    else stick(p, to ? to.parent : now.current.shown.parents.get(p.several?.main ?? p.drag!.id) ?? null, p.copy ? [] : ids.length ? ids : [p.drag!.id], p.held)
+    else stick(p, to ? to.parent : now.current.shown.parents.get(p.several?.main ?? p.drag!.id) ?? null, !ids.length ? [p.drag!.id] : p.copy ? [] : ids, p.held)
     aimAt(to?.page ? null : to?.parent ?? null)
     aimAtPage(to?.page ? to.parent : null)
     if (p.copy && !to && going.length + (p.carried?.size ?? 0)) return uncopied()
@@ -624,7 +622,7 @@ export function Canvas(props: Props) {
     if (tool !== 'select') {
       const frame = frameAt(under), { place, at } = placeAt(frame, start.from)
       press.current = { ...start,
-        fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0, dots: isPen(tool) ? [dotOf(e)] : [] },
+        fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0, dots: isPen(tool) ? [dotOf(e)] : [], look: now.current.look },
         // There a press draws at once.
         dragging: isPen(tool) }
       if (isPen(tool)) { props.select([]); soon() }
@@ -866,6 +864,8 @@ export function Canvas(props: Props) {
     else if (tree.branches.has(first.id)) write(first.id, first.text)
   }, [refused, editing, tree])
   const open = (e: MouseEvent) => {
+    // Two quick dots with a pencil or brush are no double-click.
+    if (tool !== 'select') return
     // The press has just tried to save this one. It could not be, so it is open again.
     if (typeof editing?.typed === 'string') return
     // Not the target of the event, which is the canvas itself while it has the pointer.
