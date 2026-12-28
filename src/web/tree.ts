@@ -58,7 +58,7 @@ export const ids = (tree: Tree) => ({ has: (id: string) => tree.taken.has(id) ||
 /** A tree with other nodes on the same page. */
 const regrown = (tree: Tree, roots: string[], nodes: Record<string, Node>, old?: Tree): Tree => {
   const { page, pages, taken } = tree
-  return { ...grow({ version: 9, name: '', tokens: tree.tokens, textStyles: tree.styles, pages: [{ id: page, name: '', roots }], nodes }, old), pages, taken }
+  return { ...grow({ version: 10, name: '', tokens: tree.tokens, textStyles: tree.styles, pages: [{ id: page, name: '', roots }], nodes }, old), pages, taken }
 }
 
 /** One node with other properties, before they are saved. With a `place` it is a new one, and these are all it has. */

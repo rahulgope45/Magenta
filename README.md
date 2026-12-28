@@ -11,8 +11,8 @@ Everything stays on your computer: no account, no hosting, no network port. Desi
 | Works | Not yet |
 |---|---|
 | Frames, text, shapes, lines, arrows, icons, photos, gradients, glass, shadows, row and column layout | Components, such as one button used in many places |
-| Drawing frames, shapes, lines and text, and adding photos, from a toolbar | Pencil and brush |
-| Selecting several layers, grouping them, moving, resizing, turning, reordering, renaming, deleting and editing by hand, and dropping and cropping photos | Snapping, and copying layers |
+| Drawing frames, shapes, lines and text, by hand with a pencil or brush, and adding photos, from a toolbar | An eraser |
+| Selecting several layers, grouping them, moving, resizing, turning, reordering, renaming, deleting and editing by hand, dropping and cropping photos, copying, and snapping | Aligning with buttons |
 | Color and number tokens, text styles, and words in a text that look different | Light and dark values |
 | Several pages in one design, and dragging layers between frames and pages | Copying a page |
 | Export as PNG, JPEG and SVG | Export as PDF |

@@ -164,7 +164,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     return mixed(
       <svg {...own} viewBox={node.viewBox.join(' ')} overflow="visible" style={{ ...style, ...(blend ? { width: '100%', height: '100%' } : hug) }}>
         {(['fill', 'stroke'] as const).map((prop) => <VectorGradient key={prop} id={`paint-${prop}-${node.id}`} fill={node[prop]} box={node.viewBox} tokens={tokens} />)}
-        <path d={node.path} fillRule={node.fillRule} fill={paint('fill')} stroke={paint('stroke')} strokeWidth={resolve(tokens, node.strokeWidth)} />
+        <path d={node.path} fillRule={node.fillRule} fill={paint('fill')} stroke={paint('stroke')} strokeWidth={resolve(tokens, node.strokeWidth)} strokeLinecap={node.strokeCap} strokeLinejoin={node.strokeCap === 'round' ? 'round' : undefined} />
       </svg>, hug,
     )
   }

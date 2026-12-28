@@ -18,7 +18,7 @@ A **frame** is a screen, a card or any other box that holds layers. A **page** i
 - Editing by hand, as follows
 
 ## Drawing
-The bar at the bottom of the canvas has the tools. After each use Magenta goes back to Select, with the new layer selected.
+The bar at the bottom of the canvas has the tools. After each use Magenta goes back to Select, with the new layer selected. The pencil and the brush stay on instead.
 
 | Tool | Key | What it does |
 |---|---|---|
@@ -26,6 +26,7 @@ The bar at the bottom of the canvas has the tools. After each use Magenta goes b
 | Frame | F | Drag a screen, or a box that holds other layers. **Double-click** for another frame as large as the one you work in, to the right of all others. The arrow next to it has ready sizes. The canvas moves to show the new one |
 | Rectangle, ellipse | R, O | Drag. Shift keeps a square or a circle |
 | Line, arrow | L, A | Drag. Shift keeps it straight or diagonal |
+| Pencil, brush | P, B | Drag to draw by hand, as follows |
 | Text | T | Click and type. A click on a text that is there edits that one |
 | Image | I | Opens the file chooser. The photo goes where a pasted one would |
 
@@ -34,6 +35,10 @@ The bar at the bottom of the canvas has the tools. After each use Magenta goes b
 - A click instead of a drag makes something of 100 px. Escape during a drag cancels it, and another Escape puts the tool away.
 - **A line** has a length, a thickness, a color and what is at its ends. Drag either end on the canvas to change the length and the angle; Shift keeps it straight. In a row or column only its length can be dragged, and a line drawn there lies flat, because turning it takes no room.
 - A text without words is not added. One that could not be saved opens again with what was typed.
+- **The pencil** draws an even, smoothed line with round ends. **The brush** is thin where the hand is fast and thick where it is slow. Each line is a layer of its own and one undo step, and a press without a drag is a dot. The tool stays on until Escape or V; Escape during a line only drops that line.
+- **Color and size** of the pencil and of the brush are in the side panel while one of them is on. They stay for the next lines until the design is closed. A color can be a token.
+- **Afterwards** the color of a line can be changed, and the thickness of a pencil line (Stroke width). A brush line has its thickness in its outline, so it only gets thicker by making all of it larger.
+- A press anywhere in the box of a line selects it, also where nothing is drawn. To reach what is under it, use the layer list.
 - The keys do nothing while someone types, and the bar is away while a photo is cropped. In a narrow window the bar shows only its icons.
 
 ## Selecting and grouping
@@ -49,6 +54,16 @@ It works as in Figma, so that nobody has to learn rules of our own.
 - **Nothing fills a group,** because the group is as large as what is in it. The side panel does not offer it there, and a layer that an agent gave `fill` gets its size in numbers at the next change by hand in the group.
 - The box of a group fits what is in it. After a change by an agent or of a token it can be off until the next change by hand in the group. The outline is measured, so it is always right.
 - A group goes away with the last layer in it. When a group is taken apart, its opacity goes to its layers; its blur and blending are lost.
+
+## Copying
+- **Ctrl+C, Ctrl+X and Ctrl+V** copy, cut and paste what is selected, with all that is in it. **Ctrl+D** duplicates. **Dragging with Alt** leaves the layers where they are and drags copies; letting go of Alt before the end moves them instead. Each is one undo step.
+- **Where a copy goes:** into the frame or group of the original, on top and 10 px further, so that it can be seen. In a row or column right after the original. A screen goes to the right of the others.
+- **With another frame selected,** it goes into the middle of that one, if it is larger than the copy. Pasting again goes on in that frame, 10 px further each time.
+- **On another page** it lands at the same place as before, and what was cut comes back to where it was, also in a row, a column or a group.
+- With words selected outside a field, such as a message, Ctrl+C copies those and Ctrl+X does nothing.
+- **In another design,** a token or text style that is not there becomes a plain value, so the copy looks the same. One of the same name is used, also when it looks different there.
+- Ctrl+V takes what was copied last, also a screenshot from another program. A copied text layer can be pasted as words elsewhere.
+- In a field these keys are for the words in it.
 
 ## Pages
 Each page is a canvas of its own. The list is above the layers, with the open page marked. Older designs open with everything on "Page 1".
@@ -86,12 +101,15 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 **Dragging**
 - **Which layer:** a press inside the selected layer drags that one, so a card selected in the layer list can be dragged by any part. Otherwise it drags the layer under the pointer that a click would select.
 - **Move:** at the top level and in a frame without layout, the layer follows the pointer in whole pixels.
+- **Snapping:** while a layer is dragged, resized or drawn, its edges stick to the edges of its neighbors and of its frame, and its middle to their middles, from 6 px on the screen. A thin line shows to what. Ctrl turns it off for as long as it is held. A layer that goes straight to the side does not jump up or down. In a row or column there is nothing to snap to, and a turned layer that is resized does not snap.
 - **In a row or column:** x and y do nothing there, so dragging changes the order. A line shows where the layer will land.
 - **To another frame:** drag a layer over it, or out onto the canvas. An outline shows which frame takes it, and in a row or column a line shows the place. It stays exactly where it was dropped, also in a frame that is turned, and lands on top. A side set to `fill` becomes a number. The frame has to be larger than the layer, so two screens do not swallow each other.
 - **Groups and several layers** go together to the other frame, in one undo step. A layer of an opened group stays in the group for as long as it stays in that frame, and leaves it for another one; the group then shrinks to fit. Dropping a layer on a group does not add it: that is what Ctrl+G is for.
 - **Resize:** handles on the selected layer. In a row or column only right, bottom and their corner, because the frame decides where a layer starts. A side set to `hug` or `fill` becomes a number only when that side is dragged.
 - **Turn:** drag the round knob outside the top right corner. In whole degrees, and near a straight or diagonal line it snaps to it. A layer turns around its middle, and the layout does not change. The outline, the handles and the ends of a gradient turn with it, and dragging follows the pointer in a turned frame too.
 - Escape cancels. A press that moves less than 3 px is a click.
+
+**Arrow keys** move the selected layers by 1 px, and by 10 px with Shift. Holding one down is one undo step, saved when it is let go. In a row or column each press moves the layer one place. In a field, the side panel and the list of pages they do what they do there.
 
 **Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed, once no other text is being edited. Letters that are selected can get [a look of their own](tokens.md#accents).
 
@@ -114,7 +132,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - Only the properties that were touched are sent, so an agent's work on the same layer stays.
 - If the layer disappears during a drag or text edit, for example because an agent deletes it, the edit stops and Magenta says so.
 
-**Not yet:** changing a color of several layers at once, aligning them, snapping, hiding or locking layers, moving with the arrow keys.
+**Not yet:** changing a color of several layers at once, aligning them, equal distances while dragging, hiding or locking layers, an eraser, changing a drawn line point by point.
 
 ## Approaches
 1. **Preview in the window, one operation at the end (chosen).** The window draws a preview over the saved design. Smooth, and nothing is saved until the user lets go.
@@ -125,8 +143,8 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 A person can fix spacing, color and text without asking the agent.
 
 ## Notes
-Code: `src/web`. `Toolbar.tsx` has the tools, `draw.ts` what they make and `arrow.ts` the outline of an arrow; a new layer is a preview with a `place` until it is saved (`tree.ts`). `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. `Pages.tsx` has the pages and `pages.ts` its rules; a tree is always one page, and the canvas is made anew for each. `several.ts` has the rules for selecting, and `group.ts` those for groups: `fitted` adds to a change what makes the groups around it fit. `drop.ts` has those for another frame. Over one, the canvas shows copies of what is dragged and hides the layers themselves, because in their own frame they could be cut off. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
+Code: `src/web`. `Toolbar.tsx` has the tools, `draw.ts` what they make and `arrow.ts` the outline of an arrow; a new layer is a preview with a `place` until it is saved (`tree.ts`). `Canvas.tsx` has the pointer, `NodeView.tsx` the text field, `Panel.tsx` the side panel, with `Row.tsx` for one property, `Picker.tsx` and `color.ts` for colors, `Gradients.tsx` and `gradient.ts` for gradients, and `Design.tsx` for nothing selected. `Layers.tsx` has the list, `layers.ts` its order. `Pages.tsx` has the pages and `pages.ts` its rules; a tree is always one page, and the canvas is made anew for each. `several.ts` has the rules for selecting, and `group.ts` those for groups: `fitted` adds to a change what makes the groups around it fit. `drop.ts` has those for another frame, `copy.ts` those for copies, `snap.ts` those for what sticks and `nudge.ts` those for the arrow keys. `pen.ts` makes a layer of what the hand drew, and `Pen.tsx` has its color and size. Over one, the canvas shows copies of what is dragged and hides the layers themselves, because in their own frame they could be cut off. Three things keep it fast: pan and zoom move one element without React (`Canvas.tsx`); a design with blur or glass is drawn once when the canvas starts to move, and again 200 ms after it stops, so while you zoom it is not quite sharp; and unchanged nodes stay the same object so React skips them, also under a preview (`tree.ts`).
 
 Clipped boxes use `overflow: clip`, not `hidden`: the browser scrolls a hidden box to follow someone who types.
 
-Tried in WebKitGTK 2.54: a `textarea` with `field-sizing: content` takes the place of a text at exactly the same size, and grows with it. Pressing a button or the canvas takes the focus out of a field. A captured pointer keeps sending moves outside the canvas. Reading where a layer is after moving another one makes WebKit work out the whole layout again, so with many outlines all are measured first: 17 ms a frame instead of 74 with 400 layers. A hidden `<input type="file">` opens the file chooser of the desktop, but not while WebDriver controls the window.
+Tried in WebKitGTK 2.54: the clipboard keeps data of a kind of our own (`application/x-magenta`) next to plain words, also between two designs. A `textarea` with `field-sizing: content` takes the place of a text at exactly the same size, and grows with it. Pressing a button or the canvas takes the focus out of a field. A captured pointer keeps sending moves outside the canvas. Reading where a layer is after moving another one makes WebKit work out the whole layout again, so with many outlines all are measured first: 17 ms a frame instead of 74 with 400 layers. A hidden `<input type="file">` opens the file chooser of the desktop, but not while WebDriver controls the window.

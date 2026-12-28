@@ -9,7 +9,7 @@ import { applied, grow, inOrder } from './tree.ts'
 const EVERY = { x: 0, y: 0, w: 10, h: 10, rotation: 0, opacity: 1 }
 const node = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type: 'shape', kind: 'rectangle', ...more })
 const frame = (id: string, children: string[], more: object = {}) => node(id, { type: 'frame', layout: 'none', w: 100, h: 200, children, ...more })
-const doc = (roots: string[], ...nodes: { id: string }[]) => ({ version: 9, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots }], nodes: Object.fromEntries(nodes.map((one) => [one.id, one])) }) as unknown as Doc
+const doc = (roots: string[], ...nodes: { id: string }[]) => ({ version: 10, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots }], nodes: Object.fromEntries(nodes.map((one) => [one.id, one])) }) as unknown as Doc
 /** Two pages, with a group and a row in them. */
 const tree = grow(doc(['one', 'two', 'loose'],
   frame('one', ['a', 'g', 'b'], { x: 0 }), node('a', { x: 5, y: 6 }), node('b', { x: 50, y: 60, w: 'fill' }),

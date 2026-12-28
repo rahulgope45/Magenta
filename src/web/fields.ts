@@ -77,6 +77,7 @@ const TEXT: Table<TextNode> = {
 const VECTOR: Table<VectorNode> = {
   ...ALL,
   ...PAINT,
+  strokeCap: { kind: 'choice', label: 'Stroke ends', options: ['butt', 'round'] },
   fillRule: { kind: 'choice', label: 'Fill rule', options: ['nonzero', 'evenodd'] },
   viewBox: { kind: 'shown', label: 'View box' },
   path: { kind: 'shown', label: 'Path' },
@@ -119,6 +120,7 @@ export function fields(node: Node, parent: Layout | 'group'): [string, Field][] 
   if (node.type === 'frame' && node.layout === 'none') idle.push('gap', 'padding', 'align', 'justify')
   if (node.type === 'frame' && !node.picture) idle.push('picture')
   if (node.type === 'shape' && node.kind === 'ellipse') idle.push('radius')
+  if (node.type === 'vector' && node.stroke === undefined) idle.push('strokeCap')
   if (node.type === 'text' && node.style !== undefined) idle.push(...Object.keys(LETTERS))
   const shown = Object.entries<Field>(TABLES[node.type]).filter(([key]) => !idle.includes(key))
   return parent === 'group' ? shown.map(([key, field]) => [key, { ...field, kind: HELD[field.kind] ?? field.kind } as Field]) : shown

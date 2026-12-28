@@ -281,6 +281,24 @@ See [canvas](features/canvas.md#pages) and the [plan](plans/10f-pages.md).
 
 One run with the real Claude Code, asked for a second page, a text moved there and a small card: one call with six operations, right the first time, and one look at that page.
 
+## 37. Drawing and handling (2026-12-28)
+See [canvas](features/canvas.md#drawing) and the [plan](plans/10g-handling.md).
+
+- **No new kind of layer for what is drawn by hand.** A pencil line is a vector with a stroke, and a brush line one with a fill. So agents, export, undo and pages work with them at once. The price: the thickness of a brush line cannot be changed later.
+- **Version 10 of the format:** `strokeCap` of a vector, `butt` or `round`, which also rounds the corners. It has SVG's words, as `fillRule` has. Older designs open and look the same.
+- **A brush line is several outlines that lie over each other in corners.** One outline would cross itself there and leave holes.
+- **A line keeps only the points it needs,** within half a pixel on the screen of where the hand went.
+- **A copy is made of `create` operations with new ids.** So there is no operation or agent tool for it. It goes through the clipboard of the desktop as data of a kind of our own, which WebKit keeps, so it also works between designs, and a screenshot that is copied later takes its place.
+- **Edges snap to edges and middles to middles.** An edge that also sticks to middles stops too often. The neighbors are measured once for each frame that something is dragged to.
+
+| Limit | Result |
+|---|---|
+| 350 MB with 500 simple layers | 291 MB, and 293 MB before. One run of each, in the finished app |
+| The same with 200 drawn lines more | 330 MB, one run |
+| 60 frames a second with 500 layers | Median 16 ms and 95% within 18 ms for dragging, resizing and drawing a shape with snapping, the same as before. Drawing by hand: median 16 to 17 ms, 95% within 19 ms |
+
+Window tests that use the clipboard run in a hidden `mutter --headless`, which has a clipboard of its own.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

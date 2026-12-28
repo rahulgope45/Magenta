@@ -10,7 +10,7 @@ const frame = (more: Partial<FrameNode> = {}): Node => ({
   ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, glass: 0, shadows: [], children: [], ...more,
 })
 const text: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false, textAlign: 'left', accents: [] }
-const vector: Node = { ...base, type: 'vector', strokeWidth: 1, viewBox: [0, 0, 24, 24], path: 'M0 0', fillRule: 'nonzero' }
+const vector: Node = { ...base, type: 'vector', strokeWidth: 1, viewBox: [0, 0, 24, 24], path: 'M0 0', fillRule: 'nonzero', strokeCap: 'butt' }
 const shape = (kind: 'rectangle' | 'ellipse'): Node => ({ ...base, type: 'shape', w: 100, h: 100, kind, strokeWidth: 1, radius: 0, shadows: [] })
 const { h: _, ...flat } = base
 const line: Node = { ...flat, type: 'line', w: 100, stroke: '#1A1A1A', strokeWidth: 1, start: 'none', end: 'none' }
@@ -101,4 +101,8 @@ test('in a group nothing can fill what is around it, because the group is as lar
   assert.deepEqual([frame(), text, shape('ellipse'), line].map(kinds), [['content', 'content'], ['content', 'content'], ['number', 'number'], ['number', undefined]])
   assert.deepEqual(keys(text, 'group'), keys(text))
   assert.equal(typed({ kind: 'content', label: 'Width' }, ' 12 '), 12)
+})
+test('the ends of a stroke are only there with a stroke', () => {
+  assert.equal(keys(vector).includes('strokeCap'), false)
+  assert.equal(keys({ ...vector, stroke: '#000000' }).includes('strokeCap'), true)
 })

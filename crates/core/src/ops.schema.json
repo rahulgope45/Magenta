@@ -406,6 +406,7 @@
         "fill": { "$ref": "#/$defs/fill" },
         "stroke": { "$ref": "#/$defs/fill" },
         "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
+        "strokeCap": { "enum": ["butt", "round"], "default": "butt", "description": "Also rounds the corners." },
         "viewBox": {
           "type": "array",
           "items": { "type": "number" },

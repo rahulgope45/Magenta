@@ -1,5 +1,6 @@
 import { pieces } from './accents.ts'
 import type { Box } from './drag.ts'
+import type { VectorNode } from './generated/VectorNode.ts'
 import type { Placed, Run } from './svg.ts'
 import { resolve } from './token.ts'
 import type { Branch, Sides, Tree } from './tree.ts'
@@ -16,7 +17,7 @@ export function place(tree: Tree, world: HTMLElement): Record<string, Placed> {
       if (!el) continue
       const own = el.getBoundingClientRect(), box = within(own, around)
       placed[node.id] = node.type === 'text' ? { ...box, ...written(el, own, pieces(node.text, node.accents).map(({ look }) => look), base) }
-        : node.type === 'vector' ? { ...box, ink: drawn(el.querySelector('path')!, node.viewBox, box, node.stroke === undefined ? 0 : resolve(tree.tokens, node.strokeWidth) as number) } : box
+        : node.type === 'vector' ? { ...box, ink: drawn(el.querySelector('path')!, node.viewBox, box, node.stroke === undefined ? 0 : resolve(tree.tokens, node.strokeWidth) as number, node.strokeCap) } : box
       all(children, own)
     }
   }
@@ -31,7 +32,7 @@ const LARGEST = 512, FINE = 8
 const FAINT = 8
 
 /** How far a path and its stroke reach outside the box of their layer. */
-function drawn(path: SVGPathElement, [left, top, wide, high]: readonly number[], { w, h }: Box, thick: number): Sides {
+function drawn(path: SVGPathElement, [left, top, wide, high]: readonly number[], { w, h }: Box, thick: number, cap: VectorNode['strokeCap']): Sides {
   const scale = Math.min(w / wide!, h / high!), shape = path.getBBox(), room = [(w - wide! * scale) / 2, (h - high! * scale) / 2] as const
   const outside = (l: number, t: number, r: number, b: number) => [(left! - l) * scale - room[0], (top! - t) * scale - room[1], (r - left! - wide!) * scale - room[0], (b - top! - high!) * scale - room[1]].map((side) => Math.max(0, side)) as Sides
   // A corner of a stroke sticks out up to four times as far as its side.
@@ -44,6 +45,8 @@ function drawn(path: SVGPathElement, [left, top, wide, high]: readonly number[],
   context.lineWidth = thick
   // As SVG has it. A canvas goes on longer with sharp corners.
   context.miterLimit = 4
+  context.lineCap = cap
+  if (cap === 'round') context.lineJoin = 'round'
   context.stroke(new Path2D(path.getAttribute('d')!))
   const { data } = context.getImageData(0, 0, width, height)
   let [x1, y1, x2, y2] = [width, height, 0, 0]

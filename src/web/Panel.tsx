@@ -6,12 +6,14 @@ import { Design } from './Design.tsx'
 import type { Change, Fail, Run, Save } from './Editor.tsx'
 import { Export } from './Export.tsx'
 import { fields } from './fields.ts'
+import { PenLook } from './Pen.tsx'
+import type { Look, Pen } from './pen.ts'
 import { Row } from './Row.tsx'
 import { layoutAround, type Preview, type Tree } from './tree.ts'
 
-type Props = { tree: Tree; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; run: Run; group: () => void; ungroup: () => void }
+type Props = { tree: Tree; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; run: Run; group: () => void; ungroup: () => void; /** The pencil or brush, while it is on. */ pen: Pen | null; look: Look | null; setLook: (pen: Pen, look: Look) => void }
 
-export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, run, group, ungroup }: Props) {
+export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, run, group, ungroup, pen, look, setLook }: Props) {
   const node = selection.length === 1 ? tree.branches.get(selection[0]!)?.node : undefined
   const inside = tree.branches.get(tree.parents.get(node?.id ?? '') ?? '')?.node.type
   const grouped = selection.some((id) => tree.branches.get(id)?.node.type === 'group')
@@ -38,7 +40,8 @@ export const Panel = memo(function Panel({ tree, selection, change, setPreview, 
               opened={(open) => setPainted((now) => [...now.filter((other) => other !== key), ...(open ? [key as Painted] : [])])} />
           )))}
         </div>
-      ) : <Design tokens={tree.tokens} styles={tree.styles} save={save} fail={fail} />}
+      ) : pen && look ? <PenLook pen={pen} look={look} set={setLook} tokens={tree.tokens} styles={tree.styles} fail={fail} />
+        : <Design tokens={tree.tokens} styles={tree.styles} save={save} fail={fail} />}
       {tree.roots.length > 0 && <Export tree={tree} id={node?.id ?? null} hidden={selection.length > 1} run={run} />}
     </aside>
   )

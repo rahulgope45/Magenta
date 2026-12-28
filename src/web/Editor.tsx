@@ -3,21 +3,26 @@ import { flushSync } from 'react-dom'
 import { moved, typist, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
 import { Canvas, type Painted, type Spots, type View } from './Canvas.tsx'
+import { clipOf, KIND, pasted, readClip, type Clip, type Pasted } from './copy.ts'
 import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
-import { beside, frame, freeId, next as another, toolFor, type New, type Tool } from './draw.ts'
+import type { Point } from './drag.ts'
+import { beside, frame, freeId, isPen, next as another, toolFor, type New, type Tool } from './draw.ts'
 import type { Accent } from './generated/Accent.ts'
 import type { Node } from './generated/Node.ts'
 import type { GroupNode } from './generated/GroupNode.ts'
 import type { Move } from './generated/Move.ts'
 import type { Op } from './generated/Op.ts'
 import { affects, fitted, grouped, snug, stretched, ungrouped } from './group.ts'
+import { LOOKS, type Look, type Pen } from './pen.ts'
 import { PHOTOS, usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
 import { Layers } from './Layers.tsx'
 import { around } from './layers.ts'
 import { Pages } from './Pages.tsx'
+import { arrow, inLine, nudged, stepped } from './nudge.ts'
 import { onPage } from './pages.ts'
 import { Panel } from './Panel.tsx'
+import { queue } from './queue.ts'
 import { Toolbar } from './Toolbar.tsx'
 import { outermost, toggled } from './several.ts'
 import { applied, ids as taken, overlay, withNew, type Preview, type Tree } from './tree.ts'
@@ -30,8 +35,8 @@ export type Change = (id: string, props: Record<string, unknown>) => Promise<boo
 /** Saves properties of several nodes as one step. Says whether it worked. */
 export type ChangeAll = (changes: Preview[]) => Promise<boolean>
 
-/** Saves a new layer, which is drawn at once, and selects it. Says whether it worked. */
-export type Create = (made: New) => Promise<boolean>
+/** Saves a new layer, which is drawn at once, and selects it unless `keep` is false. Says whether it worked. */
+export type Create = (made: New, keep?: boolean) => Promise<boolean>
 /** Saves changes that are not drawn before that. Answers once they are on screen, or with false if they were refused. */
 export type Save = (ops: Op[]) => Promise<boolean>
 /** Tells the user what went wrong. */
@@ -160,24 +165,62 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
 
   const node = selected ? settled.branches.get(selected)?.node as { [key in Painted]?: unknown } | undefined : undefined
   const aimed = painted.findLast((key) => typeof node?.[key] === 'object') ?? null
+  /** One after the other, each once the one before is on screen: what these do depends on that. */
+  const [inTurn] = useState(queue)
   const reorder = useCallback((moves: Move[]) => void send(moves.map((move) => ({ op: 'move', ...move }))), [send])
   const drop: Save = useCallback((ops) => save(fit(ops)), [save, fit])
   /** Deletes layers. They are selected again if that was refused. */
   const remove = useCallback(async (ids: string[]) => {
     setChosen((now) => (now.some((id) => ids.includes(id)) ? now.filter((id) => !ids.includes(id)) : now))
-    if (!(await send(fit(ids.map((id) => ({ op: 'delete', id })))))) setChosen((now) => (now.length ? now : ids))
-  }, [send, fit])
+    if (!(await save(fit(ids.map((id) => ({ op: 'delete', id })))))) setChosen((now) => (now.length ? now : ids))
+  }, [save, fit])
+  /** An arrow key that is held down: the design as it was, and how far the layers have gone. */
+  const held = useRef<{ tree: Tree; ids: readonly string[]; by: Point } | null>(null)
+  const nudge = useCallback((by: Point, repeat: boolean) => {
+    const { tree, selection } = choice.current
+    if (!held.current) {
+      // One place for each press, because nobody can see where a row goes at the speed of a key.
+      if (inLine(tree, selection)) {
+        if (!repeat) void inTurn(async () => { const moves = stepped(choice.current.tree, selection, by); if (moves.length) await save(moves.map((move) => ({ op: 'move', ...move }))) })
+        return
+      }
+      held.current = { tree, ids: selection, by: { x: 0, y: 0 } }
+    }
+    const { x, y } = held.current.by
+    held.current.by = { x: x + by.x, y: y + by.y }
+    setPreview(nudged(held.current.tree, held.current.ids, held.current.by))
+  }, [save, inTurn, setPreview])
+  /** Saves where the arrow keys have moved the layers, as one step. */
+  const settle = useCallback(() => {
+    const { tree, ids, by } = held.current ?? {}
+    held.current = null
+    // An agent can have deleted some of them.
+    if (tree && ids && by) void changeAll(nudged(tree, ids, by).filter(({ id }) => saved.current.branches.has(id)))
+  }, [changeAll])
+  useEffect(() => {
+    const up = (e: KeyboardEvent) => { if (e.key.startsWith('Arrow')) settle() }
+    // Whatever else the user does comes after it.
+    const other = (e: KeyboardEvent) => { if (!e.key.startsWith('Arrow') && e.key !== 'Shift') settle() }
+    addEventListener('keyup', up)
+    addEventListener('keydown', other, true)
+    addEventListener('pointerdown', settle, true)
+    addEventListener('blur', settle)
+    return () => { removeEventListener('keyup', up); removeEventListener('keydown', other, true); removeEventListener('pointerdown', settle, true); removeEventListener('blur', settle) }
+  }, [settle])
   /** Selects what the user pressed on the canvas, and shows it in the layer list even if it was selected already. */
   const [picked, setPicked] = useState(0)
   const pick = useCallback((ids: readonly string[]) => { setSelection(ids); setPicked((times) => times + 1) }, [setSelection])
   /** Selects a layer in the list, or with `more` adds it or takes it out. */
   const list = useCallback((id: string, more: boolean) => setSelection(more ? toggled(choice.current.tree, choice.current.selection, id) : [id]), [setSelection])
-  const [tool, setTool] = useState<Tool>('select')
-  const create: Create = useCallback(async ({ node, place }) => {
+  const [tool, setTool] = useState<Tool>('select'), pen = isPen(tool) ? tool : null
+  /** How the pencil and the brush draw, for the next lines too. */
+  const [looks, setLooks] = useState(LOOKS)
+  const setLook = useCallback((pen: Pen, look: Look) => setLooks((all) => ({ ...all, [pen]: look })), [])
+  const create: Create = useCallback(async ({ node, place }, keep = true) => {
     const { id } = node, ops = fit([{ op: 'create', ...place, node }]), mine = { preview: { id, props: node, place }, until: Infinity }
     setPending(null)
     setMade((all) => [...all.filter(({ until }) => latest.current < until), mine])
-    pick([id])
+    if (keep) pick([id])
     const until = await send(ops)
     setMade((all) => all.map((one) => (one === mine ? { ...mine, until } : one)))
     if (!until) setChosen((now) => (now.includes(id) ? now.filter((other) => other !== id) : now))
@@ -192,6 +235,54 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     const { ops, ids } = ungrouped(settled, outermost(settled, selection), view.current!.where)
     if (ops.length && await save(fit(ops))) pick(ids)
   }, [settled, selection, save, fit, pick])
+  /** What was pasted last, which the next copy does not go into. */
+  const recent = useRef<Pasted>(undefined)
+  /** Puts copies in the design. Without a clip, of what is selected, next to it. */
+  const paste = useCallback((copied?: Clip) => void inTurn(async () => {
+    const { tree, selection } = choice.current
+    // The design can be closed by now.
+    if (!view.current || !(copied || selection.length)) return
+    const { where } = view.current, clip = copied ?? clipOf(tree, selection, where, name)
+    const { ops, ids, into } = pasted(tree, clip, { design: name, selection: copied ? selection : [], recent: recent.current }, where)
+    if (!(await save(fit(ops)))) return
+    recent.current = { ids, into }
+    // Another page can be open by now.
+    if (!ids.every((id) => saved.current.branches.has(id))) return
+    // At once, because the next one goes by what is selected.
+    flushSync(() => pick(ids))
+    view.current?.show(ids[0]!)
+  }), [name, save, fit, pick, inTurn])
+  useEffect(() => {
+    /** In a field, and while words are selected in it, the window itself copies. */
+    const typing = (e: ClipboardEvent) => e.target instanceof Element && e.target.closest('input, textarea') !== null
+    const copy = (e: ClipboardEvent) => {
+      const { tree, selection } = choice.current
+      if (typing(e) || !e.clipboardData || !selection.length) return
+      // Words that are selected in the panel or in a message are what the user means.
+      if (getSelection()?.isCollapsed === false) return
+      // There, Delete does not mean the layers either.
+      if (e.type === 'cut' && (e.target as Element).closest?.('.pages, dialog')) return
+      e.preventDefault()
+      const clip = clipOf(tree, selection, view.current!.where, name), words = clip.layers.map(({ branch: { node } }) => (node.type === 'text' ? node.text : null))
+      e.clipboardData.setData(KIND, JSON.stringify(clip))
+      // For other programs.
+      if (words.every((text) => text !== null)) e.clipboardData.setData('text/plain', words.join('\n'))
+      // At once, because WebKit can ask twice.
+      if (e.type !== 'cut') return
+      flushSync(() => setSelection([]))
+      void inTurn(() => remove([...selection]))
+    }
+    const insert = (e: ClipboardEvent) => {
+      const clip = typing(e) ? null : readClip(e.clipboardData?.getData(KIND) ?? '')
+      if (!clip) return
+      e.preventDefault()
+      paste(clip)
+    }
+    addEventListener('copy', copy)
+    addEventListener('cut', copy)
+    addEventListener('paste', insert)
+    return () => { removeEventListener('copy', copy); removeEventListener('cut', copy); removeEventListener('paste', insert) }
+  }, [name, remove, paste, inTurn, setSelection])
   /** Adds a frame of this size next to the others, and shows it. */
   const ready = async ({ name, w, h }: { name: string; w: number; h: number }) => {
     const { id, name: free } = another(taken(settled), name)
@@ -207,7 +298,12 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
     void ready({ name: node.name, w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) })
   }
   const chooser = useRef<HTMLInputElement>(null)
-  const choose = useCallback((next: Tool | 'image') => { setTool(next === 'image' ? 'select' : next); if (next === 'image') chooser.current!.click() }, [])
+  const choose = useCallback((next: Tool | 'image') => {
+    // The panel is for the pen then.
+    if (next !== 'image' && isPen(next)) setSelection([])
+    setTool(next === 'image' ? 'select' : next)
+    if (next === 'image') chooser.current!.click()
+  }, [setSelection])
   const point = useCallback((id: string | null) => view.current?.point(id), [])
   const fail: Fail = useCallback((message) => void run(Promise.reject(message)), [run])
 
@@ -252,6 +348,12 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         e.preventDefault()
         return void remove(ids)
       }
+      const by = arrow(e)
+      if (by && selection.length && !target.closest('input, textarea, select, aside, dialog, .pages, .tools') && field.current?.isConnected !== false) {
+        // The list of layers would scroll.
+        e.preventDefault()
+        return nudge(by, e.repeat)
+      }
       const chosen = toolFor(e)
       // Also not in a list, where a letter goes to a word, or after the field that was typed in went away.
       if (chosen && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return choose(chosen)
@@ -262,13 +364,18 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         if (!target.closest('input, textarea, select, dialog') && !e.repeat) void (e.shiftKey ? ungroup : group)()
         return
       }
+      if (e.key.toLowerCase() === 'd') {
+        e.preventDefault()
+        if (!target.closest('input, textarea, select, dialog') && !e.repeat) paste()
+        return
+      }
       if (e.key.toLowerCase() !== 'z') return
       e.preventDefault()
       void run(e.shiftKey ? redo() : undo())
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [run, remove, group, ungroup, selection, setSelection, tree, tool, choose])
+  }, [run, remove, nudge, paste, group, ungroup, selection, setSelection, tree, tool, choose])
 
   return (
     <div className="app">
@@ -285,13 +392,13 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       </div>
       <Canvas key={tree.page} ref={view} spots={spots.current} tree={tree} preview={preview} trial={trial} setPreview={setPreview} change={change} changeAll={changeAll} reorder={reorder} drop={drop} fail={fail} lost={lost}
         selection={selection} painted={aimed} select={setSelection} pick={pick} writing={writing} percent={percent}
-        create={create} tool={tool} done={() => setTool('select')}>
+        create={create} tool={tool} look={pen && looks[pen]} done={() => setTool('select')}>
         <Toolbar tool={tool} choose={choose} ready={(size) => void ready(size)} again={again} />
         <input ref={chooser} type="file" hidden multiple accept={PHOTOS} aria-label="Choose images"
           // Emptied, so that the same file can be chosen again.
           onChange={(e) => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; if (files.length) addPhotos(files) }} />
       </Canvas>
-      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} group={group} ungroup={ungroup} />
+      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} group={group} ungroup={ungroup} pen={pen} look={pen && looks[pen]} setLook={setLook} />
     </div>
   )
 }
