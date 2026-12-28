@@ -36,7 +36,8 @@ If you installed Magenta from this folder before, run `npm run uninstall-app` fi
 | System | Does it work? |
 |---|---|
 | Arch, CachyOS and similar | Yes, tested on CachyOS |
-| Ubuntu 22.04 and newer, Linux Mint 21 and 22 | It should, but nobody has tried it yet |
+| Ubuntu 22.04 and 24.04 | Yes in tests without a screen. Nobody has tried it on a real desktop yet |
+| Linux Mint 21 and 22, newer Ubuntu | It should, because they are close to those two. Not tried |
 | Fedora | Probably. Not tried, and there is no package yet |
 | Older systems, such as Ubuntu 20.04 | No, their libraries are too old |
 | Computers with an ARM processor | Not tried, and there is no package yet |
@@ -186,7 +187,7 @@ MAGENTA_DIR=/tmp/magenta-try npm run dev   # live reload, on a scratch folder
 npm run verify                             # all checks
 ```
 
-Without Node, Rust and WebKitGTK on your computer, Docker can run the checks and make the `.deb`. It needs about 2.5 GB of disk and 3 GB of memory:
+Without Node, Rust and WebKitGTK on your computer, Docker can run the checks and make the `.deb`. It needs about 8 GB of disk and 3 GB of memory:
 
 ```sh
 docker build -t magenta-dev - < Dockerfile

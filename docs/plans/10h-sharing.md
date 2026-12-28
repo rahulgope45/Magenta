@@ -1,6 +1,6 @@
 # 10H Sharing Magenta: a Dockerfile and packages
 
-**State:** started on 2026-12-28.
+**State:** built on 2026-12-28. Still to do: a real Ubuntu or Mint, and the first run on GitHub.
 
 **Goal:** anyone can install Magenta from the Releases page, without Node, Rust or this folder. AppImage and Flatpak come right after it, as 10I.
 
