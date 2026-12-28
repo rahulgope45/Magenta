@@ -2,6 +2,10 @@ import type { Tree } from './tree.ts'
 
 /** How wide the rulers are. */
 export const RULER = 20
+
+type Key = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>
+/** Shift+R shows or hides the rulers. By the letter, as for the tools, because keyboards have it in different places. */
+export const isRulerKey = ({ key, ctrlKey, metaKey, shiftKey, altKey }: Key) => shiftKey && !(ctrlKey || metaKey || altKey) && key.toLowerCase() === 'r'
 /** How far apart two numbers are at least, and how much of the ruler a number can need. */
 const APART = 60, ROOM = 40
 /** Between the line of a number and the number. */

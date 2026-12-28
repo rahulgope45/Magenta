@@ -638,7 +638,7 @@ export function Canvas(props: Props) {
 
   const dotOf = (e: { clientX: number; clientY: number; timeStamp: number }): Dot => ({ ...onCanvas({ x: e.clientX, y: e.clientY, w: 0, h: 0 }), t: e.timeStamp })
   /** Space is down, and a drag that moves the canvas. */
-  const hand = useRef(false), pan = useRef<{ pointer: number; /** Of the button, in `buttons`. */ bit: number; from: Point; view: Lens } | null>(null)
+  const hand = useRef(false), pan = useRef<{ pointer: number; /** Of the button, in `buttons`. */ bit: number; /** Where the pointer was last. */ at: Point } | null>(null)
   const letGo = () => {
     if (pan.current && canvas.current!.hasPointerCapture(pan.current.pointer)) canvas.current!.releasePointerCapture(pan.current.pointer)
     pan.current = null
@@ -647,7 +647,7 @@ export function Canvas(props: Props) {
   const down = (e: PointerEvent) => {
     if (pan.current || press.current) return
     if (e.button === 1 || (e.button === 0 && hand.current)) {
-      pan.current = { pointer: e.pointerId, bit: e.button === 1 ? 4 : 1, from: { x: e.clientX, y: e.clientY }, view: view.current }
+      pan.current = { pointer: e.pointerId, bit: e.button === 1 ? 4 : 1, at: { x: e.clientX, y: e.clientY } }
       canvas.current!.dataset.panning = ''
       return canvas.current!.setPointerCapture(e.pointerId)
     }
@@ -723,9 +723,11 @@ export function Canvas(props: Props) {
   }
   const go = (e: PointerEvent) => {
     if (pan.current?.pointer === e.pointerId) {
-      const { bit, from, view: old } = pan.current
+      const { bit, at } = pan.current, { x, y, zoom } = view.current
       if (!(e.buttons & bit)) return letGo()
-      return move({ zoom: view.current.zoom, x: old.x + e.clientX - from.x, y: old.y + e.clientY - from.y })
+      pan.current.at = { x: e.clientX, y: e.clientY }
+      // From where the canvas is by now, because the wheel and the keys can move and zoom it meanwhile.
+      return move({ zoom, x: x + e.clientX - at.x, y: y + e.clientY - at.y })
     }
     const p = press.current
     if (p?.pointer !== e.pointerId) return
