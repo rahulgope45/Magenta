@@ -117,7 +117,7 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 - Click a layer to select it. Hold Shift to select more, or drag a box around them from an empty spot.
 - Press Ctrl+G to group what is selected, so that it moves and resizes as one. Double-click a group to reach a layer in it, and press Ctrl+Shift+G to take it apart.
 - Drag it to move it. In a row or column, dragging changes the order.
-- Drag its handles to resize it.
+- Drag its handles to resize it. With the Scale tool (K) everything in it grows along: letters, corners, strokes and spacing.
 - Double-click a text to edit it. Ctrl+Enter or a click elsewhere saves.
 - Select a word or a letter in it to give only that another font, weight, slant or color, in the panel on the right.
 
@@ -130,7 +130,9 @@ To disconnect it: `claude mcp remove --scope user magenta`.
 
 | Keys | |
 |---|---|
-| Scroll, Ctrl+scroll | Pan, zoom |
+| Scroll, Space+drag, middle button | Move the canvas |
+| Ctrl+scroll, Ctrl + and Ctrl − | Zoom |
+| Ctrl+0, Shift+1, Shift+2 | 100%, show everything, show the selection |
 | V, F, T, I | Select, frame, text, image |
 | R, O, L, A | Rectangle, ellipse, line, arrow. Hold Shift for a square, a circle or a straight line |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo: the last 200 changes, until you close the design |

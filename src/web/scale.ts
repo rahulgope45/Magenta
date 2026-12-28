@@ -1,0 +1,79 @@
+import { around, type Box, type Handle, type Point } from './drag.ts'
+import type { Node } from './generated/Node.ts'
+import type { Where } from './group.ts'
+import { outermost } from './several.ts'
+import { letters, resolve } from './token.ts'
+import { layoutAround, turn, type Branch, type Preview, type Tree } from './tree.ts'
+
+const ZERO = { x: 0, y: 0 }
+/** The smallest and largest step at once. */
+const LEAST = 0.01, MOST = 100
+/** The highest values that the format has for these. */
+const LIMITS: Record<string, number> = { blur: 200, glass: 100 }
+const hundredth = (n: number) => Math.round(n * 100) / 100 + 0
+
+/** How many times as large something gets. `by` is how far the handle went, along the sides of the box. From the `middle` out, both sides grow. */
+export function factor({ w, h }: { w: number; h: number }, handle: Handle, by: Point, middle = false): number {
+  const across = handle.x * w, down = handle.y * h, side = handle.x ? w : h
+  const exact = 1 + (by.x * across + by.y * down) / (across * across + down * down) * (middle ? 2 : 1)
+  // The side that is dragged gets a whole number of pixels.
+  return Math.max(LEAST, Math.round(side * exact) / side)
+}
+
+/** The point that stays where it is: across from the handle, or without one the middle. */
+export function anchor({ x, y, w, h, angle }: Box & { angle: number }, handle: Handle | null): Point {
+  const middle = { x: x + w / 2, y: y + h / 2 }
+  return handle ? around({ x: middle.x - handle.x * w / 2, y: middle.y - handle.y * h / 2 }, middle, angle) : middle
+}
+
+/** What the user typed, such as `2`, `1.5x` or `50%`, or what is wrong with it. */
+export function times(typed: string): number | string {
+  const [, digits, sign] = /^\s*(\d+(?:[.,]\d+)?)\s*(%|x|×)?\s*$/i.exec(typed) ?? [], by = Number(digits?.replace(',', '.')) / (sign === '%' ? 100 : 1)
+  return by >= LEAST && by <= MOST ? by : `"${typed.trim()}" is not a size to scale to. Use a number such as 2 or 50%, from 1% to 10,000%.`
+}
+
+/** The properties of a layer that are a length, when it gets this many times as large. Its size is apart, because that can be `hug` or `fill`. */
+function lengths(tree: Tree, node: Node, by: number): Record<string, unknown> {
+  const grown = (value: string | number | undefined, limit = Infinity) => Math.min(limit, hundredth((resolve(tree.tokens, value) as number) * by)), props: Record<string, unknown> = {}
+  // The thickness of a vector is in its own measure, which grows with its box.
+  for (const key of ['blur', 'glass', 'radius', 'gap', 'padding', ...(node.type === 'vector' ? [] : ['strokeWidth'])]) {
+    const value = (node as unknown as Record<string, string | number | undefined>)[key]
+    if (value !== undefined && resolve(tree.tokens, value) !== 0) props[key] = grown(value, LIMITS[key])
+  }
+  if ('shadows' in node && node.shadows.length) props.shadows = node.shadows.map((shadow) => ({ ...shadow, x: grown(shadow.x), y: grown(shadow.y), blur: grown(shadow.blur), spread: grown(shadow.spread) }))
+  if (node.type === 'text') {
+    const { font, size, weight, lineHeight, letterSpacing, italic } = letters(tree.styles, node)
+    // The style is for other texts too, so this one gets letters of its own.
+    if (node.style !== undefined) Object.assign(props, { style: null, font, weight, lineHeight, letterSpacing, italic })
+    props.size = grown(size)
+  }
+  return props
+}
+
+/**
+ * Makes layers this many times as large, with all that is in them and all that is a length. `at` is the point on the
+ * canvas that stays where it is. In a row or column the frame decides where they are.
+ */
+export function scaled(tree: Tree, ids: readonly string[], by: number, at: Point, where: Where): Preview[] {
+  if (by === 1) return []
+  const sizeOf = (node: Node) => Object.fromEntries((['w', 'h'] as const).flatMap((side, i) => {
+    const value = side in node ? (node as { w: unknown; h: unknown })[side] : undefined
+    // A vector that hugs is as large as its own measure says, whatever is around it.
+    const now = node.type === 'vector' && value === 'hug' ? node.viewBox[i === 0 ? 2 : 3] : value
+    return typeof now === 'number' ? [[side, hundredth(now * by)]] : []
+  }))
+  const inside = ({ node, children }: Branch): Preview[] => children.flatMap((child) => [{
+    id: child.node.id,
+    props: { ...(layoutAround(tree, child.node.id) === 'none' && { x: hundredth(child.node.x * by), y: hundredth(child.node.y * by) }), ...sizeOf(child.node), ...lengths(tree, child.node, by) },
+  }, ...inside(child)])
+  return outermost(tree, ids).flatMap((id) => {
+    const branch = tree.branches.get(id)!, { node } = branch, old = where(id), parent = tree.parents.get(id), size: Record<string, number> = sizeOf(node)
+    // What filled its frame would stay as large as that.
+    if (node.w === 'fill') size.w = hundredth(old.w * by)
+    if ('h' in node && node.h === 'fill') size.h = hundredth(old.h * by)
+    const middle = anchor(old, null), went = around({ x: (middle.x - at.x) * (by - 1), y: (middle.y - at.y) * (by - 1) }, ZERO, parent ? -turn(tree, parent) : 0)
+    // It is placed by its corner, and grows around its middle.
+    const place = { x: hundredth(node.x + went.x - old.w * (by - 1) / 2), y: hundredth(node.y + went.y - old.h * (by - 1) / 2) }
+    return [{ id, props: { ...(layoutAround(tree, id) === 'none' && place), ...size, ...lengths(tree, node, by) } }, ...inside(branch)]
+  })
+}

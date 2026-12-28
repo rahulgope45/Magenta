@@ -9,17 +9,19 @@ import { fields } from './fields.ts'
 import { PenLook } from './Pen.tsx'
 import type { Look, Pen } from './pen.ts'
 import { Row } from './Row.tsx'
+import { Scale } from './Scale.tsx'
 import { layoutAround, type Preview, type Tree } from './tree.ts'
 
-type Props = { tree: Tree; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; run: Run; group: () => void; ungroup: () => void; /** The pencil or brush, while it is on. */ pen: Pen | null; look: Look | null; setLook: (pen: Pen, look: Look) => void }
+type Props = { tree: Tree; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; run: Run; group: () => void; ungroup: () => void; /** The pencil or brush, while it is on. */ pen: Pen | null; look: Look | null; setLook: (pen: Pen, look: Look) => void; /** Scales what is selected, while that tool is on. */ scale: ((by: number) => Promise<boolean>) | null }
 
-export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, run, group, ungroup, pen, look, setLook }: Props) {
+export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, run, group, ungroup, pen, look, setLook, scale }: Props) {
   const node = selection.length === 1 ? tree.branches.get(selection[0]!)?.node : undefined
   const inside = tree.branches.get(tree.parents.get(node?.id ?? '') ?? '')?.node.type
   const grouped = selection.some((id) => tree.branches.get(id)?.node.type === 'group')
   return (
     // Escape is for the field here, and does not clear the selection.
     <aside aria-label="Properties" onKeyDown={(e) => { if (e.key === 'Escape') e.stopPropagation() }}>
+      {scale && selection.length > 0 && <Scale scale={scale} fail={fail} />}
       {selection.length > 1 ? (
         <>
           <h2>{selection.length} layers</h2>

@@ -309,6 +309,18 @@ See [install](features/install.md) and the [plan](plans/10h-sharing.md).
 - **GitHub only makes a draft of a release.** The user publishes it, after trying a package.
 - **The first version is 0.1.0.** It is 1.0.0 once it ran on a real Ubuntu or Mint.
 
+## 39. Zoom and scale (2026-12-28)
+See [canvas](features/canvas.md#scaling) and the [plan](plans/10i-zoom-and-scale.md).
+
+- **Scaling is a batch of `update` operations,** one for each layer. A scale in the format would need no batch, but then a size of 16 would not look like 16, and agents, the checks and the export would all have to count with it.
+- **It takes tokens and text styles off sizes,** because changing the token would change every other layer that uses it.
+- **The thickness of a vector is left alone.** It is in the measure of the drawing, which grows with its box.
+
+| Limit | Result |
+|---|---|
+| 60 frames a second with 500 layers | Not reached while a screen with 501 layers is scaled, all of which change: median 21 ms, 90% within 25 ms, in a hidden desktop without graphics card |
+| Memory | No change: 373 MB with 500 layers and 377 MB before, measured in the same way, one run of each. Zooming to 5% or 3,200% adds nothing |
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

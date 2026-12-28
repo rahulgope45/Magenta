@@ -7,6 +7,7 @@ const DRAWN: Record<Tool | 'image' | 'shapes', string> = {
   pencil: 'M2.5 11.5l.7-2.8 6.2-6.2 2.1 2.1-6.2 6.2zM8 3.9 10.1 6',
   brush: 'M12 2 6.6 7.4M6.4 7.3c-1.9-.2-2.6 1-2.7 2.3-.1 1.1-.8 1.8-1.7 2.1 2.4.8 5.8.2 5.7-2.7 0-.9-.6-1.6-1.3-1.7z',
   select: 'M3 2l8.5 4.2-3.7 1.2-1.6 3.6z',
+  scale: 'M2 7.5h4.5V12H2zM2 5V2h10v10H9M6.5 7.5 9.5 4.5M7.2 4.5h2.3v2.3',
   frame: 'M2 2.5h10v9H2zM2 5h10',
   shapes: 'M2 2h6.5v6.5H2zM8.5 5.6a3.4 3.4 0 1 1-2.9 2.9',
   image: 'M2 2.5h10v9H2zM2 9.5l3-3 2.5 2.5 1.5-1.5 3 3M9 5.2v.1',
@@ -15,13 +16,13 @@ const DRAWN: Record<Tool | 'image' | 'shapes', string> = {
 const Icon = ({ of }: { of: keyof typeof DRAWN }) => <svg viewBox="0 0 14 14" aria-hidden="true"><path d={DRAWN[of]} /></svg>
 
 const NAMES: Record<Tool | 'image', string> = {
-  select: 'Select', frame: 'Frame', rectangle: 'Rectangle', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow', pencil: 'Pencil', brush: 'Brush', text: 'Text', image: 'Image',
+  select: 'Select', scale: 'Scale', frame: 'Frame', rectangle: 'Rectangle', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow', pencil: 'Pencil', brush: 'Brush', text: 'Text', image: 'Image',
 }
 const SHAPES = ['rectangle', 'ellipse', 'line', 'arrow'] as const, PENS = ['pencil', 'brush'] as const
 const keyOf = (tool: Tool | 'image') => Object.entries(KEYS).find(([, other]) => other === tool)![0].toUpperCase()
 
-/** A button that opens a list above it. The list closes when something in it is chosen, or when the focus leaves it. */
-function Menu({ label, title, pressed = false, button, children }: { label: string; title?: string; pressed?: boolean; button: ReactNode; children: ReactNode }) {
+/** A button that opens a list next to it. The list closes when something in it is chosen, or when the focus leaves it. */
+export function Menu({ label, title, pressed = false, button, children }: { label: string; title?: string; pressed?: boolean; button: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false), opener = useRef<HTMLButtonElement>(null)
   // The focus first, so that it is not in something that goes away.
   const close = () => { opener.current?.focus(); setOpen(false) }
@@ -64,6 +65,7 @@ export function Toolbar({ tool, choose, ready, again }: Props) {
   return (
     <div className="tools" role="toolbar" aria-label="Tools" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       {one('select')}
+      {one('scale')}
       <div className="pair">
         <div className="twice" onDoubleClick={again}>{one('frame')}</div>
         <Menu label="Ready frames" button={null}>

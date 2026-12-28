@@ -64,6 +64,9 @@ const regrown = (tree: Tree, roots: string[], nodes: Record<string, Node>, old?:
 /** One node with other properties, before they are saved. With a `place` it is a new one, and these are all it has. */
 export type Preview = { id: string; props: Record<string, unknown>; place?: Place }
 
+/** A layer with all that are in it, from the outside in. */
+export const layersIn = (tree: Tree, id: string): string[] => [...(tree.branches.has(id) ? [id] : []), ...(tree.branches.get(id)?.children.flatMap(({ node }) => layersIn(tree, node.id)) ?? [])]
+
 /** The tree with these nodes changed. Only their branches and the ones around them are new objects. */
 export function overlay(tree: Tree, preview: Preview | readonly Preview[] | null): Tree {
   const wanted = [preview ?? []].flat().filter(({ id, place }) => place || tree.branches.has(id))

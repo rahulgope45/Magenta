@@ -30,7 +30,8 @@ Agreed with the user on 2026-12-27.
    - The same image builds a `.deb` for Ubuntu 22.04 and Mint 21 or newer, so there is only one setup to maintain. There is a package for Arch and CachyOS too. Both bring in WebKitGTK by themselves.
    - GitHub builds them for each version and puts them on the Releases page. Tried on a real Ubuntu or Mint before the user presents it.
 
-8. **AppImage and Flatpak** (added on 2026-12-28), for systems without a package of their own, such as Fedora.
+8. **Zoom and scale** (added on 2026-12-28, see the [plan](10i-zoom-and-scale.md)): keys and a menu for zooming, moving the canvas with Space, and a tool that makes everything in a layer larger or smaller.
+9. **Flatpak and AppImage** (added on 2026-12-28, see the [plan](10j-flatpak.md)), for systems without a package of their own, such as Fedora.
 
 V1 is ready to show after step 7.
 
