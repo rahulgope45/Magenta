@@ -1,7 +1,7 @@
 // Makes packages that others can install. `npm run package` makes a .deb, in the image of the Dockerfile. With a folder, it
 // only puts the files there as they are on a computer, which is what PKGBUILD does for Arch.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { menuEntry, programs } from './install.ts'
@@ -13,8 +13,10 @@ const PLACES = {
   app: '/usr/bin/magenta', agent: '/usr/bin/magenta-mcp', icon: '/usr/share/icons/hicolor/scalable/apps/magenta.svg', license: '/usr/share/licenses/magenta/LICENSE',
 }
 
-/** Puts all files in a folder that stands for the whole computer. */
+/** Puts all files in a new or empty folder that stands for the whole computer. */
 export function layOut(parts: Parts, notices: string, root: string): void {
+  // What else is there would get other permissions, and end up in the package.
+  if (existsSync(root) && readdirSync(root).length) throw new Error(`${root} is not empty. Give a new folder, or an empty one.`)
   const put = (place: string, bytes: Buffer | string) => {
     const path = join(root, place)
     mkdirSync(dirname(path), { recursive: true })

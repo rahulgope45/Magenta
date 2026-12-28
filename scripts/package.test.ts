@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -27,6 +27,15 @@ test('everyone can read it, and start the programs', () => {
   const root = laidOut()
   for (const file of files(root)) assert.equal(statSync(join(root, file)).mode & 0o777, file.startsWith('/usr/bin/') ? 0o755 : 0o644, file)
   for (const folder of ['usr', 'usr/share/icons/hicolor/scalable']) assert.equal(statSync(join(root, folder)).mode & 0o777, 0o755, folder)
+})
+test('a folder with other files in it stays as it is', () => {
+  const root = mkdtempSync(join(tmpdir(), 'magenta-package-')), own = join(root, 'own.sh'), folder = join(root, 'private')
+  writeFileSync(own, 'mine')
+  chmodSync(own, 0o700)
+  mkdirSync(folder, { mode: 0o700 })
+  assert.throws(() => layOut({ app: own, agent: own, icon: own, license: own }, '', root), /is not empty. Give a new folder/)
+  assert.deepEqual(readdirSync(root).sort(), ['own.sh', 'private'])
+  for (const path of [own, folder]) assert.equal(statSync(path).mode & 0o777, 0o700, path)
 })
 test('the .deb says what it is and what it needs', () => {
   const text = control({ version: '1.2.3', architecture: 'amd64', depends: 'libc6 (>= 2.34), libgtk-3-0', size: 2_049 })
