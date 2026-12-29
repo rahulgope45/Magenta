@@ -28,16 +28,10 @@ pub fn start(app: &AppHandle, folder: PathBuf) -> Receiver<()> {
     let (ready, started) = mpsc::channel();
     let window = app.clone();
     let start = move || {
-        MONITOR.with_borrow_mut(|monitor| {
-            if monitor.is_none() {
-                let tell = move || drop(window.emit(CHANGED, ()));
-                match watch(&folder, tell) {
-                    Ok(watching) => *monitor = Some(watching),
-                    // The list still follows when the window gets the focus.
-                    Err(error) => eprintln!("Cannot watch {}. {error}", folder.display()),
-                }
-            }
-        });
+        // It ends by itself when the folder is gone, which can be back by now.
+        if MONITOR.with_borrow(|monitor| monitor.as_ref().is_none_or(|monitor| monitor.is_cancelled())) {
+            watch_for(&window, &folder);
+        }
         // Nobody may be waiting any more.
         let _ = ready.send(());
     };
@@ -46,13 +40,35 @@ pub fn start(app: &AppHandle, folder: PathBuf) -> Receiver<()> {
     started
 }
 
-pub fn stop(app: &AppHandle) {
-    let stop = || {
-        if let Some(monitor) = MONITOR.take() {
-            monitor.cancel();
+/// Watches what is at this place now, if the list is shown. It can be another folder than before.
+pub fn renew(app: &AppHandle, folder: PathBuf) {
+    let window = app.clone();
+    let renew = move || {
+        if MONITOR.with_borrow(Option::is_some) {
+            watch_for(&window, &folder);
+            let _ = window.emit(CHANGED, ());
         }
     };
-    let _ = app.run_on_main_thread(stop);
+    let _ = app.run_on_main_thread(renew);
+}
+
+pub fn stop(app: &AppHandle) {
+    let _ = app.run_on_main_thread(|| replace(None));
+}
+
+/// Tells the window of changes, on the main thread.
+fn watch_for(window: &AppHandle, folder: &Path) {
+    let teller = window.clone();
+    let monitor = watch(folder, move || drop(teller.emit(CHANGED, ())));
+    // The list still follows when the window gets the focus.
+    let monitor = monitor.inspect_err(|error| eprintln!("Cannot watch {}. {error}", folder.display()));
+    replace(monitor.ok());
+}
+
+fn replace(monitor: Option<FileMonitor>) {
+    if let Some(old) = MONITOR.replace(monitor) {
+        old.cancel();
+    }
 }
 
 /// Runs something each time a design in this folder comes, changes or goes, and once when the folder itself is gone.

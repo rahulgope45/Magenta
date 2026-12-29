@@ -341,6 +341,7 @@ Until now only the user could, to decide what is on screen (decision 20). In use
 - **One tool, `open_design`,** which makes a new design with `create`. A wrong name never makes one by accident.
 - **Only when none is open.** The user may be working in the open one, and leaving it forgets what can be undone. So the agent has to ask.
 - **Nothing to allow in the window.** A new design takes nothing away, and the user sees it at once.
+- **An agent can open a design while the user types a name.** The name of a new design is kept, a name being changed on a card is not. The next keys do nothing in the editor until the user presses something there.
 - **`read_design` lists the designs when none is open,** at most 150, the last changed first. Agents call it first anyway, so this needs no tool of its own.
 
 ## Stage 8A results (2026-12-24)

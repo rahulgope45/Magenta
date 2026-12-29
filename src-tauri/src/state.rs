@@ -128,10 +128,24 @@ impl State {
         self.when_held = Some(Box::new(run));
     }
 
-    /// The folder to watch while the list is shown. None when a design is open.
-    pub fn watched(&mut self) -> Result<Option<PathBuf>, String> {
-        self.folder()?;
-        Ok((!self.is_showing()).then(|| self.path.clone()))
+    /// Takes the designs folder, and makes it if it is not there.
+    pub fn hold(&mut self) -> Result<(), String> {
+        self.folder().map(|_| ())
+    }
+
+    /// The folder to watch while the list is shown. None when a design is open, or when it is not there now.
+    pub fn watched(&self) -> Option<PathBuf> {
+        (self.held().is_some() && !self.is_showing()).then(|| self.path.clone())
+    }
+
+    /// The designs, after something changed in the folder. None when it was moved or deleted: a new one would be in the
+    /// way of whoever is doing that.
+    pub fn followed(&self) -> Result<Option<Vec<DesignInfo>>, String> {
+        self.held().map(|folder| folder.list().map_err(message)).transpose()
+    }
+
+    fn held(&self) -> Option<&Folder> {
+        self.folder.as_ref().filter(|folder| folder.is_current())
     }
 
     /// Whether a design is open.
@@ -628,12 +642,37 @@ mod tests {
     #[test]
     fn the_folder_is_only_watched_when_no_design_is_open() {
         let mut scratch = Scratch::new("watched");
-        assert_eq!(scratch.1.watched(), Ok(Some(scratch.0.clone())));
-        assert!(scratch.0.is_dir(), "it is there by then");
+        assert_eq!(scratch.1.watched(), None, "not held yet");
+        scratch.1.hold().expect("takes it");
+        assert_eq!(scratch.1.watched(), Some(scratch.0.clone()));
         scratch.1.create("Brand").expect("creates");
-        assert_eq!(scratch.1.watched(), Ok(None));
+        assert_eq!(scratch.1.watched(), None);
         scratch.1.close();
-        assert_eq!(scratch.1.watched(), Ok(Some(scratch.0.clone())));
+        assert_eq!(scratch.1.watched(), Some(scratch.0.clone()));
+    }
+
+    /// The user can be moving it, or putting a link in its place. A new one would be in the way.
+    #[test]
+    fn following_the_folder_never_makes_it_again() {
+        let mut scratch = Scratch::new("follows");
+        let state = &mut scratch.1;
+        assert_eq!(state.followed(), Ok(None), "not held yet");
+        state.create("Brand").expect("creates");
+        state.close();
+        let names = |list: Vec<DesignInfo>| list.into_iter().map(|one| one.name.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            state.followed().expect("lists").map(names),
+            Some(vec!["Brand".to_owned()])
+        );
+
+        // Halfway through deleting it, the lock can be gone and the folder not.
+        fs::remove_file(scratch.0.join(".lock")).expect("deletes");
+        assert_eq!((state.followed(), state.watched()), (Ok(None), None));
+        assert!(!scratch.0.join(".lock").exists());
+        fs::remove_dir_all(&scratch.0).expect("deletes");
+        assert_eq!(state.followed(), Ok(None));
+        assert!(!scratch.0.exists());
+        assert_eq!(state.designs().expect("makes a new one").len(), 0);
     }
 
     #[test]

@@ -65,18 +65,28 @@ pub(crate) fn change<T>(
     Ok(answer)
 }
 
-/// The list of designs. From then on, the window hears when it changes, until a design is open.
+/// The list of designs. From then on, the window hears when it changes, until a design is open. With `follow`, the window
+/// asks because it heard so, and gets nothing when the folder is gone. Otherwise a new one is made.
 #[tauri::command(async)]
-pub fn designs(app: AppHandle, state: Shared<'_>) -> Result<Vec<DesignInfo>, String> {
+pub fn designs(app: AppHandle, state: Shared<'_>, follow: bool) -> Result<Option<Vec<DesignInfo>>, String> {
     // Started while nothing else can open a design, or it could go on after that.
     let watching = with(&state, |state| {
-        Ok(state.watched()?.map(|folder| watch::start(&app, folder)))
+        if !follow {
+            state.hold()?;
+        }
+        Ok(state.watched().map(|folder| watch::start(&app, folder)))
     })?;
     // Before the list is read, so that no change falls in between.
     if let Some(started) = watching {
         let _ = started.recv_timeout(WATCHED_WITHIN);
     }
-    with(&state, State::designs)
+    with(&state, |state| {
+        if follow {
+            state.followed()
+        } else {
+            state.designs().map(Some)
+        }
+    })
 }
 
 #[tauri::command(async)]

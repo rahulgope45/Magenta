@@ -111,8 +111,7 @@ pub fn run() {
             let handle = app.handle().clone();
             state.when_held(move |folder| {
                 handle.state::<Agents>().start(&handle, folder);
-                // It can be another folder than the one watched before, at the same place.
-                watch::stop(&handle);
+                watch::renew(&handle, folder.to_owned());
             });
             app.manage(Mutex::new(state));
             Ok(())

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { moved, typist, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
@@ -55,7 +55,15 @@ const NO_RULERS = 'no-rulers'
 
 type Pending = { preview: Preview | Preview[]; until: number; saving: boolean }
 
-export function Editor({ design, revision, run }: { design: NonNullable<Shown['design']>; revision: number; run: Run }) {
+type Props = {
+  design: NonNullable<Shown['design']>
+  revision: number
+  run: Run
+  /** The field that the user was typing in when an agent opened this design. */
+  left: RefObject<Element | null>
+}
+
+export function Editor({ design, revision, run, left }: Props) {
   const { name } = design
   // New layers, each until the revision that has it is shown. Apart from `pending`, so that they stay when the user goes on at once.
   const [made, setMade] = useState<{ preview: Preview; until: number }[]>([])
@@ -346,6 +354,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const field = useRef<Element | null>(null)
   /** Whether the user goes through the window with Tab. `:focus-visible` is no help: any key turns it on, also after a click. */
   const tabbing = useRef(false)
+  useLayoutEffect(() => { field.current = left.current; left.current = null }, [left])
   useEffect(() => {
     const focus = (e: FocusEvent) => { field.current = (e.target as Element).closest('aside :is(input, textarea, select), nav input') }
     const press = () => { field.current = null; tabbing.current = false }
