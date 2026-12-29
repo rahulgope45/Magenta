@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { address, adjusted, cut, fit, panned, photoOps, zoomed, type Spot } from './picture.ts'
+import { address, adjusted, cut, fit, laid, panned, photoOps, sheet, traced, type Spot, zoomed } from './picture.ts'
 import { grow } from './tree.ts'
 import type { Node } from './node.ts'
 
@@ -11,7 +11,7 @@ test('the address of a picture holds any name it can have', () => {
 })
 
 const node = (id: string, children: string[] = []) => ({ id, name: id, type: 'frame', children }) as unknown as Node
-const tree = (...nodes: Node[]) => grow({ version: 14, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [nodes[0]!.id] }], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
+const tree = (...nodes: Node[]) => grow({ version: 15, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [nodes[0]!.id] }], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
 const page = tree(node('page', ['photo', 'photo-3']), node('photo'), node('photo-3'))
 const beach = { file: 'My beach.jpg', w: 2000, h: 1000 }
 
@@ -105,4 +105,27 @@ test('the address of a changed photo has only what is changed', () => {
   assert.equal(adjusted(whole), 'picture://localhost/a.jpg')
   assert.equal(adjusted({ ...whole, grayscale: 1 }), 'picture://localhost/a.jpg?grayscale=1')
   assert.equal(adjusted({ ...whole, brightness: 0, contrast: 1.2, grayscale: 0.5 }), 'picture://localhost/a.jpg?brightness=0&contrast=1.2&grayscale=0.5')
+})
+
+test('the whole photo lies around the part that shows', () => {
+  // Twice as wide as the frame, and moved to its right end.
+  assert.deepEqual(sheet({ ...whole, x: 1 }, wide, square), { x: -400, y: 0, w: 800, h: 400 })
+  assert.deepEqual(sheet({ ...whole, x: 0.5, y: 1, zoom: 2 }, wide, square), { x: -600, y: -400, w: 1600, h: 800 })
+})
+test('what is in front stays on the same part of the photo', () => {
+  const front = { path: 'M0 0h1v1z', viewBox: [0, 0, 100, 50] as [number, number, number, number] }
+  assert.equal(laid(front, sheet({ ...whole, x: 1 }, wide, square)), 'translate(-400 0) scale(8 8) translate(0 0)')
+  // Of another shape than the photo: it is stretched to it.
+  assert.equal(laid({ ...front, viewBox: [10, 0, 1, 1] }, sheet(whole, wide, square)), 'translate(-200 0) scale(800 400) translate(-10 0)')
+})
+test('what is drawn around on the frame is an outline on the photo', () => {
+  const box = [[0, 0], [100, 0], [200, 0], [200, 100], [200, 200], [100, 200], [0, 200], [0, 100]].map(([x, y]) => ({ x: x!, y: y! }))
+  const front = traced({ ...whole, x: 1 }, wide, square, box)!
+  assert.deepEqual(front.viewBox, [0, 0, 2000, 1000])
+  // It starts 400 px into a photo that is shown at 0.4 of its size.
+  assert.match(front.path, /^M1000 0C.*Z$/)
+  const numbers = front.path.match(/-?[\d.]+/g)!.map(Number), across = numbers.filter((_, i) => i % 2 === 0), down = numbers.filter((_, i) => i % 2)
+  assert.ok(Math.min(...across) > 950 && Math.max(...across) < 1550 && Math.max(...down) < 550, front.path)
+  assert.equal(traced(whole, wide, square, [{ x: 0, y: 0 }, { x: 3, y: 1 }]), null)
+  assert.equal(traced(whole, wide, square, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }]), null)
 })

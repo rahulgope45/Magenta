@@ -134,7 +134,10 @@ mod tests {
     fn pictures_have_the_properties_and_defaults_of_the_format() {
         let described = &schema()["$defs"]["picture"];
         let mut frame = smallest("frame");
-        frame.insert("picture".to_owned(), json!({ "file": "a.jpg" }));
+        frame.insert(
+            "picture".to_owned(),
+            json!({ "file": "a.jpg", "front": { "path": "M0 0h1v1z", "viewBox": [0, 0, 1, 1] } }),
+        );
         let node: Node = serde_json::from_value(Value::Object(frame)).expect("valid");
         let written = &serde_json::to_value(node).expect("serializes")["picture"];
         assert_eq!(keys(&described["properties"]), keys(written));
@@ -144,6 +147,12 @@ mod tests {
         assert_eq!(
             (&described["required"], &described["additionalProperties"]),
             (&json!(["file"]), &json!(false))
+        );
+        let front = &described["properties"]["front"];
+        assert_eq!(keys(&front["properties"]), keys(&written["front"]));
+        assert_eq!(
+            (&front["required"], &front["additionalProperties"]),
+            (&json!(["path", "viewBox"]), &json!(false))
         );
     }
 
@@ -252,6 +261,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 16_800, "{length} characters");
+        assert!(length < 17_500, "{length} characters");
     }
 }

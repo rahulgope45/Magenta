@@ -1,6 +1,9 @@
 import { freeId } from './draw.ts'
 import type { Op } from './generated/Op.ts'
 import type { Picture } from './generated/Picture.ts'
+import type { Shape } from './generated/Shape.ts'
+import type { Box, Point } from './drag.ts'
+import { closed } from './pen.ts'
 import type { Tree } from './tree.ts'
 
 /** Where the window gets a picture from, at most 2,000 px large. src-tauri/src/pictures.rs answers it. */
@@ -70,6 +73,28 @@ export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; 
     return { op: 'create', parent, ...(flows && { index: index + i }), node } as unknown as Op
   })
   return { ops, id }
+}
+
+/** Where the whole photo is in its frame, which shows a part of it. */
+export function sheet({ x, y, zoom }: Picture, photo: Size, frame: Size): Box {
+  const over = beyond(zoom, photo, frame)
+  return { x: -x * over.w + 0, y: -y * over.h + 0, w: frame.w + over.w, h: frame.h + over.h }
+}
+
+/** What puts an outline on the photo, as the `transform` of its path. */
+export function laid({ viewBox: [left, top, w, h] }: Shape, on: Box): string {
+  const n = (value: number) => String(Number(value.toPrecision(8)) + 0)
+  return `translate(${n(on.x)} ${n(on.y)}) scale(${n(on.w / w)} ${n(on.h / h)}) translate(${n(-left)} ${n(-top)})`
+}
+
+/** The smallest area that someone can mean to draw around, in pixels of the frame. */
+const SPECK = 16
+/** The outline on the photo of what the hand went around on its frame. Null if there is nothing in it. */
+export function traced(picture: Picture, photo: Size, frame: Size, dots: readonly Point[]): Shape | null {
+  const area = dots.reduce((all, a, i) => { const b = dots[(i + 1) % dots.length]!; return all + a.x * b.y - b.x * a.y }, 0) / 2
+  if (Math.abs(area) < SPECK) return null
+  const on = sheet(picture, photo, frame), scale = photo.w / on.w
+  return { path: closed(dots.map(({ x, y }) => ({ x: (x - on.x) * scale, y: (y - on.y) * scale })), scale / 2), viewBox: [0, 0, photo.w, photo.h] }
 }
 
 const MOST_ZOOM = 10

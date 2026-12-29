@@ -122,7 +122,7 @@ export const SHADOW: Record<keyof Shadow, Field> = {
 }
 
 /** What can be changed about a photo besides the part that shows. */
-export const ADJUST: Record<Exclude<keyof Picture, 'file' | 'x' | 'y' | 'zoom'>, Field & { usual: number }> = {
+export const ADJUST: Record<Exclude<keyof Picture, 'file' | 'x' | 'y' | 'zoom' | 'front'>, Field & { usual: number }> = {
   brightness: { kind: 'number', label: 'Brightness', usual: 1 },
   contrast: { kind: 'number', label: 'Contrast', usual: 1 },
   grayscale: { kind: 'number', label: 'Grayscale', usual: 0 },

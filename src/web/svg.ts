@@ -5,6 +5,7 @@ import { freeId } from './draw.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import { TILE } from './grain.ts'
+import { laid, sheet } from './picture.ts'
 import { axis, even } from './gradient.ts'
 import { bounds } from './group.ts'
 import { letters, resolve } from './token.ts'
@@ -134,22 +135,21 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
 
   /** The part of a photo that a frame shows, as CSS has it: see `Photo` in NodeView.tsx. */
   const photo = (picture: Picture, w: number, h: number, radius: number): Element[] => {
-    const { file, x, y, zoom } = picture, found = photos[file], frame = shape(false, w, h, radius)
+    const { file } = picture, found = photos[file], frame = shape(false, w, h, radius)
     if (!found) return [painted(frame, { fill: '#D4D4D4' })]
-    const scale = Math.max(w / found.w, h / found.h), wide = found.w * scale, high = found.h * scale
-    const left = x * w + ((w - wide) * x - x * w) * zoom, top = y * h + ((h - high) * y - y * h) * zoom
-    const place = { x: left, y: top, width: wide * zoom, height: high * zoom }, source = { href: found.data, preserveAspectRatio: 'none' }, filter = adjust(picture)
+    const { x: left, y: top, w: wide, h: high } = sheet(picture, found, { w, h })
+    const place = { x: left, y: top, width: wide, height: high }, source = { href: found.data, preserveAspectRatio: 'none' }, filter = adjust(picture)
     const image = many.has(file)
-      ? make('use', { href: `#${define('photo', make('image', { width: found.w, height: found.h, ...source }))}`, transform: listed([...translate(left, top), scaled(scale * zoom)]), filter })
+      ? make('use', { href: `#${define('photo', make('image', { width: found.w, height: found.h, ...source }))}`, transform: listed([...translate(left, top), scaled(wide / found.w)]), filter })
       : make('image', { ...place, ...source, filter })
     const fits = !radius && Math.abs(place.width - w) < 0.01 && Math.abs(place.height - h) < 0.01
     return fits ? [image] : [make('g', { 'clip-path': refer('clip', make('clipPath', {}, [frame])) }, [image])]
   }
-  const files = [...tree.branches.values()].flatMap(({ node }) => (node.type === 'frame' && node.picture ? [node.picture.file] : []))
+  const files = [...tree.branches.values()].flatMap(({ node }) => (node.type === 'frame' && node.picture ? Array<string>(node.picture.front ? 2 : 1).fill(node.picture.file) : []))
   const many = new Set(files.filter((file, i) => files.indexOf(file) !== i))
 
   /** What a frame or shape is itself: its shadows, and on top of them its fill, photo and stroke. */
-  const body = (node: Of<'frame'> | Of<'shape'>, w: number, h: number): { under: Element[]; own: Element[] } => {
+  const body = (node: Of<'frame'> | Of<'shape'>, w: number, h: number): { under: Element[]; own: Element[]; front: Element[] } => {
     const box = { x: 0, y: 0, w, h }, round = node.type === 'shape' && node.kind === 'ellipse', radius = Math.min(resolve(tokens, node.radius) as number, w / 2, h / 2)
     const picture = node.type === 'frame' ? node.picture : undefined, solid = (picture && photos[picture.file]) || (typeof node.fill === 'string' && String(resolve(tokens, node.fill)).length === 7)
     const shadows = node.shadows.toReversed().flatMap(({ x, y, blur, spread, color }) => {
@@ -172,7 +172,9 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
       if (!round && radius && radius < thick / 2) return [make('path', { d: outline(0, 0, w, h, radius, radius) + outline(thick, thick, w - 2 * thick, h - 2 * thick, inner, inner), ...paint('fill', node.stroke, box), 'fill-rule': 'evenodd' })]
       return [painted(shape(round, w, h, radius, thick / 2), { fill: 'none', ...paint('stroke', node.stroke, box), 'stroke-width': thick })]
     }
-    return { under, own: [...fill, ...(picture ? photo(picture, w, h, radius) : []), ...stroke(), ...(node.grain ? [painted(shape(round, w, h, radius), { ...grainy(node.grainSize), opacity: node.grain })] : [])] }
+    const own = [...(picture ? photo(picture, w, h, radius) : []), ...stroke(), ...(node.grain ? [painted(shape(round, w, h, radius), { ...grainy(node.grainSize), opacity: node.grain })] : [])], found = picture?.front && photos[picture.file]
+    const front = found ? [make('g', { 'clip-path': refer('front', make('clipPath', {}, [make('path', { d: picture.front!.path, transform: laid(picture.front!, sheet(picture, found, { w, h })) })])) }, own)] : []
+    return { under, own: [...fill, ...own], front }
   }
 
   const written = (node: Of<'text'>, { w, h, runs = [], letters: at }: Placed): Element[] => {
@@ -215,12 +217,12 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
       parts = start || end ? [make('polygon', { points: corners.map(({ x, y }) => `${rounded(x)},${rounded(y)}`).join(' '), ...paint('fill', node.stroke, { x: 0, y: (thick - high) / 2, w, h: high }) })]
         : [make('line', { x1: 0, y1: thick / 2, x2: w, y2: thick / 2, ...paint('stroke', node.stroke, { x: 0, y: 0, w, h: thick }), 'stroke-width': thick })]
     } else {
-      const all = inside(), { under, own } = body(node, w, h)
+      const all = inside(), { under, own, front } = body(node, w, h)
       const cut = (some: Element[]) => (some.length ? together({ 'clip-path': refer('clip', make('clipPath', {}, [shape(false, w, h, resolve(tokens, node.radius) as number)])) }, some) : [])
       // In SVG, what is cut off as one mixes only with what is cut off too. So the fill is, if something blends with it.
-      if (node.clip !== true) parts = [...under, ...own, ...all]
-      else if (blends(branch)) parts = [...under, ...cut([...own, ...all])]
-      else parts = [...under, ...own, ...cut(all)]
+      if (node.clip !== true) parts = [...under, ...own, ...all, ...front]
+      else if (blends(branch)) parts = [...under, ...cut([...own, ...all, ...front])]
+      else parts = [...under, ...own, ...cut(all), ...front]
       if (typeof node.clip === 'object') {
         const { path, viewBox: [left, top, wide, high] } = node.clip
         parts = together({ 'clip-path': refer('clip', make('clipPath', {}, [make('path', { d: path, transform: listed([scaled(w / wide, h / high), ...translate(-left, -top)]) })])) }, parts)

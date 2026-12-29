@@ -12,9 +12,9 @@ import { Row } from './Row.tsx'
 import { Scale } from './Scale.tsx'
 import { layoutOf, type Preview, type Tree } from './tree.ts'
 
-type Props = { tree: Tree; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; run: Run; /** The box that the gradients of a layer are drawn in. */ room: (id: string) => { w: number; h: number }; group: () => void; ungroup: () => void; /** The pencil or brush, while it is on. */ pen: Pen | null; look: Look | null; setLook: (pen: Pen, look: Look) => void; /** Scales what is selected, while that tool is on. */ scale: ((by: number) => Promise<boolean>) | null }
+type Props = { tree: Tree; /** Whether the user draws around a part of the selected photo, and what starts or stops that. */ tracing: boolean; trace: (on: boolean) => void; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; run: Run; /** The box that the gradients of a layer are drawn in. */ room: (id: string) => { w: number; h: number }; group: () => void; ungroup: () => void; /** The pencil or brush, while it is on. */ pen: Pen | null; look: Look | null; setLook: (pen: Pen, look: Look) => void; /** Scales what is selected, while that tool is on. */ scale: ((by: number) => Promise<boolean>) | null }
 
-export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, run, room, group, ungroup, pen, look, setLook, scale }: Props) {
+export const Panel = memo(function Panel({ tree, selection, change, setPreview, setPainted, mark, writing, save, fail, run, room, group, ungroup, pen, look, setLook, scale, tracing, trace }: Props) {
   const { node, saved } = (selection.length === 1 ? tree.branches.get(selection[0]!) : undefined) ?? {}
   const inside = tree.branches.get(tree.parents.get(node?.id ?? '') ?? '')?.node.type
   const grouped = selection.some((id) => tree.branches.get(id)?.node.type === 'group')
@@ -38,7 +38,7 @@ export const Panel = memo(function Panel({ tree, selection, change, setPreview, 
             <Row key={key} field={field} label={field.label} value={(saved as unknown as Record<string, unknown>)[key]} tokens={tree.tokens} styles={tree.styles}
               save={(value) => change(node.id, { [key]: value })}
               show={(value) => setPreview(value === null ? null : { id: node.id, props: { [key]: value } })}
-              writing={node.type === 'text' && key === 'text' ? writing(node.id) : undefined} room={() => room(node.id)}
+              writing={node.type === 'text' && key === 'text' ? writing(node.id) : undefined} room={() => room(node.id)} around={field.kind === 'picture' ? { on: tracing, set: trace } : undefined}
               opened={(open) => setPainted((now) => [...now.filter((other) => other !== key), ...(open ? [key as Painted] : [])])} />
           )))}
         </div>

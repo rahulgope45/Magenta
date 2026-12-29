@@ -125,6 +125,8 @@ A photo is part of a frame: it fills it, over the fill and under what is in the 
 - **Paste** a copied image, such as a screenshot. It goes to the middle of the canvas, or into the selected frame if that is empty. A file copied in the file manager cannot be pasted: WebKit does not say which one it is.
 - **Crop** by double-clicking a photo. Drag it, and zoom with the wheel or the slider, up to 10 times. Enter or a click elsewhere saves it as one step, Escape puts it back.
 - **Brightness, contrast and grayscale** are in the side panel, under the file. 1.1 and 1.1 make light gray paper white, so that drawings from different sources match. The file stays as it is.
+- **A word behind a person:** put the word in the frame of the photo, press the button at "In front" in the side panel, and drag once around the person. That part of the photo then covers what is in the frame ([issue 29](https://github.com/rahulgope45/Magenta/issues/29)). It stays on the person when the photo is cropped, zoomed, resized or turned, because the outline belongs to the photo. Drawing again replaces it, and the cross removes it. Another photo in the frame starts without one.
+- What should lie in front of the person too, such as a button, goes beside the frame of the photo and not in it. The edge is sharp, so fine hair needs a careful outline. Magenta does not find the person by itself.
 - A photo that is gone shows grey stripes. The side panel has the name of the file, and takes it out of the frame.
 - The canvas gets a copy of at most 2,000 px: see [storage](storage.md).
 

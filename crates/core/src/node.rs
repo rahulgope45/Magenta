@@ -1114,7 +1114,7 @@ mod tests {
         let shape = json!({ "x": 1.5, "y": -2, "free": true, "intended": ["overlap", "contrast"], "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
         let frame = json!({
             "radius": "$radius", "layout": "row", "gap": 8, "padding": [12, "$space"], "align": "center", "justify": "between", "glass": 12, "grain": 0.3, "grainSize": 2,
-            "picture": { "file": "beach.jpg", "x": 0.25, "y": 1, "zoom": 1.5, "brightness": 1.2, "contrast": 0.9, "grayscale": 0.5 },
+            "picture": { "file": "beach.jpg", "x": 0.25, "y": 1, "zoom": 1.5, "brightness": 1.2, "contrast": 0.9, "grayscale": 0.5, "front": { "path": "M0 0h1v1z", "viewBox": [0, 0, 4, 3] } },
             "clip": { "path": "M0 0h1v1z", "viewBox": [0, 0, 1, 1] },
             "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }], "children": ["a", "b"],
         });
@@ -1285,6 +1285,21 @@ mod tests {
                 "vector",
                 json!({ "viewBox": [0, 0, 0, 24] }),
                 vec!["viewBox", "above 0"],
+            ),
+            (
+                "frame",
+                json!({ "picture": { "file": "a.jpg", "front": "M0 0h1v1z" } }),
+                vec!["picture.front", "path and viewBox"],
+            ),
+            (
+                "frame",
+                json!({ "picture": { "file": "a.jpg", "front": { "path": "h1v1z", "viewBox": [0, 0, 1, 1] } } }),
+                vec!["picture.front", "path", "starts with M"],
+            ),
+            (
+                "frame",
+                json!({ "picture": { "file": "a.jpg", "front": null } }),
+                vec!["picture.front", "leave it out"],
             ),
         ];
         for (kind, props, wanted) in cases {

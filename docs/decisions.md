@@ -410,6 +410,17 @@ A petal turned by 36 degrees needed a script to work out the angle and stops of 
 
 Measured with a debug build: 500 plain layers take 328 MB, and 324 before this change. With 250 gradients between points and 250 upright texts in their place it is 373 MB, and zooming still draws 60 frames a second, with the slowest at 31 ms. One run of each.
 
+## 47. A part of a photo in front (2026-12-29)
+A word that runs behind a person needed the photo twice, with the same crop, size and place (issue [29](https://github.com/rahulgope45/Magenta/issues/29)).
+
+- **Version 15 of the format.** Older designs open and look the same.
+- **`picture.front` is an outline on the photo.** What is in the frame runs behind that part. Its `viewBox` is the whole photo, however it is cropped, so nothing has to be worked out again when the crop, the size or the place changes.
+- **Not a mask on the word.** That would belong to the place of the word, so moving the word would move the hole too. And every layer behind the person would need its own.
+- **It covers all that is in the frame.** Which layers are behind is said by where they are, as everywhere, and not by a property of each.
+- **The window draws the photo a second time,** cut to the outline, with the grain and the stroke of the frame. WebKit keeps one copy of the pixels. The outline is placed when the photo has loaded and when the size changes, with the observer that gradients between points use.
+- **By hand** someone drags around the part once. A mask that fades, and finding the person by itself, are left for later.
+- The description of the operations may be 17,500 characters long now, where it was 16,800.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

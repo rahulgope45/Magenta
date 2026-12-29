@@ -11,7 +11,7 @@ import { NodeView } from './NodeView.tsx'
 import { place } from './place.ts'
 import './fonts.css'
 import './styles.css'
-import { size } from './sized.ts'
+import { outline, size } from './sized.ts'
 import { svg, type Photo } from './svg.ts'
 import { alone, beyond, blends, grow, softness, type Tree } from './tree.ts'
 
@@ -120,6 +120,7 @@ async function loaded(world: HTMLElement) {
   await Promise.all([document.fonts.ready, ...grain.map(ready), ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
   // Other letters can have made them larger, and nothing says so in a hidden window.
   for (const el of world.querySelectorAll<HTMLElement>('[data-sized]')) size(el)
+  for (const el of world.querySelectorAll<HTMLElement>('[data-front]')) outline(el)
 }
 
 async function look() {

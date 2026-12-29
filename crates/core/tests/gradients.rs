@@ -188,7 +188,7 @@ fn older_files_open_and_are_saved_as_the_newest() {
         let doc = Doc::from_json(&old.to_string()).expect("opens");
         assert_eq!(
             (&saved(&doc)["version"], &saved(&doc)["nodes"]["a"]["fill"]),
-            (&json!(14), &json!(WHITE))
+            (&json!(15), &json!(WHITE))
         );
     }
 }

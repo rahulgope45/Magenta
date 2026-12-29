@@ -337,6 +337,7 @@ export function Editor({ design, revision, run, left }: Props) {
     setTool(next === 'image' ? 'select' : next)
     if (next === 'image') chooser.current!.click()
   }, [setSelection])
+  const trace = useCallback((on: boolean) => setTool(on ? 'around' : 'select'), [])
   const point = useCallback((id: string | null) => view.current?.point(id), [])
   const fail: Fail = useCallback((message) => void run(Promise.reject(message)), [run])
 
@@ -457,7 +458,7 @@ export function Editor({ design, revision, run, left }: Props) {
           // Emptied, so that the same file can be chosen again.
           onChange={(e) => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; if (files.length) addPhotos(files) }} />
       </Canvas>
-      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} room={room} group={group} ungroup={ungroup} pen={pen} look={pen && looks[pen]} setLook={setLook} scale={tool === 'scale' ? scale : null} />
+      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} room={room} group={group} ungroup={ungroup} pen={pen} look={pen && looks[pen]} setLook={setLook} scale={tool === 'scale' ? scale : null} tracing={tool === 'around'} trace={trace} />
     </div>
   )
 }
