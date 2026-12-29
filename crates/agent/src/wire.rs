@@ -9,6 +9,12 @@ use serde_json::Value;
 #[serde(deny_unknown_fields)]
 pub enum Request {
     Read(Part),
+    /// Shows a design, when none is open.
+    Open {
+        design: String,
+        /// Makes a new one with this name.
+        create: bool,
+    },
     /// `design` is the name of the design the agent means. The user may have opened another one.
     Edit {
         design: String,

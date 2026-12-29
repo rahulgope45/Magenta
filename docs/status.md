@@ -38,7 +38,7 @@ Update this when a stage or feature changes state.
 |---|---|
 | [Home page](features/home.md) | Works |
 | [Canvas](features/canvas.md) | Works: pages, a toolbar to draw with, also by hand, groups, copying, snapping, and editing by hand, also photos |
-| [Agent tools](features/agent-tools.md) | Started: read, edit, look and undo from Claude Code |
+| [Agent tools](features/agent-tools.md) | Started: create, open, read, edit, look and undo from Claude Code |
 | [Storage](features/storage.md) | Started: many designs, autosave, undo |
 | [Tokens and text styles](features/tokens.md) | Works: color and number tokens, text styles, and a panel for them |
 | [Look: picture and checks](features/checks.md) | Works |

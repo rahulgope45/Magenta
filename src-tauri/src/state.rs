@@ -22,6 +22,9 @@ const MAX_SELECTED: usize = 600;
 /// The most operations an agent can send at once: enough for a whole screen, and small enough to answer quickly.
 const MAX_OPS: usize = 500;
 
+/// The most designs an agent hears of. With names of any length, they fit in one answer.
+const MAX_DESIGNS: usize = 150;
+
 /// One folder, and at most one open design. Errors are messages for the user.
 pub struct State {
     path: PathBuf,
@@ -52,6 +55,17 @@ struct Reading<'a> {
     not_shown: usize,
     #[serde(flatten)]
     outline: Outline<'a>,
+}
+
+/// What an agent reads when no design is open.
+#[derive(Serialize)]
+struct Choice {
+    /// Always null, where a reading has the name of the open one.
+    design: (),
+    /// The last changed first.
+    designs: Vec<DesignName>,
+    #[serde(rename = "designsNotShown", skip_serializing_if = "is_zero")]
+    not_shown: usize,
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks for a reference")]
@@ -120,17 +134,48 @@ impl State {
 
     /// Makes a design and opens it.
     pub fn create(&mut self, name: &str) -> Result<(), String> {
-        let name = DesignName::try_from(name.trim().to_owned()).map_err(message)?;
-        let session = self.folder()?.create_design(name).map_err(message)?;
-        self.show(Some(session));
-        Ok(())
+        self.start(name.trim(), Folder::create_design, message).map(|_| ())
     }
 
     pub fn open(&mut self, name: &str) -> Result<(), String> {
-        let name = DesignName::try_from(name.to_owned()).map_err(message)?;
-        let session = self.folder()?.open_design(name).map_err(message)?;
+        self.start(name, Folder::open_design, message).map(|_| ())
+    }
+
+    /// Opens what `run` gives, and returns its name. `refusal` words what went wrong.
+    fn start(
+        &mut self,
+        name: &str,
+        run: fn(&Folder, DesignName) -> Result<Session, StoreError>,
+        refusal: fn(StoreError) -> String,
+    ) -> Result<DesignName, String> {
+        let name = DesignName::try_from(name.to_owned()).map_err(refusal)?;
+        let session = run(self.folder()?, name.clone()).map_err(refusal)?;
         self.show(Some(session));
-        Ok(())
+        Ok(name)
+    }
+
+    /// Opens a design for an agent, or makes one. Only when none is open: see [`Self::answer`].
+    fn start_for_an_agent(&mut self, design: &str, create: bool) -> Result<String, String> {
+        if create {
+            let name = self.start(design.trim(), Folder::create_design, message_for_an_agent)?;
+            Ok(format!("Created \"{name}\" and opened it. It is empty."))
+        } else {
+            let name = self.start(design, Folder::open_design, message_for_an_agent)?;
+            Ok(format!("Opened \"{name}\". Read it before you change it."))
+        }
+    }
+
+    /// The names of the designs, for an agent to choose from.
+    fn choice(&mut self) -> Result<String, String> {
+        let mut designs: Vec<_> = self.designs()?.into_iter().map(|design| design.name).collect();
+        let count = designs.len();
+        designs.truncate(MAX_DESIGNS);
+        let choice = Choice {
+            design: (),
+            not_shown: count - designs.len(),
+            designs,
+        };
+        serde_json::to_string(&choice).map_err(|e| e.to_string())
     }
 
     pub fn rename(&mut self, name: &str, to: &str) -> Result<(), String> {
@@ -223,7 +268,7 @@ impl State {
 
     /// Shows another page. New layers go there from now on, also those of an agent that does not name one.
     pub fn show_page(&mut self, id: &str) -> Result<(), String> {
-        let doc = self.session.as_ref().ok_or("Open a design first.")?.doc();
+        let doc = self.session.as_ref().ok_or(NONE_OPEN)?.doc();
         let page = doc.page(id).ok_or_else(|| format!("No page \"{id}\""))?.id().clone();
         if page != *page_of(doc, self.page.as_ref()).id() {
             self.page = Some(page);
@@ -306,7 +351,7 @@ impl State {
 
     /// What the user exports, as it is now, and what to call the file: one node, or the open page.
     pub fn export(&self, id: Option<String>) -> Result<(Sight, String), String> {
-        let design = self.session.as_ref().ok_or(NO_DESIGN)?.name().to_string();
+        let design = self.session.as_ref().ok_or(NONE_OPEN)?.name().to_string();
         let sight = self.sight(&design, id)?;
         let node = sight.id.as_deref().and_then(|id| sight.doc.name_of(id));
         let all = || match self.session.as_ref().map(|session| session.doc()) {
@@ -321,7 +366,13 @@ impl State {
 
     /// Does what an agent asks, except looking: see [`Self::sight`]. Its changes are the same as the user's.
     pub fn answer(&mut self, request: Request) -> Result<String, String> {
-        let session = self.session.as_ref().ok_or(NO_DESIGN)?;
+        let Some(session) = &self.session else {
+            return match request {
+                Request::Open { design, create } => self.start_for_an_agent(&design, create),
+                Request::Read(Part::All) => self.choice(),
+                _ => Err(NO_DESIGN.to_owned()),
+            };
+        };
         let name = session.name().clone();
         match request {
             Request::Read(part) => {
@@ -376,6 +427,13 @@ impl State {
                 };
                 Ok(format!("Saved. \"{name}\" has {count} {nodes}.{open}"))
             }
+            Request::Open { design, create: false } if design == name.as_str() => {
+                Ok(format!("\"{name}\" is open already."))
+            }
+            // The user may be working in it, and would lose what can be undone.
+            Request::Open { .. } => Err(format!(
+                "\"{name}\" is open, and only the user can leave it. Ask them to press \"All designs\" first, or work in \"{name}\"."
+            )),
             Request::Look { .. } => Err("Magenta could not draw this: no window".to_owned()),
             Request::Undo { .. } => {
                 let before = self.revision;
@@ -394,7 +452,7 @@ impl State {
         refusal: fn(StoreError) -> String,
     ) -> Result<(), String> {
         self.folder()?;
-        let session = self.session.as_mut().ok_or("Open a design first.")?;
+        let session = self.session.as_mut().ok_or(NONE_OPEN)?;
         let open = page_of(session.doc(), self.page.as_ref()).id().clone();
         let place = session.doc().pages().iter().position(|page| *page.id() == open);
         let changed = run(session, &open).map_err(refusal)?;
@@ -442,7 +500,11 @@ fn page_of<'doc>(doc: &'doc Doc, chosen: Option<&Id>) -> &'doc Page {
         .expect("a design has at least one page")
 }
 
-const NO_DESIGN: &str = "No design is open in Magenta. Ask the user to open or create one.";
+/// For an agent.
+const NO_DESIGN: &str = "No design is open in Magenta. Open or create one with open_design.";
+
+/// For a person.
+const NONE_OPEN: &str = "Open a design first.";
 
 /// The user can open another design while an agent works.
 fn another_is_open(design: &str, name: &DesignName) -> String {
@@ -451,6 +513,17 @@ fn another_is_open(design: &str, name: &DesignName) -> String {
 
 fn message(error: StoreError) -> String {
     error.to_string()
+}
+
+/// With what to do about a name that is wrong.
+fn message_for_an_agent(error: StoreError) -> String {
+    match error {
+        StoreError::NotFound(_) => {
+            format!("{error} read_design lists the names, and open_design with create makes a new one.")
+        }
+        StoreError::Exists(_) => format!("{error} Open it without create, or choose another name."),
+        error => message(error),
+    }
 }
 
 /// Without the number of the operation: a person made one change, and never saw a list.
@@ -751,16 +824,114 @@ mod tests {
         }
     }
 
+    fn agent_open(design: &str, create: bool) -> Request {
+        Request::Open {
+            design: design.to_owned(),
+            create,
+        }
+    }
+
     #[test]
     fn an_agent_hears_when_no_design_is_open() {
         let mut scratch = Scratch::new("agent-none");
-        for request in [read(None), agent_edit("Brand", frame()), agent_undo("Brand")] {
+        for request in [read(Some("a")), agent_edit("Brand", frame()), agent_undo("Brand")] {
             let error = scratch.1.answer(request).expect_err("nothing is open");
             assert_eq!(
                 error,
-                "No design is open in Magenta. Ask the user to open or create one."
+                "No design is open in Magenta. Open or create one with open_design."
             );
         }
+    }
+
+    #[test]
+    fn an_agent_reads_which_designs_there_are_when_none_is_open() {
+        let mut scratch = Scratch::new("agent-list");
+        let state = &mut scratch.1;
+        assert_eq!(
+            state.answer(read(None)),
+            Ok(r#"{"design":null,"designs":[]}"#.to_owned())
+        );
+        state.create("Brand").expect("creates");
+        state.close();
+        let before = state.revision();
+        assert_eq!(
+            state.answer(read(None)),
+            Ok(r#"{"design":null,"designs":["Brand"]}"#.to_owned())
+        );
+        assert_eq!(state.revision(), before, "reading is not a change");
+
+        for n in 0..MAX_DESIGNS {
+            fs::write(scratch.0.join(format!("Copy {n}.json")), "{}").expect("writes");
+        }
+        let text = scratch.1.answer(read(None)).expect("reads");
+        let answer: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(answer["designs"].as_array().map(Vec::len), Some(MAX_DESIGNS));
+        assert_eq!(answer["designsNotShown"], 1);
+    }
+
+    #[test]
+    fn an_agent_creates_and_opens_a_design_from_the_list() {
+        let mut scratch = Scratch::new("agent-open");
+        let state = &mut scratch.1;
+        let before = state.revision();
+        assert_eq!(
+            state.answer(agent_open(" Brand ", true)),
+            Ok("Created \"Brand\" and opened it. It is empty.".to_owned())
+        );
+        assert!(state.revision() > before, "the window is told");
+        state.answer(agent_edit("Brand", frame())).expect("draws in it at once");
+        state.close();
+        assert_eq!(
+            state.answer(agent_open("Brand", false)),
+            Ok("Opened \"Brand\". Read it before you change it.".to_owned())
+        );
+        assert_eq!(state.current().design.expect("is open").doc.node_count(), 1);
+    }
+
+    #[test]
+    fn an_agent_hears_how_to_name_a_design_that_it_opens() {
+        let mut scratch = Scratch::new("agent-names");
+        let state = &mut scratch.1;
+        let missing = state.answer(agent_open("Brand", false)).expect_err("is not there");
+        assert!(
+            missing.contains("no design called \"Brand\"") && missing.contains("create"),
+            "{missing}"
+        );
+        assert!(state.designs().expect("lists").is_empty(), "a wrong name makes nothing");
+        state.create("Brand").expect("creates");
+        state.close();
+        let taken = state.answer(agent_open("Brand", true)).expect_err("is taken");
+        assert!(taken.contains("already") && taken.contains("without create"), "{taken}");
+        assert!(state.current().design.is_none());
+        let wrong = state.answer(agent_open("a/b", true)).expect_err("is refused");
+        assert_eq!(wrong, "A design name cannot contain \"/\".");
+    }
+
+    /// The user can be working in it, and leaving it forgets what can be undone.
+    #[test]
+    fn an_agent_never_takes_an_open_design_away() {
+        let mut scratch = Scratch::new("agent-stays");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        state.close();
+        state.create("Shop").expect("creates");
+        state.edit(frame()).expect("edits");
+        let before = state.revision();
+        for request in [agent_open("Brand", false), agent_open("New", true)] {
+            let error = state.answer(request).expect_err("another one is open");
+            assert!(
+                error.contains("\"Shop\" is open") && error.contains("All designs"),
+                "{error}"
+            );
+        }
+        assert_eq!(state.designs().expect("lists").len(), 2, "nothing was made");
+        assert_eq!(
+            state.answer(agent_open("Shop", false)),
+            Ok("\"Shop\" is open already.".to_owned())
+        );
+        assert_eq!(state.revision(), before);
+        state.undo().expect("can still be undone");
+        assert_eq!(state.current().design.expect("is open").doc.node_count(), 0);
     }
 
     #[test]
@@ -920,7 +1091,7 @@ mod tests {
     fn an_agent_looks_at_a_copy_of_the_design_it_means() {
         let mut scratch = Scratch::new("agent-look");
         let state = &mut scratch.1;
-        let none = "No design is open in Magenta. Ask the user to open or create one.";
+        let none = "No design is open in Magenta. Open or create one with open_design.";
         assert_eq!(sight(state, "Brand", None).expect_err("nothing is open"), none);
         state.create("Shop").expect("creates");
         let empty = "\"Shop\" is empty, so there is nothing to see.";
@@ -947,7 +1118,8 @@ mod tests {
     fn an_export_is_called_as_its_layer_or_as_the_design() {
         let mut scratch = Scratch::new("export");
         let state = &mut scratch.1;
-        assert!(state.export(None).is_err(), "nothing is open");
+        let none = state.export(None).map(|(_, name)| name);
+        assert_eq!(none, Err("Open a design first.".to_owned()), "worded for a person");
         state.create("Shop").expect("creates");
         assert!(state.export(None).expect_err("empty").contains("is empty"));
         state

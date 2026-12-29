@@ -218,7 +218,7 @@ fn ask_within(socket: &Path, folder: &Path, request: &Request, time: Duration) -
 
 fn not_open(folder: &Path) -> String {
     format!(
-        "Magenta is not open on {}. Ask the user to start it and open a design. If it is open, it uses another \
+        "Magenta is not open on {}. Ask the user to start it. If it is open, it uses another \
          folder: MAGENTA_DIR must be the same for Magenta and magenta-mcp.",
         folder.display()
     )

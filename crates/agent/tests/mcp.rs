@@ -131,6 +131,7 @@ fn speaks_the_newest_protocol() {
         instructions.contains("Inter")
             && instructions.contains("plain names")
             && instructions.contains("call look")
+            && instructions.contains("open_design")
             && instructions.contains("Fraunces")
             && instructions.contains("one idea")
             && instructions.contains("each part")
@@ -144,7 +145,7 @@ fn speaks_the_newest_protocol() {
         assert!(result["ttlMs"].is_u64() && result["cacheScope"].is_string(), "{result}");
     }
     assert_eq!(listed["resultType"], "complete");
-    assert_eq!(listed["tools"].as_array().map(Vec::len), Some(4));
+    assert_eq!(listed["tools"].as_array().map(Vec::len), Some(5));
 }
 
 #[test]
@@ -189,7 +190,7 @@ fn describes_the_tools() {
         .iter()
         .map(|tool| tool["name"].as_str().expect("a name"))
         .collect();
-    assert_eq!(names, ["read_design", "edit_design", "look", "undo"]);
+    assert_eq!(names, ["read_design", "open_design", "edit_design", "look", "undo"]);
     for tool in &tools {
         let schema = &tool["inputSchema"];
         assert_eq!(
@@ -200,7 +201,7 @@ fn describes_the_tools() {
         let changes_nothing = tool["name"] == "read_design" || tool["name"] == "look";
         assert_eq!(tool["annotations"]["readOnlyHint"], changes_nothing);
     }
-    let edit = &tools[1]["inputSchema"];
+    let edit = &tools[2]["inputSchema"];
     assert_eq!(edit["required"], json!(["design", "ops"]));
     // References start at the top of the whole schema, not at "ops".
     assert!(edit["$defs"]["frame"].is_object() && edit["properties"]["ops"].get("$defs").is_none());
@@ -257,6 +258,15 @@ fn passes_calls_to_the_app_and_answers_back() {
             design: "Brand".to_owned()
         }
     );
+    for (arguments, create) in [
+        (r#"{"design":"Brand"}"#, false),
+        (r#"{"design":"Brand","create":false}"#, false),
+        (r#"{"design":"Brand","create":true}"#, true),
+    ] {
+        assert_eq!(mcp.call("open_design", arguments), done);
+        let design = "Brand".to_owned();
+        assert_eq!(next(), Request::Open { design, create });
+    }
     for (arguments, id) in [
         (r#"{"design":"Brand"}"#, None),
         (r#"{"design":"Brand","id":"card"}"#, Some("card".to_owned())),
@@ -325,6 +335,13 @@ fn arguments_that_are_wrong_never_reach_the_app() {
         ),
         ("read_design", "[]", vec!["object"]),
         ("undo", "{}", vec!["\"design\"", "read_design"]),
+        ("open_design", "{}", vec!["\"design\"", "read_design"]),
+        (
+            "open_design",
+            r#"{"design":"a","create":"yes"}"#,
+            vec!["\"create\"", "true or false"],
+        ),
+        ("open_design", r#"{"design":"a","new":true}"#, vec!["\"new\"", "create"]),
         ("look", "{}", vec!["\"design\"", "read_design"]),
         ("look", r#"{"design":"a","scale":3}"#, vec!["\"scale\"", "design", "id"]),
         ("undo", r#"{"desing":"a"}"#, vec!["\"desing\"", "design"]),
