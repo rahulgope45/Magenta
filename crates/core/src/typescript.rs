@@ -24,7 +24,7 @@ written_as! {
     Color => "string",
     Measure => "number | string",
     Padding => "number | string | [number | string, number | string] | { top?: number | string, right?: number | string, bottom?: number | string, left?: number | string }",
-    Size => "number | \"hug\" | \"fill\"",
+    Size => "number | \"hug\" | \"fill\" | `$${string}`",
     TokenValue => "number | string",
     Version => "11",
 }

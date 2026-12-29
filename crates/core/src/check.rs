@@ -586,7 +586,8 @@ fn named(words: Option<&str>, text: &TextNode) -> String {
 /// What a measure is for. A radius says nothing about a gap of the same size.
 fn purpose(property: &str) -> &str {
     match property {
-        "gap" => "space",
+        "gap" | "x" | "y" => "space",
+        "w" | "h" => "side",
         side if side.starts_with("padding") => "space",
         other => other,
     }
@@ -632,6 +633,10 @@ impl<'doc> Tokens<'doc> {
 
     fn fixed_values(&self, node: &Node, findings: &mut Findings) {
         for Style { property, value } in styles(node) {
+            // Where a layer is and how large says little: most of those numbers are measured, and only happen to be the same.
+            if matches!(&*property, "x" | "y" | "w" | "h") {
+                continue;
+            }
             // Nobody chose a default, and it is left out when an agent reads the design.
             let is_default = match value {
                 StyleValue::Color(color) => {

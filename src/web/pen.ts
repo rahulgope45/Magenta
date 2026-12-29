@@ -1,7 +1,7 @@
 import type { Point } from './drag.ts'
 import { called, EVERY, type Pen } from './draw.ts'
-import type { Node } from './generated/Node.ts'
 import { resolve, type Tokens } from './token.ts'
+import type { Node } from './node.ts'
 
 /** A point that the hand went through, and when, in milliseconds. */
 export type Dot = Point & { t: number }

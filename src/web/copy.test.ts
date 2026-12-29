@@ -154,3 +154,15 @@ test('a copy of a free layer in a row lies next to it, on top', () => {
   assert.deepEqual(places(ops)[0], ['photo-2', 'row', undefined, 17, 18])
   assert.deepEqual(places(paste(photo, { to: tree, selection: ['home'] }).ops)[0]!.slice(1, 3), ['home', undefined])
 })
+test('a copy keeps the tokens of its size, and those of its place where that is the same', () => {
+  const doc = make({ tokens: { brand: '#D6006C', big: 24, pad: 20 } })
+  Object.assign(doc.nodes.card!, { x: '$pad', w: '$pad' })
+  const tree = grow(doc), card = clipOf(tree, ['card'], on(tree), 'Shop'), first = (ops: Op[]) => { const { x, y, w } = (ops[0] as { node: Record<string, unknown> }).node; return [x, y, w] }
+  assert.deepEqual(first(paste(card, { to: tree }).ops), [30, 40, '$pad'])
+  const cut = applied(tree, [{ op: 'delete', id: 'card' }])
+  assert.deepEqual(first(paste(card, { to: { ...cut, taken: new Set(['home', 'g', 'g1']) } }).ops), ['$pad', 30, '$pad'], 'it was cut')
+  // Another design does not have it, or has another number there.
+  const none = (tokens: object) => grow(make({ tokens, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} }))
+  assert.deepEqual(first(paste(card, { to: none({}), design: 'Brand' }).ops), [20, 30, 20])
+  assert.deepEqual(first(paste(card, { to: none({ pad: 5 }), design: 'Brand' }).ops), [20, 30, '$pad'])
+})

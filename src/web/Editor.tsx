@@ -8,8 +8,6 @@ import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import type { Point } from './drag.ts'
 import { beside, frame, freeId, isPen, next as another, toolFor, type New, type Tool } from './draw.ts'
 import type { Accent } from './generated/Accent.ts'
-import type { Node } from './generated/Node.ts'
-import type { GroupNode } from './generated/GroupNode.ts'
 import type { Move } from './generated/Move.ts'
 import type { Op } from './generated/Op.ts'
 import { affects, bounds, fitted, grouped, snug, stretched, unbound, ungrouped } from './group.ts'
@@ -29,6 +27,7 @@ import { anchor, scaled } from './scale.ts'
 import { outermost, toggled } from './several.ts'
 import { applied, ids as taken, overlay, withNew, type Preview, type Tree } from './tree.ts'
 import { zoomFor, type Zoom } from './zoom.ts'
+import type { GroupNode, Node } from './node.ts'
 
 /** Does an action, and shows why if it fails. Says whether it worked. */
 export type Run = (action: Promise<unknown>) => Promise<boolean>

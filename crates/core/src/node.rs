@@ -35,10 +35,10 @@ pub struct FrameNode {
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
     /// Used at the top level, in a frame whose layout is "none", or when it is free.
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
@@ -122,10 +122,10 @@ pub struct TextNode {
     pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
@@ -259,10 +259,10 @@ pub struct VectorNode {
     pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
@@ -308,10 +308,10 @@ pub struct ShapeNode {
     pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
@@ -355,10 +355,10 @@ pub struct LineNode {
     pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
@@ -780,7 +780,7 @@ fn one() -> Number {
     Number::new(1.0)
 }
 fn hundred() -> Size {
-    Size::Px(Number::new(100.0))
+    Size::Measure(Measure::Px(Number::new(100.0)))
 }
 pub(crate) fn one_px() -> Measure {
     Measure::Px(one())
@@ -844,15 +844,29 @@ pub(crate) fn number_where<'de, D: Deserializer<'de>>(
 }
 
 /// A width or height of a layer that nothing goes into.
+/// A place in a frame, which can also be to the left of it or above it.
+fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Measure, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    if let Ok(number) = Number::deserialize(&value) {
+        return Ok(Measure::Px(number));
+    }
+    Measure::deserialize(&value).map_err(|_| {
+        D::Error::custom(format!(
+            "{} is not a place; use a number or a token such as $margin",
+            shown(&value)
+        ))
+    })
+}
+
 fn side<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D::Error> {
     let value = Value::deserialize(deserializer)?;
     match Size::deserialize(&value) {
         Ok(Size::Word(SizeWord::Hug)) => Err(D::Error::custom(
-            "there is nothing in it to hug; use a number from 0 or \"fill\"",
+            "there is nothing in it to hug; use a number from 0, a token such as $width or \"fill\"",
         )),
         Ok(size) => Ok(size),
         Err(_) => Err(D::Error::custom(format!(
-            "{} is not a size here; use a number from 0 or \"fill\"",
+            "{} is not a size here; use a number from 0, a token such as $width or \"fill\"",
             shown(&value)
         ))),
     }
@@ -1099,7 +1113,7 @@ mod tests {
             (
                 "frame",
                 json!({ "w": "big" }),
-                vec![r#"w: "big" is not a size; use a number from 0, "hug" or "fill""#],
+                vec![r#"w: "big" is not a size; use a number from 0, a token such as $width, "hug" or "fill""#],
             ),
             (
                 "frame",
@@ -1121,7 +1135,7 @@ mod tests {
             (
                 "shape",
                 json!({ "h": "hug" }),
-                vec![r#"h: there is nothing in it to hug; use a number from 0 or "fill""#],
+                vec![r#"h: there is nothing in it to hug; use a number from 0, a token such as $width or "fill""#],
             ),
             ("line", json!({ "w": "hug" }), vec!["w", "nothing in it to hug"]),
             ("shape", json!({ "w": -1 }), vec!["w", "number from 0"]),

@@ -1,5 +1,5 @@
-import type { Node } from './generated/Node.ts'
 import type { Branch, Tree } from './tree.ts'
+import type { Node } from './node.ts'
 
 /** One line of the layer list. `open` is null for a layer with nothing in it. */
 export type Line = { branch: Branch; depth: number; open: boolean | null }

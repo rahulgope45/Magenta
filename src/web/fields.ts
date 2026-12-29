@@ -12,7 +12,8 @@ import { SIDES, sidesOf, type Tokens } from './token.ts'
 
 /**
  * How a property is edited. `text` and `lines` may be empty, and a `word` or `font` then goes back to the default.
- * A `size` is a number, hug or fill, a `side` a number or fill, and a `content` a number or hug. A `measure` is a number or a token, and `padding` one, two or four of those. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
+ * A `measure` is a number or a token. A `size` is that, hug or fill, a `side` that or fill, and a `content` that or hug.
+ * `padding` is one, two or four measures. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
  */
 export type Field =
   | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'content' | 'measure' | 'padding' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown' | 'free'; label: string }
@@ -23,8 +24,8 @@ type Table<T> = Record<Exclude<keyof T, 'id' | 'type' | 'children'>, Field>
 
 const ALL = {
   name: { kind: 'text', label: 'Name' },
-  x: { kind: 'number', label: 'X' },
-  y: { kind: 'number', label: 'Y' },
+  x: { kind: 'measure', label: 'X' },
+  y: { kind: 'measure', label: 'Y' },
   free: { kind: 'free', label: 'Place' },
   w: { kind: 'size', label: 'Width' },
   h: { kind: 'size', label: 'Height' },
@@ -102,7 +103,7 @@ const LINE: Table<LineNode> = {
   start: { kind: 'choice', label: 'Start', options: ENDS },
   end: { kind: 'choice', label: 'End', options: ENDS },
 }
-const GROUP: Table<GroupNode> = { ...ALL, w: { kind: 'number', label: 'Width' }, h: { kind: 'number', label: 'Height' } }
+const GROUP: Table<GroupNode> = { ...ALL, x: { kind: 'number', label: 'X' }, y: { kind: 'number', label: 'Y' }, w: { kind: 'number', label: 'Width' }, h: { kind: 'number', label: 'Height' } }
 const TABLES: Record<Node['type'], Record<string, Field>> = { frame: FRAME, text: TEXT, vector: VECTOR, shape: SHAPE, line: LINE, group: GROUP }
 export const SHADOW: Record<keyof Shadow, Field> = {
   x: { kind: 'number', label: 'X' },
@@ -146,8 +147,9 @@ export function inShort(padding: FrameNode['padding']): string {
   return (top !== bottom || left !== right ? [top, right, bottom, left] : top !== left ? [top, left] : [top]).join(' ')
 }
 
+const NUMBERS: readonly Field['kind'][] = ['measure', 'size', 'side', 'content']
 /** Tokens that fit the field, as `$name` and value. */
 export function fitting({ kind }: Field, tokens: Tokens): [string, string | number][] {
-  const fits = kind === 'color' || kind === 'fill' ? 'string' : kind === 'measure' ? 'number' : null
+  const fits = kind === 'color' || kind === 'fill' ? 'string' : NUMBERS.includes(kind) ? 'number' : null
   return Object.entries(tokens).filter(([, value]) => typeof value === fits).map(([name, value]) => [`$${name}`, value])
 }

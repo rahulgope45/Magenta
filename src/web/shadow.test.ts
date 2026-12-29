@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { FrameNode } from './generated/FrameNode.ts'
 import { boxShadow } from './shadow.ts'
+import type { FrameNode } from './node.ts'
 
 const tokens = { line: '#112233', thick: 3, glow: '#D6006C80' }
 const frame = (props: Partial<FrameNode>) => ({ strokeWidth: 1, shadows: [], ...props }) as unknown as FrameNode

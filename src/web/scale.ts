@@ -1,9 +1,9 @@
 import { around, type Box, type Handle, type Point } from './drag.ts'
-import type { Node } from './generated/Node.ts'
 import type { Where } from './group.ts'
 import { outermost } from './several.ts'
 import { letters, resolve } from './token.ts'
 import { layersIn, layoutAround, turn, type Branch, type Preview, type Tree } from './tree.ts'
+import type { Node } from './node.ts'
 
 const ZERO = { x: 0, y: 0 }
 /** The smallest and largest step at once. */

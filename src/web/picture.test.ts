@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import type { Node } from './generated/Node.ts'
 import { address, fit, panned, photoOps, zoomed, type Spot } from './picture.ts'
 import { grow } from './tree.ts'
+import type { Node } from './node.ts'
 
 test('the address of a picture holds any name it can have', () => {
   assert.equal(address('beach.jpg'), 'picture://localhost/beach.jpg')

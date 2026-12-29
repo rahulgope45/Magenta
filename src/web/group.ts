@@ -1,8 +1,8 @@
 import { around, type Box, type Point } from './drag.ts'
-import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
 import type { Update } from './generated/Update.ts'
 import { applied, inOrder, layoutAround, type Branch, type Preview, type Tree } from './tree.ts'
+import { kept, type Node } from './node.ts'
 
 /** The groups and frames around a layer, from the inside out. */
 function* outside(tree: Tree, id: string | null): Generator<string> {
@@ -127,7 +127,7 @@ export function stretched(tree: Tree, id: string, to: Partial<Box> & { rotation?
   const { node, children } = tree.branches.get(id)!
   if (node.type !== 'group' || !Object.keys(to).length) return []
   const across = (to.w ?? node.w) / (node.w || 1), down = (to.h ?? node.h) / (node.h || 1)
-  return [{ id, props: to }, ...children.flatMap(({ node: child }): Preview[] => {
+  return [{ id, props: to }, ...children.flatMap(({ node: child, saved }): Preview[] => {
     const angle = child.rotation * Math.PI / 180, [cos, sin] = [Math.cos(angle), Math.sin(angle)], size = sizeOf(child, where)
     // Along its own sides, which can be turned.
     const w = size.w * Math.hypot(cos * across, sin * down), h = size.h * Math.hypot(sin * across, cos * down)
@@ -140,7 +140,7 @@ export function stretched(tree: Tree, id: string, to: Partial<Box> & { rotation?
       ...(grows(child.w) && child.w !== 'fill' && { w: next.w }), ...(grows(tall) && tall !== 'fill' && { h: next.h }),
       ...(child.type === 'line' && child.rotation && { rotation: hundredth(Math.atan2(sin * down, cos * across) * 180 / Math.PI) }),
     }
-    return child.type === 'group' ? stretched(tree, child.id, props, where) : [{ id: child.id, props }]
+    return child.type === 'group' ? stretched(tree, child.id, props, where) : [{ id: child.id, props: kept(tree.tokens, saved, props) }]
   })]
 }
 

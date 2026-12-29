@@ -6,7 +6,7 @@ import type { LineEnd } from "./LineEnd.ts";
 /**
  * A straight line, or an arrow. It lies flat, and its rotation turns it. How high it is, is how thick it is.
  */
-export type LineNode = { id: string, name: string, x: number, y: number, 
+export type LineNode = { id: string, name: string, x: number | string, y: number | string, 
 /**
  * Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
  */
@@ -14,7 +14,7 @@ free: boolean,
 /**
  * How long it is.
  */
-w: number | "hug" | "fill", opacity: number, 
+w: number | "hug" | "fill" | `$${string}`, opacity: number, 
 /**
  * Makes the layer soft.
  */

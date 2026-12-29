@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
 import { alone, applied, beyond, blends, grow, ids, isSlow, layoutAround, layoutOf, overlay, placeAmong, turn, withNew, type Tree } from './tree.ts'
+import type { Node } from './node.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', children, ...props })
 const make = (props: object = {}, tokens = { brand: '#D6006C' }, textStyles = { body: { font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false } }) => ({
@@ -195,4 +195,27 @@ test('a place in a row does not count the free layers', () => {
   const list = [true, false, true, false, true].map((free, i) => ({ id: `${i}`, free })) as unknown as Node[]
   assert.deepEqual([0, 1, 2].map((place) => placeAmong(list, place)), [1, 3, 4], 'the last one goes under the free layer on top')
   assert.deepEqual([placeAmong([], 0), placeAmong(list.slice(0, 1), 0)], [0, 1], 'a background stays at the back')
+})
+const spaced = (margin = 48, more: object = {}) => grow(make({ x: '$margin', y: 5, w: '$margin', ...more }, { margin } as never))
+const boxOf = (tree: Tree, id = 'a2') => { const { node, saved } = tree.branches.get(id)! as unknown as Record<'node' | 'saved', Record<string, unknown>>; return [node.x, node.w, saved.x, saved.w] }
+test('tokens of a place and a size are numbers in the tree, which also keeps what was saved', () => {
+  assert.deepEqual(boxOf(spaced()), [48, 48, '$margin', '$margin'])
+  const plain = grow(make()).branches.get('a1')!
+  assert.equal(plain.node, plain.saved, 'nothing is copied without a token')
+})
+test('another value of a token moves the layers that use it, and no others', () => {
+  const first = spaced(), same = grow(make({ x: '$margin', y: 5, w: '$margin' }, { margin: 48 } as never), first), second = grow(make({ x: '$margin', y: 5, w: '$margin' }, { margin: 64 } as never), first)
+  assert.equal(same.roots, first.roots)
+  assert.deepEqual(boxOf(second), [64, 64, '$margin', '$margin'])
+  assert.notEqual(second.branches.get('a'), first.branches.get('a'), 'the frame around it is drawn again')
+  assert.equal(second.branches.get('a1'), first.branches.get('a1'))
+})
+test('a change that is not saved yet can use a token, or take one away', () => {
+  assert.deepEqual(boxOf(overlay(spaced(), { id: 'a2', props: { x: 7 } })), [7, 48, 7, '$margin'])
+  assert.deepEqual(boxOf(overlay(spaced(48, { x: 1 }), { id: 'a2', props: { x: '$margin' } })), [48, 48, '$margin', '$margin'])
+  assert.deepEqual(boxOf(overlay(spaced(), { id: 'c', props: { x: '$margin', w: 3 }, place: { parent: 'a' } }), 'c'), [48, 3, '$margin', 3])
+})
+test('after an operation the other sides keep their tokens', () => {
+  assert.deepEqual(boxOf(applied(spaced(), [{ op: 'update', id: 'a2', props: { x: 7 } }])), [7, 48, 7, '$margin'])
+  assert.deepEqual(boxOf(applied(spaced(48, { x: 1 }), [{ op: 'update', id: 'a2', props: { x: '$margin' } }])), [48, 48, '$margin', '$margin'])
 })

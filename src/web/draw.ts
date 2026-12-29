@@ -1,5 +1,5 @@
 import { between, type Box, type Point } from './drag.ts'
-import type { Node } from './generated/Node.ts'
+import type { Node } from './node.ts'
 
 /** What is drawn with a drag. */
 export type Drawable = 'frame' | 'rectangle' | 'ellipse' | 'line' | 'arrow'

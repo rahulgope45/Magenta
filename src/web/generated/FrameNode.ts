@@ -15,11 +15,11 @@ export type FrameNode = { id: string, name: string,
 /**
  * Used at the top level, in a frame whose layout is "none", or when it is free.
  */
-x: number, y: number, 
+x: number | string, y: number | string, 
 /**
  * Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
  */
-free: boolean, w: number | "hug" | "fill", h: number | "hug" | "fill", opacity: number, 
+free: boolean, w: number | "hug" | "fill" | `$${string}`, h: number | "hug" | "fill" | `$${string}`, opacity: number, 
 /**
  * Makes the layer soft, with everything in it.
  */

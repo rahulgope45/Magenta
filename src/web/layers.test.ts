@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import type { Node } from './generated/Node.ts'
 import { icon, around, rows } from './layers.ts'
 import { grow } from './tree.ts'
+import type { Node } from './node.ts'
 
 const frame = (id: string, layout: string, children: string[]) => ({ id, name: id, type: 'frame', layout, children })
 const text = (id: string) => ({ id, name: id, type: 'text' })

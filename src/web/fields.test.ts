@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { fields, fitting, FONTS, inShort, typed, type Field } from './fields.ts'
-import type { FrameNode } from './generated/FrameNode.ts'
-import type { Node } from './generated/Node.ts'
+import type { FrameNode, Node } from './node.ts'
 
 const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0, free: false } as const
 const frame = (more: Partial<FrameNode> = {}): Node => ({
@@ -84,7 +83,7 @@ test('only tokens that fit a field are offered', () => {
   const tokens = { ink: '#111111', space: 8 }, fit = (kind: Exclude<Field['kind'], 'choice'>) => fitting({ kind, label: '' }, tokens)
   for (const kind of ['color', 'fill'] as const) assert.deepEqual(fit(kind), [['$ink', '#111111']])
   assert.deepEqual(fit('measure'), [['$space', 8]])
-  assert.deepEqual([...fit('number'), ...fit('size'), ...fit('text')], [])
+  assert.deepEqual([...fit('number'), ...fit('text')], [])
 })
 
 test('every font in the list comes with the app, and the other way around', () => {
@@ -116,4 +115,11 @@ test('in a row or column a layer can be free, and then its position shows', () =
     assert.deepEqual(keys(node, 'row').slice(0, 4), ['name', 'x', 'y', 'free'])
     for (const parent of ['none', 'group'] as const) assert.equal(keys(node, parent).includes('free'), false, 'it does nothing there')
   }
+})
+test('a place and a size can be a token, except in what is measured', () => {
+  const kinds = (node: Node) => ['x', 'w'].map((key) => field(node, key).kind)
+  assert.deepEqual([frame(), shape('ellipse'), text].map(kinds), [['measure', 'size'], ['measure', 'side'], ['measure', 'size']])
+  assert.deepEqual((['size', 'side', 'content', 'number'] as const).map((kind) => fitting({ kind, label: '' }, { ink: '#111111', space: 8 }).length), [1, 1, 1, 0])
+  const group = { ...base, type: 'group', w: 10, h: 10, children: [] } as Node
+  assert.deepEqual(kinds(group), ['number', 'number'])
 })

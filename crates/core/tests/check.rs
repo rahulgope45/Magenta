@@ -913,6 +913,24 @@ fn values_that_have_a_token_are_found() {
 }
 
 /// Nobody chose a default value, and an agent does not even see it when it reads the design.
+/// Most of these numbers are measured, and people drag layers to them.
+#[test]
+fn a_place_or_size_with_the_number_of_a_token_is_no_finding() {
+    let box_ = json!({ "x": 48, "y": 48, "w": 48, "h": 48, "layout": "row", "gap": 48 });
+    let ops = vec![
+        frame("a", None, box_),
+        frame("b", None, json!({ "x": "$margin", "w": "$width" })),
+    ];
+    let doc = build(&json!({ "margin": 48, "width": 48 }), ops);
+    let boxes = json!({ "a": [48, 48, 48, 48], "b": [200, 0, 48, 0] });
+    let found = found(&check(&doc, None, &drawn(boxes, json!({}))));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("gap") && found[0].contains("$margin") && !found[0].contains("$width"),
+        "{found:?}"
+    );
+}
+
 #[test]
 fn a_default_value_is_not_a_fixed_one() {
     let of = |more: Value| {

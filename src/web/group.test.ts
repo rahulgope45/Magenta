@@ -3,10 +3,10 @@ import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
 import type { Box } from './drag.ts'
 import { around as turned } from './drag.ts'
-import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
 import { affects, bounds, fitted, grouped, meant, sameLayers, snug, stretched, unbound, ungrouped, type Where } from './group.ts'
 import { applied, grow, type Tree } from './tree.ts'
+import type { Node } from './node.ts'
 
 const node = (id: string, type: string, children?: string[]) => ({ id, name: id, type, ...(children && { children }) })
 /** A page with a text, and a group that holds a box, a card with a label, and a group with a dot. */
@@ -218,4 +218,8 @@ test('a group in a row is free if its front layer is, and hands that on when it 
   assert.deepEqual([free(apart, 'a'), free(apart, 'b')], [true, true], 'so that nothing moves')
   const low = page({ page: { layout: 'row' }, a: { free: false }, card: { free: true } }), under = applied(low, grouped(low, ['a', 'card'], 'group', seen(low)))
   assert.equal(free(under, 'group'), true)
+})
+test('a side that a group does not stretch keeps its token', () => {
+  const tree = grow({ version: 11, name: 'T', tokens: { gap: 20 }, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['g'] }], nodes: { g: box('g', 'group', [5, 5, 100, 50], { children: ['a'] }), a: { ...box('a', 'shape', [10, 0, 40, 30]), y: '$gap', w: '$gap' } } } as unknown as Doc)
+  assert.deepEqual(stretched(tree, 'g', { w: 200 }, seen(tree)), [{ id: 'g', props: { w: 200 } }, { id: 'a', props: { x: 20, w: 40, h: 30 } }])
 })

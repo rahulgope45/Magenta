@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSPropertie
 import type { Writing } from './accents.ts'
 import { fitting, FONTS, inShort, SHADOW, typed, type Field } from './fields.ts'
 import type { Fill } from './generated/Fill.ts'
-import type { FrameNode } from './generated/FrameNode.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shadow } from './generated/Shadow.ts'
 import { css } from './gradient.ts'
@@ -10,6 +9,7 @@ import { FillEditor, nameOf } from './Gradients.tsx'
 import { Picker } from './Picker.tsx'
 import { resolve, SIDES, sidesOf, type Styles, type Tokens } from './token.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
+import type { FrameNode } from './node.ts'
 
 type Save = (value: unknown) => Promise<boolean>
 type Control = {
@@ -83,7 +83,7 @@ export function Typed({ field, label, value, usual, writing, save }: Pick<Contro
 /** What a size can be besides a number. */
 const WORDS: { [kind in Field['kind']]?: string[] } = { size: ['hug', 'fill'], side: ['fill'], content: ['hug'] }
 
-/** A short list next to a field: its tokens, the fonts that come with the app, or hug and fill. */
+/** A short list next to a field: hug and fill, its tokens, or the fonts that come with the app. */
 function Choices({ field, label, value, tokens, save }: Control) {
   if (field.kind === 'font') {
     const chosen = FONTS.find((font) => font === value) ?? ''
@@ -96,13 +96,13 @@ function Choices({ field, label, value, tokens, save }: Control) {
   }
   const fit = fitting(field, tokens), words = WORDS[field.kind] ?? [], size = words.length > 0
   if (!size && !fit.length) return null
-  const chosen = typeof value === 'string' && (size ? words.includes(value) : value.startsWith('$')) ? value : ''
+  const chosen = typeof value === 'string' && (words.includes(value) || value.startsWith('$')) ? value : '', all = fit.length ? [...words, 'token'] : words
   return (
-    <select className="more" aria-label={size ? `${label}: ${words.join(' or ')}` : `${label}: token`} title={!size ? 'Tokens' : words.join(' or ').replace(/^./, (first) => first.toUpperCase())} value={chosen}
+    <select className="more" aria-label={`${label}: ${all.join(' or ')}`} title={!size ? 'Tokens' : all.join(' or ').replace(/^./, (first) => first.toUpperCase())} value={chosen}
       onChange={(e) => void save(e.currentTarget.value || resolve(tokens, chosen))}>
-      {(!size || !chosen) && <option value="">{size ? 'Fixed' : 'No token'}</option>}
-      {size ? words.map((word) => <option key={word}>{word}</option>)
-        : fit.map(([name, held]) => <option key={name} value={name}>{`${name}  ${held}`}</option>)}
+      {!words.includes(chosen) && <option value="">{size ? 'Fixed' : 'No token'}</option>}
+      {words.map((word) => <option key={word}>{word}</option>)}
+      {fit.map(([name, held]) => <option key={name} value={name}>{`${name}  ${held}`}</option>)}
     </select>
   )
 }

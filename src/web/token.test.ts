@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { TextNode } from './generated/TextNode.ts'
 import { letters, padded, resolve, sidesOf } from './token.ts'
+import type { TextNode } from './node.ts'
 
 const styles = { body: { font: 'Inter', size: '$base', weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false } }
 const text = (more: Partial<TextNode>): TextNode => ({ id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0, free: false, text: 'Hi', color: '#1A1A1A', textAlign: 'left', accents: [], ...more })

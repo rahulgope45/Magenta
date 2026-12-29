@@ -7,9 +7,7 @@ import { dropped, taker, under as frameOf, type Goal } from './drop.ts'
 import { draw, freeId, isPen, picks, text as blank, UNSAVED, words, type Drawable, type New, type Pen, type Place, type Tool } from './draw.ts'
 import type { Change, ChangeAll, Create, Save } from './Editor.tsx'
 import type { Gradient } from './generated/Gradient.ts'
-import type { GroupNode } from './generated/GroupNode.ts'
 import type { Layout } from './generated/Layout.ts'
-import type { Node } from './generated/Node.ts'
 import type { Move } from './generated/Move.ts'
 import type { Picture } from './generated/Picture.ts'
 import { aim, css, ends } from './gradient.ts'
@@ -26,6 +24,7 @@ import { panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
 import { ids as taken, inOrder, isSlow, layoutAround, overlay, placeAmong, turn, type Preview, type Tree } from './tree.ts'
 import { fitting, next as nextSize, TOOLS, zoomedTo, type Lens, type Zoom } from './zoom.ts'
+import type { GroupNode, Node } from './node.ts'
 
 const START: Lens = { x: 48, y: 48, zoom: 1 }
 /** How long after its last move the canvas counts as still, in milliseconds. */

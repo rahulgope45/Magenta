@@ -6,7 +6,7 @@ use crate::{
     json::{self, Object, located},
     node::{Node, Shadow, TextNode, TextStyle, name},
     page::{Page, first_page},
-    value::{Color, HexColor, Id, Measure, StyleName, TokenName, TokenValue, shown},
+    value::{Color, HexColor, Id, Measure, Size, StyleName, TokenName, TokenValue, shown},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use serde_json::Value;
@@ -24,7 +24,8 @@ pub struct Version;
 /// The first had no text styles, the second no gradients, the third no blur, blending, rotation, glass or shapes to clip
 /// to, the fourth no pictures, the fifth no letter spacing, italics or accents, the sixth no shapes or lines, the seventh
 /// no groups, the eighth no pages, the ninth no
-/// round ends of a stroke, and the tenth no padding for each side and no free layers.
+/// round ends of a stroke, and the tenth no padding for each side, no free layers, and no tokens for
+/// places and sizes.
 const VERSION: u64 = 11;
 
 /// Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take over 4 s, and 6,000 freeze the window.
@@ -331,8 +332,19 @@ pub(crate) fn styles<'a>(node: &'a Node) -> Vec<Style<'a>> {
             value: StyleValue::Color(&shadow.color),
         })
     };
+    let boxed = |x, y, w: &'a Size, h: Option<&'a Size>| {
+        let size = |property, size: &'a Size| match size {
+            Size::Measure(size) => Some(measure(property, size)),
+            Size::Word(_) => None,
+        };
+        let h = h.and_then(|h| size("h", h));
+        [Some(measure("x", x)), Some(measure("y", y)), size("w", w), h]
+            .into_iter()
+            .flatten()
+    };
     match node {
-        Node::Frame(n) => filled("fill", n.fill.as_ref())
+        Node::Frame(n) => boxed(&n.x, &n.y, &n.w, Some(&n.h))
+            .chain(filled("fill", n.fill.as_ref()))
             .chain(filled("stroke", n.stroke.as_ref()))
             .chain([
                 measure("strokeWidth", &n.stroke_width),
@@ -355,20 +367,28 @@ pub(crate) fn styles<'a>(node: &'a Node) -> Vec<Style<'a>> {
                     value: StyleValue::Color(accent.color.as_ref()?),
                 })
             });
-            filled("color", Some(&n.color)).chain(size).chain(accents).collect()
+            boxed(&n.x, &n.y, &n.w, Some(&n.h))
+                .chain(filled("color", Some(&n.color)))
+                .chain(size)
+                .chain(accents)
+                .collect()
         }
-        Node::Vector(n) => filled("fill", n.fill.as_ref())
+        Node::Vector(n) => boxed(&n.x, &n.y, &n.w, Some(&n.h))
+            .chain(filled("fill", n.fill.as_ref()))
             .chain(filled("stroke", n.stroke.as_ref()))
             .chain([measure("strokeWidth", &n.stroke_width)])
             .collect(),
-        Node::Shape(n) => filled("fill", n.fill.as_ref())
+        Node::Shape(n) => boxed(&n.x, &n.y, &n.w, Some(&n.h))
+            .chain(filled("fill", n.fill.as_ref()))
             .chain(filled("stroke", n.stroke.as_ref()))
             .chain([measure("strokeWidth", &n.stroke_width), measure("radius", &n.radius)])
             .chain(shaded(&n.shadows))
             .collect(),
-        Node::Line(n) => filled("stroke", Some(&n.stroke))
+        Node::Line(n) => boxed(&n.x, &n.y, &n.w, None)
+            .chain(filled("stroke", Some(&n.stroke)))
             .chain([measure("strokeWidth", &n.stroke_width)])
             .collect(),
+        // Its box is measured around what is in it.
         Node::Group(_) => Vec::new(),
     }
 }

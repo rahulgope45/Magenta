@@ -1,15 +1,15 @@
 import type { Box, Point } from './drag.ts'
 import { beside, freeId } from './draw.ts'
 import type { Goal } from './drop.ts'
-import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
 import { changed, moved, type Where } from './group.ts'
 import { outermost } from './several.ts'
 import { letters, resolve, type Styles, type Tokens } from './token.ts'
-import { ids as taken, inOrder, type Tree } from './tree.ts'
+import { ids as taken, inOrder, type Branch, type Tree } from './tree.ts'
+import { kept, placed, type Node, type Saved } from './node.ts'
 
 /** A layer with what is in it. */
-type Copied = { node: Node; children: Copied[] }
+type Copied = { node: Saved; children: Copied[] }
 /** What is copied, with all that another design needs to draw it. It goes through the clipboard as text. */
 export type Clip = {
   magenta: 1
@@ -28,7 +28,7 @@ const LONGEST = 58
 /** What is not a value, so a "$" in it is only a letter. */
 const WORDS = new Set(['id', 'name', 'type', 'text', 'path', 'file', 'style'])
 
-const copied = ({ node, children }: Copied): Copied => ({ node, children: children.map(copied) })
+const copied = ({ saved, children }: Branch): Copied => ({ node: saved, children: children.map(copied) })
 
 export function clipOf(tree: Tree, ids: readonly string[], where: Where, design: string): Clip {
   const layers = inOrder(tree, outermost(tree, ids)).map((id) => {
@@ -49,7 +49,7 @@ export function readClip(text: string): Clip | null {
 }
 
 /** A layer as this design can have it. A token or style that is not here becomes what it stood for. */
-function local(tree: Tree, { tokens, styles }: Clip, node: Node): Node {
+function local(tree: Tree, { tokens, styles }: Clip, node: Saved): Saved {
   const plain = (value: unknown, key = ''): unknown => {
     if (WORDS.has(key)) return value
     if (Array.isArray(value)) return value.map((one) => plain(one))
@@ -59,9 +59,9 @@ function local(tree: Tree, { tokens, styles }: Clip, node: Node): Node {
     const own = resolve(tokens, value)
     return own === undefined || typeof resolve(tree.tokens, value) === typeof own ? value : own
   }
-  if (node.type !== 'text' || node.style === undefined || tree.styles[node.style]) return plain(node) as Node
+  if (node.type !== 'text' || node.style === undefined || tree.styles[node.style]) return plain(node) as Saved
   const { style: _, ...rest } = node
-  return plain({ ...rest, ...letters(styles, node) }) as Node
+  return plain({ ...rest, ...letters(styles, node) }) as Saved
 }
 
 /** Where a copy goes, and what is different there. */
@@ -74,7 +74,8 @@ function made(tree: Tree, clip: Clip, places: Place[]): { ops: Op[]; ids: string
     // Its own if that is free, as after cutting. After "card-2" comes "card-3".
     const has = (one: string) => used.has(one) || all.has(one), id = has(node.id) ? freeId({ has }, (node.id.replace(/-\d+$/, '') || node.id).slice(0, LONGEST)) : node.id
     used.add(id)
-    ops.push({ op: 'create', parent, ...(index !== undefined && { index }), node: { ...local(tree, clip, node), ...props, id, ...('children' in node && { children: [] }) } as Node })
+    const own = local(tree, clip, node)
+    ops.push({ op: 'create', parent, ...(index !== undefined && { index }), node: { ...own, ...kept(tree.tokens, own, props), id, ...('children' in node && { children: [] }) } as Node })
     for (const child of children) add(child, { parent: id, props: {} })
     return id
   }
@@ -112,12 +113,12 @@ export function pasted(tree: Tree, clip: Clip, { design, selection, recent }: He
     const [first] = layers as [Clip['layers'][number]], home = { x: 0, y: 0, w: 0, h: 0, angle: first.at.angle - first.branch.node.rotation }
     const level = layers.map(({ at }) => moved((id) => (id === 'at' ? at : home), 'at', 'home'))
     const all = middle(around(level)), list = listOf(tree, into), flow = flows(tree, into) && !layers.every(({ branch }) => branch.node.free)
-    const spots = level.map((one, i) => changed(layers[i]!.branch.node, { ...one, x: one.x - all.x + room.w / 2, y: one.y - all.y + room.h / 2 }).props as { x: number; y: number }), off = flow ? 0 : clear(spots.map((at) => ({ at, list })))
+    const spots = level.map((one, i) => changed(placed(clip.tokens, layers[i]!.branch.node), { ...one, x: one.x - all.x + room.w / 2, y: one.y - all.y + room.h / 2 }).props as { x: number; y: number }), off = flow ? 0 : clear(spots.map((at) => ({ at, list })))
     return { ...made(tree, clip, spots.map((props, i) => ({ parent: into, ...(flow && { index: list.length + i }), props: { ...props, x: props.x + off, y: props.y + off } }))), into }
   }
   const homes = layers.map(({ parent }) => (same && parent && tree.branches.has(parent) ? parent : null))
-  const props = layers.map(({ branch: { node }, parent, at }, i): Point => {
-    const home = homes[i]!
+  const props = layers.map(({ branch, parent, at }, i): Point => {
+    const home = homes[i]!, node = placed(clip.tokens, branch.node)
     // It was in a frame that is not here.
     if (home !== parent) return changed(node, moved(() => at, node.id, null)).props as Point
     if (!home || tree.branches.get(home)!.node.type !== 'group') return { x: node.x, y: node.y }
@@ -145,8 +146,8 @@ export function pasted(tree: Tree, clip: Clip, { design, selection, recent }: He
 /** Puts copies where they are dropped. `by` is how far they were dragged on the canvas. */
 export function landed(tree: Tree, clip: Clip, { parent, index, page }: Goal, by: Point, where: Where): { ops: Op[]; ids: string[] } {
   const went = { x: Math.round(by.x), y: Math.round(by.y) }
-  return made(tree, clip, clip.layers.map(({ branch: { node }, parent: home, at }, i) => {
-    const spot: Where = (id) => (id === node.id ? { ...at, x: at.x + went.x, y: at.y + went.y } : where(id)), props = changed(node, moved(spot, node.id, page ? null : parent)).props as { x: number; y: number; rotation: number }
+  return made(tree, clip, clip.layers.map(({ branch, parent: home, at }, i) => {
+    const node = placed(clip.tokens, branch.node), spot: Where = (id) => (id === node.id ? { ...at, x: at.x + went.x, y: at.y + went.y } : where(id)), props = changed(node, moved(spot, node.id, page ? null : parent)).props as { x: number; y: number; rotation: number }
     const { x, y, rotation } = props
     return { parent, ...(index !== undefined && { index: index + i }), props: home === parent ? { x, y, rotation } : props }
   }))

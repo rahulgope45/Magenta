@@ -29,6 +29,7 @@ Update this when a stage or feature changes state.
 | 10H Sharing Magenta: a Dockerfile for contributors, and packages | Built: [results](decisions.md#38-packages-2026-12-28), a real Ubuntu or Mint is still to try, [plan](plans/10h-sharing.md) |
 | 10I Zoom, rulers and scale | Built: [results](decisions.md#39-zoom-and-scale-2026-12-28), the user still tries it, [plan](plans/10i-zoom-and-scale.md) |
 | 10J Flatpak and AppImage | Built: [results](decisions.md#40-flatpak-and-appimage-2026-12-28), a real Fedora is still to try, [plan](plans/10j-flatpak.md) |
+| 10K Layout: padding by side, free layers, tokens for places and sizes | Built: [results](decisions.md#42-layout-padding-by-side-free-layers-tokens-for-places-2026-12-29), the user still tries it |
 | 11 Components (was 8B) | Planned |
 | 12 Export and install | Started: Magenta installs into the app menu of this computer, exports (10D), and has packages (10H) |
 
