@@ -108,7 +108,7 @@ fn a_file_of_version_3_opens_and_is_saved_as_the_newest() {
         "a": { "id": "a", "name": "A", "type": "frame", "children": [] },
     } });
     let doc = Doc::from_json(&old.to_string()).expect("opens");
-    assert!(doc.to_json().contains("\"version\": 12"));
+    assert!(doc.to_json().contains("\"version\": 13"));
 }
 
 const LEFT: [f64; 4] = [0.0, 0.0, 100.0, 100.0];
@@ -309,6 +309,35 @@ fn a_frame_can_be_glass_and_have_a_shape() {
         (&read["nodes"][0]["glass"], &read["nodes"][0]["clip"]),
         (&json!(24), &petal())
     );
+}
+
+#[test]
+fn frames_and_shapes_can_have_grain() {
+    for kind in ["frame", "shape"] {
+        let doc = design(&[(kind, "a", None, json!({ "grain": 0.25, "grainSize": 1.5 }))]).expect("applies");
+        let saved: Value = serde_json::from_str(&doc.to_json()).expect("is JSON");
+        let node = &saved["nodes"]["a"];
+        assert_eq!(
+            (&node["grain"], &node["grainSize"]),
+            (&json!(0.25), &json!(1.5)),
+            "{kind}"
+        );
+        for (props, message) in [
+            (
+                json!({ "grain": 1.1 }),
+                "grain: 1.1 is not allowed; use a number from 0 to 1",
+            ),
+            (
+                json!({ "grainSize": 0 }),
+                "grainSize: 0 is not allowed; use a number from 0.5 to 20",
+            ),
+        ] {
+            let error = design(&[(kind, "a", None, props)]).expect_err("is wrong");
+            assert!(error.contains(message), "{error}");
+        }
+    }
+    let error = design(&[("text", "a", None, json!({ "grain": 0.2 }))]).expect_err("a text has none");
+    assert!(error.contains("grain"), "{error}");
 }
 
 #[test]

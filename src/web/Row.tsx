@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Writing } from './accents.ts'
-import { fitting, FONTS, inShort, SHADOW, typed, type Field } from './fields.ts'
+import { ADJUST, fitting, FONTS, inShort, SHADOW, typed, type Field } from './fields.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shadow } from './generated/Shadow.ts'
@@ -127,6 +127,25 @@ function Shadows({ value, tokens, styles, save, show }: Control) {
   )
 }
 
+/** The photo, and what is changed about it. */
+function PictureRows({ children, ...control }: Control & { children?: ReactNode }) {
+  const { field, label, tokens, styles, save, show } = control, picture = control.value as Picture
+  return (
+    <>
+      <div className="field">
+        <span aria-hidden="true" title={field.label}>{field.label}</span>
+        <input aria-label={label} readOnly title="Double-click it on the canvas to crop it" value={picture.file} />
+        <button aria-label="Remove the picture" title="Remove" onClick={() => void save(null)}>×</button>
+        {children}
+      </div>
+      {(Object.keys(ADJUST) as (keyof typeof ADJUST)[]).map((key) => {
+        const adjust = ADJUST[key], put = (next: unknown) => ({ ...picture, [key]: next ?? adjust.usual })
+        return <Row key={key} field={adjust} label={`${label} ${adjust.label.toLowerCase()}`} value={picture[key]} tokens={tokens} styles={styles} save={(next) => save(put(next))} show={(next) => show(next === null ? null : put(next))} />
+      })}
+    </>
+  )
+}
+
 /** One field for all of it, such as `96 48`, and one for each side when that is open. */
 function PaddingRows({ children, ...control }: Control & { children?: ReactNode }) {
   const { field, label, value, tokens, styles, save, show } = control, padding = value as FrameNode['padding'], sides = sidesOf(padding)
@@ -161,6 +180,7 @@ export function Row({ children, open: first = false, ...control }: Control & { c
   const [open, setOpen] = useState(first), picker = useId(), swatch = useRef<HTMLButtonElement>(null)
   if (field.kind === 'shadows') return <Shadows {...control} />
   if (field.kind === 'padding') return <PaddingRows {...control}>{children}</PaddingRows>
+  if (field.kind === 'picture') return <PictureRows {...control}>{children}</PictureRows>
   // The color itself, also when the value is a token. Choosing another one replaces the token.
   const paint = field.kind === 'color' || field.kind === 'fill' ? String(css(tokens, value as Fill | undefined) ?? '') : null
   const gradient = paint !== null && typeof value === 'object'
@@ -199,12 +219,6 @@ export function Row({ children, open: first = false, ...control }: Control & { c
             <option value="">No style</option>
             {Object.keys(control.styles).map((name) => <option key={name}>{name}</option>)}
           </select>
-        )
-        : field.kind === 'picture' ? (
-          <>
-            <input aria-label={label} readOnly title="Double-click it on the canvas to crop it" value={(value as Picture).file} />
-            <button aria-label="Remove the picture" title="Remove" onClick={() => void save(null)}>×</button>
-          </>
         )
         : field.kind === 'shown' ? <input aria-label={label} readOnly value={Array.isArray(value) ? value.join(' ') : String(value)} />
         : <>

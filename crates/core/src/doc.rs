@@ -25,8 +25,9 @@ pub struct Version;
 /// to, the fourth no pictures, the fifth no letter spacing, italics or accents, the sixth no shapes or lines, the seventh
 /// no groups, the eighth no pages, the ninth no
 /// round ends of a stroke, the tenth no padding for each side, no free layers, and no tokens for
-/// places and sizes, and the eleventh no findings that are intended.
-const VERSION: u64 = 12;
+/// places and sizes, the eleventh no findings that are intended, and the twelfth no grain and no light, contrast or gray
+/// of a picture.
+const VERSION: u64 = 13;
 
 /// Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take over 4 s, and 6,000 freeze the window.
 const MAX_DEPTH: usize = 500;
@@ -423,7 +424,7 @@ mod tests {
             json!({ "version": VERSION, "name": "Untitled", "tokens": {}, "textStyles": {}, "pages": [{ "id": "page-1", "name": "Page 1", "roots": [] }], "nodes": {} })
         );
         assert!(
-            text.ends_with("}\n") && text.contains("\n  \"version\": 12"),
+            text.ends_with("}\n") && text.contains("\n  \"version\": 13"),
             "readable, one property per line: {text}"
         );
         assert_eq!(Doc::from_json(&text).expect("loads"), doc);

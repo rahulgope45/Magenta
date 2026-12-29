@@ -30,6 +30,14 @@ rotation: number, kind: ShapeKind, fill?: Fill, stroke?: Fill, strokeWidth: numb
  */
 radius: number | string, 
 /**
+ * How strong the film grain over it is. It lies over the fill, the picture and the stroke, and under what is in it.
+ */
+grain: number, 
+/**
+ * How large one grain is, in pixels.
+ */
+grainSize: number, 
+/**
  * Drawn first to last, the first on top.
  */
 shadows: Array<Shadow>, };

@@ -10,15 +10,15 @@ const box = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type: 
 const frame = (id: string, children: string[], more: object = {}) => ({ ...box(id, { type: 'frame', layout: 'none', clip: false, glass: 0, gap: 0, padding: 0, children }), ...more })
 const text = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 20, weight: 700, lineHeight: 1.4, letterSpacing: 0, italic: false, textAlign: 'left', accents: [], ...more })
 /** The drawing without the first line, which has its size. Places are those of the layers, unless others are given. */
-const draw = (nodes: { id: string; x: number; y: number; w: unknown; h?: unknown; children?: string[]; [more: string]: unknown }[], places: Record<string, Partial<Placed>> = {}, photos = {}) => {
+const draw = (nodes: { id: string; x: number; y: number; w: unknown; h?: unknown; children?: string[]; [more: string]: unknown }[], places: Record<string, Partial<Placed>> = {}, photos = {}, tile = '') => {
   const inside = new Set(nodes.flatMap(({ children }) => children ?? []))
-  const tree = grow({ version: 12, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
+  const tree = grow({ version: 13, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
   const placed = Object.fromEntries(nodes.map(({ id, x, y, w, h }) => [id, { x, y, w: Number(w) || 0, h: Number(h) || 0, ...places[id] }]))
-  return svg(tree, { x: -10, y: 5, w: 200, h: 100.5 }, placed, photos).split('\n').slice(1, -2).map((line) => line.trim())
+  return svg(tree, { x: -10, y: 5, w: 200, h: 100.5 }, placed, photos, tile).split('\n').slice(1, -2).map((line) => line.trim())
 }
 
 test('the file is as large as what is exported', () => {
-  const file = svg(grow({ version: 12, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
+  const file = svg(grow({ version: 13, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
   assert.equal(file, '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100.5" viewBox="-10 5 200 100.5">\n</svg>\n')
 })
 test('a shape is one element that can be edited, in its place', () => {
@@ -105,7 +105,7 @@ test('a line is a line, and one with a head an outline', () => {
   assert.deepEqual(points(10, 4, true, true).map(({ x }) => x), [0, 5, 5, 5, 5, 10, 5, 5, 5, 5])
 })
 test('a photo is in the file once, and shows the same part', () => {
-  const picture = { file: 'a.jpg', x: 0.5, y: 0, zoom: 2 }, photos = { 'a.jpg': { data: 'data:image/jpeg;base64,AA', w: 400, h: 100 } }
+  const picture = { file: 'a.jpg', x: 0.5, y: 0, zoom: 2, brightness: 1, contrast: 1, grayscale: 0 }, photos = { 'a.jpg': { data: 'data:image/jpeg;base64,AA', w: 400, h: 100 } }
   const one = draw([frame('p', [], { picture })], {}, photos)
   assert.ok(one.includes('<image x="-150" y="0" width="400" height="100" href="data:image/jpeg;base64,AA" preserveAspectRatio="none"/>'), one.join('\n'))
   const two = draw([frame('p', [], { picture }), frame('q', [], { picture })], {}, photos).join('\n')
@@ -125,4 +125,24 @@ test('what nobody sees is left out, and what is around a layer has no id that is
   assert.deepEqual(draw([box('a', { opacity: 0, fill: '#000000' }), box('b')]), [])
   const lines = draw([frame('clip', ['a'], { clip: true }), box('a', { fill: '#000000' })])
   assert.ok(lines.includes('<clipPath id="clip-2">'), lines.join('\n'))
+})
+test('grain is a small picture that repeats, over the fill and under what is in the frame', () => {
+  const lines = draw([frame('page', ['b'], { fill: '#FFFFFF', radius: 4, grain: 0.2, grainSize: 2 }), box('b', { kind: 'ellipse', fill: '#000000', grain: 0.5, grainSize: 2 })], {}, {}, 'data:tile')
+  assert.deepEqual(lines, [
+    '<defs>', '<pattern id="grain" patternUnits="userSpaceOnUse" width="512" height="512">', '<image width="512" height="512" href="data:tile" preserveAspectRatio="none"/>', '</pattern>', '</defs>',
+    '<g id="page">', '<rect width="100" height="50" rx="4" fill="#FFFFFF"/>', '<rect width="100" height="50" rx="4" fill="url(#grain)" opacity="0.2"/>',
+    '<g id="b">', '<ellipse cx="50" cy="25" rx="50" ry="25" fill="#000000"/>', '<ellipse cx="50" cy="25" rx="50" ry="25" fill="url(#grain)" opacity="0.5"/>', '</g>', '</g>',
+  ])
+})
+test('the light, contrast and gray of a photo are a filter, in the order of the window', () => {
+  const photos = { 'a.jpg': { data: 'data:a', w: 200, h: 100 } }, picture = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1, brightness: 1.2, contrast: 1.5, grayscale: 0.25 }
+  assert.deepEqual(draw([frame('a', [], { picture })], {}, photos), [
+    '<defs>', '<filter id="photo" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">',
+    '<feComponentTransfer>', ...['R', 'G', 'B'].map((part) => `<feFunc${part} type="linear" slope="1.2"/>`), '</feComponentTransfer>',
+    '<feComponentTransfer>', ...['R', 'G', 'B'].map((part) => `<feFunc${part} type="linear" slope="1.5" intercept="-0.25"/>`), '</feComponentTransfer>',
+    '<feColorMatrix type="saturate" values="0.75"/>', '</filter>', '</defs>',
+    '<g id="a">', '<image x="0" y="0" width="100" height="50" href="data:a" preserveAspectRatio="none" filter="url(#photo)"/>', '</g>',
+  ])
+  const gray = draw([frame('a', [], { picture: { ...picture, brightness: 1, contrast: 1, grayscale: 1 } })], {}, photos)
+  assert.ok(gray.includes('<feColorMatrix type="saturate" values="0"/>') && !gray.some((line) => line.includes('feFunc')), 'only what is changed')
 })

@@ -10,6 +10,7 @@ A **frame** is a screen, a card or any other box that holds layers. A **page** i
 - Shadows, and six fonts included: see `src/web/fonts.css`
 - Frames can be glass, which blurs what is behind them, and can be cut to a shape that stretches with them. A shape comes from an agent; the side panel can only take it away
 - Blur, blending and rotation on every layer. A blurred copy of a shape behind it is its glow. Colors mix with what is behind them in the frame around, up to the nearest one that is at the top level, or has opacity, blur, blending or rotation itself
+- Film grain on frames and shapes: how strong, and how large a grain is. It lies over the fill, the photo and the stroke, and under what is in the frame. An empty frame on top lays it over all that is behind
 - Moving, zooming and scaling, as follows
 - Selecting one or several layers, and grouping them, as follows
 - Pages and a layer list, as follows
@@ -123,6 +124,7 @@ A photo is part of a frame: it fills it, over the fill and under what is in the 
 - **Drop** a JPEG, PNG or WebP on the canvas, or several. On a photo or on an empty box in a frame, it goes into that one. Anywhere else it is a new layer in the frame there, at most 800 px and no larger than the frame. An outline shows which frame is meant.
 - **Paste** a copied image, such as a screenshot. It goes to the middle of the canvas, or into the selected frame if that is empty. A file copied in the file manager cannot be pasted: WebKit does not say which one it is.
 - **Crop** by double-clicking a photo. Drag it, and zoom with the wheel or the slider, up to 10 times. Enter or a click elsewhere saves it as one step, Escape puts it back.
+- **Brightness, contrast and grayscale** are in the side panel, under the file. 1.1 and 1.1 make light gray paper white, so that drawings from different sources match. The file stays as it is.
 - A photo that is gone shows grey stripes. The side panel has the name of the file, and takes it out of the frame.
 - The canvas gets a copy of at most 2,000 px: see [storage](storage.md).
 

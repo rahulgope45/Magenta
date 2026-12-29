@@ -383,6 +383,18 @@ An agent needed 63 operations for a page of 63 layers, and wrote every id again 
 
 Tried with Claude Code on an empty design: it drew a card of 27 layers with one `create`, which left out most ids, and all was right the first time.
 
+## 45. Changed photos and film grain (2026-12-29)
+Agents had to clean the paper of drawings and make noise with scripts outside Magenta (issues [42](https://github.com/rahulgope45/Magenta/issues/42) and [40](https://github.com/rahulgope45/Magenta/issues/40)).
+
+- **Version 13 of the format:** a `picture` has `brightness`, `contrast` and `grayscale`, and a frame or shape has `grain` and `grainSize`. Older designs open and look the same.
+- **Rust changes the photo, not a CSS `filter`.** WebKitGTK applies a filter at the size of the layout and enlarges what comes out, so photos lost detail when they were zoomed or exported. Now the address of the photo says what to change, and `pictures.rs` answers with other pixels. The numbers mean what they do in CSS, so an SVG can have them as a filter and keep the photo as it was.
+- **Grain is one tile of 256 px,** 51 kB in the app and nothing in a design. `scripts/grain.ts` makes it.
+- **Its pixels are black or white and partly see-through,** so it needs no blending. Overlay is closer to film, but an empty frame with it would only mix with the frame around it, and a see-through PNG with glass would come out wrong. Unlike overlay, it can also be seen on pure black and white.
+- **Under what is in the frame,** so that words stay clean. An empty frame on top does the other thing.
+- The description of the operations may be 16,200 characters long now, where it was 15,500.
+
+Measured in the optimized app: a photo of 2,000 x 1,500 px shows 0.1 s after a change, and a picture for an agent takes 0.1 s longer with one. A page of 1440 x 4000 px with grain still scrolls at 60 frames a second, and a picture of it takes 0.3 s instead of 0.2.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

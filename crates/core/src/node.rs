@@ -70,7 +70,7 @@ pub struct FrameNode {
     /// Over the fill, and under what is in the frame.
     #[serde(default, deserialize_with = "picture", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub(crate) picture: Option<Picture>,
+    pub(crate) picture: Option<Box<Picture>>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub(crate) stroke: Option<Fill>,
@@ -93,6 +93,12 @@ pub struct FrameNode {
     /// How much it frosts what is behind it, in pixels.
     #[serde(default, deserialize_with = "glass")]
     pub(crate) glass: Number,
+    /// How strong the film grain over it is. It lies over the fill, the picture and the stroke, and under what is in it.
+    #[serde(default, deserialize_with = "grain")]
+    pub(crate) grain: Number,
+    /// How large one grain is, in pixels.
+    #[serde(default = "one", deserialize_with = "grain_size")]
+    pub(crate) grain_size: Number,
     /// Drawn first to last, the first on top.
     #[serde(default, deserialize_with = "shadows")]
     pub(crate) shadows: Vec<Shadow>,
@@ -359,6 +365,12 @@ pub struct ShapeNode {
     /// Only for a rectangle.
     #[serde(default)]
     pub(crate) radius: Measure,
+    /// How strong the film grain over it is. It lies over the fill, the picture and the stroke, and under what is in it.
+    #[serde(default, deserialize_with = "grain")]
+    pub(crate) grain: Number,
+    /// How large one grain is, in pixels.
+    #[serde(default = "one", deserialize_with = "grain_size")]
+    pub(crate) grain_size: Number,
     /// Drawn first to last, the first on top.
     #[serde(default, deserialize_with = "shadows")]
     pub(crate) shadows: Vec<Shadow>,
@@ -756,7 +768,7 @@ impl Node {
         match self {
             Self::Frame(_) => &[
                 "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "picture", "stroke", "strokeWidth", "radius", "layout",
-                "gap", "padding", "align", "justify", "clip", "glass", "shadows", "children",
+                "gap", "padding", "align", "justify", "clip", "glass", "grain", "grainSize", "shadows", "children",
             ],
             Self::Text(_) => &[
                 "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "text", "color", "style", "font", "size",
@@ -768,7 +780,7 @@ impl Node {
             ],
             Self::Shape(_) => &[
                 "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "kind", "fill", "stroke", "strokeWidth", "radius",
-                "shadows",
+                "grain", "grainSize", "shadows",
             ],
             Self::Line(_) => &[
                 "id", "name", "type", "x", "y", "free", "intended", "w", "opacity", "blur", "blend", "rotation", "stroke", "strokeWidth", "start", "end",
@@ -808,8 +820,8 @@ pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializ
     T::deserialize(deserializer).map(Some)
 }
 
-fn picture<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Picture>, D::Error> {
-    Object::deserialize(deserializer).map(|Object(picture)| Some(picture))
+fn picture<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Box<Picture>>, D::Error> {
+    Object::deserialize(deserializer).map(|Object(picture)| Some(Box::new(picture)))
 }
 
 fn one() -> Number {
@@ -919,6 +931,12 @@ fn layer_blur<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::E
 }
 fn glass<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "from 0 to 100", |n| (0.0..=100.0).contains(&n))
+}
+fn grain<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    number_where(deserializer, "from 0 to 1", |n| (0.0..=1.0).contains(&n))
+}
+fn grain_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    number_where(deserializer, "from 0.5 to 20", |n| (0.5..=20.0).contains(&n))
 }
 fn line_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "above 0", |n| n > 0.0)
@@ -1071,8 +1089,8 @@ mod tests {
     fn full_nodes() -> [Value; 5] {
         let shape = json!({ "x": 1.5, "y": -2, "free": true, "intended": ["overlap", "contrast"], "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
         let frame = json!({
-            "radius": "$radius", "layout": "row", "gap": 8, "padding": [12, "$space"], "align": "center", "justify": "between", "glass": 12,
-            "picture": { "file": "beach.jpg", "x": 0.25, "y": 1, "zoom": 1.5 },
+            "radius": "$radius", "layout": "row", "gap": 8, "padding": [12, "$space"], "align": "center", "justify": "between", "glass": 12, "grain": 0.3, "grainSize": 2,
+            "picture": { "file": "beach.jpg", "x": 0.25, "y": 1, "zoom": 1.5, "brightness": 1.2, "contrast": 0.9, "grayscale": 0.5 },
             "clip": { "path": "M0 0h1v1z", "viewBox": [0, 0, 1, 1] },
             "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }], "children": ["a", "b"],
         });
@@ -1090,7 +1108,7 @@ mod tests {
         vector["strokeCap"] = json!("round");
         let ellipse = json!({
             "x": 1, "y": 2, "free": true, "intended": ["overlap", "contrast"], "w": "fill", "h": 80, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": 12.5, "kind": "ellipse", "fill": "$brand", "stroke": "#112233",
-            "strokeWidth": 2, "radius": "$radius", "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }],
+            "strokeWidth": 2, "radius": "$radius", "grain": 1, "grainSize": 0.5, "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }],
         });
         let line = json!({
             "x": 1, "y": 2, "free": true, "intended": ["overlap", "contrast"], "w": 240.5, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30.25, "stroke": "$brand", "strokeWidth": "$thin", "start": "arrow", "end": "arrow",
@@ -1125,7 +1143,7 @@ mod tests {
             json!({
                 "id": "n", "name": "N", "type": "frame", "x": 0, "y": 0, "free": false, "intended": [], "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "strokeWidth": 1,
-                "radius": 0, "layout": "none", "gap": 0, "padding": 0, "align": "start", "justify": "start", "clip": false, "glass": 0,
+                "radius": 0, "layout": "none", "gap": 0, "padding": 0, "align": "start", "justify": "start", "clip": false, "glass": 0, "grain": 0, "grainSize": 1,
                 "shadows": [{ "x": 0, "y": 0, "blur": 0, "spread": 0, "color": "$brand" }], "children": [],
             })
         );
@@ -1141,7 +1159,7 @@ mod tests {
             written("shape"),
             json!({
                 "id": "n", "name": "N", "type": "shape", "x": 0, "y": 0, "free": false, "intended": [], "w": 100, "h": 100, "opacity": 1, "blur": 0, "blend": "normal",
-                "rotation": 0, "kind": "rectangle", "strokeWidth": 1, "radius": 0, "shadows": [],
+                "rotation": 0, "kind": "rectangle", "strokeWidth": 1, "radius": 0, "grain": 0, "grainSize": 1, "shadows": [],
             })
         );
         assert_eq!(

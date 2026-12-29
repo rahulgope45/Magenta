@@ -27,7 +27,7 @@ test('at every size the numbers have room, and the lines between them are whole 
 test('it counts from the screen that the selected layers are in', () => {
   const node = (id: string, type: string, children?: string[]) => [id, { id, name: id, type, x: 0, y: 0, rotation: 0, ...(children && { children }) }]
   const nodes = [node('one', 'frame', ['row']), node('row', 'frame', ['a', 'b']), node('a', 'shape'), node('b', 'shape'), node('two', 'frame', ['c']), node('c', 'shape'), node('group', 'group', ['d']), node('d', 'shape')]
-  const tree = grow({ version: 12, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'p', name: 'P', roots: ['one', 'two', 'group'] }], nodes: Object.fromEntries(nodes) } as unknown as Doc)
+  const tree = grow({ version: 13, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'p', name: 'P', roots: ['one', 'two', 'group'] }], nodes: Object.fromEntries(nodes) } as unknown as Doc)
   assert.equal(screenAround(tree, ['a']), 'one')
   assert.equal(screenAround(tree, ['a', 'row']), 'one')
   assert.equal(screenAround(tree, ['a', 'c']), null, 'in two screens')

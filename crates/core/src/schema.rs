@@ -138,7 +138,7 @@ mod tests {
         let node: Node = serde_json::from_value(Value::Object(frame)).expect("valid");
         let written = &serde_json::to_value(node).expect("serializes")["picture"];
         assert_eq!(keys(&described["properties"]), keys(written));
-        for name in ["x", "y", "zoom"] {
+        for name in ["x", "y", "zoom", "brightness", "contrast", "grayscale"] {
             assert_eq!(described["properties"][name]["default"], written[name], "{name}");
         }
         assert_eq!(
@@ -252,6 +252,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 15_500, "{length} characters");
+        assert!(length < 16_200, "{length} characters");
     }
 }

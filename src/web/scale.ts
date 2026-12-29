@@ -10,6 +10,7 @@ const ZERO = { x: 0, y: 0 }
 const LEAST = 0.01, MOST = 100
 /** The highest values that the format has for these. */
 const LIMITS: Record<string, number> = { blur: 200, glass: 100 }
+const LEAST_GRAIN = 0.5, MOST_GRAIN = 20
 const hundredth = (n: number) => Math.round(n * 100) / 100 + 0
 
 /** How many times as large something gets. `by` is how far the handle went, along the sides of the box. From the `middle` out, both sides grow. */
@@ -42,6 +43,7 @@ function lengths(tree: Tree, node: Node, by: number): Record<string, unknown> {
     const value = (node as unknown as Record<string, string | number | undefined>)[key]
     if (value !== undefined && resolve(tree.tokens, value) !== 0) props[key] = grown(value, LIMITS[key])
   }
+  if ('grain' in node && node.grain) props.grainSize = Math.max(LEAST_GRAIN, grown(node.grainSize, MOST_GRAIN))
   if (node.type === 'frame') {
     const { padding } = node, sides = typeof padding === 'object' ? Object.entries(padding).map(([side, value]) => [side, grown(value)] as const) : null
     // It stays written as it was: for all sides, for two and two, or for each.

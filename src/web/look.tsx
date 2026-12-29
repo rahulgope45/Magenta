@@ -5,6 +5,7 @@ import type { Crop } from './generated/Crop.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Drawn } from './generated/Drawn.ts'
 import { blurred, clear, grown, rounds, shrink } from './glass.ts'
+import grainy from './grain.png'
 import { measure } from './measure.ts'
 import { NodeView } from './NodeView.tsx'
 import { place } from './place.ts'
@@ -102,12 +103,20 @@ async function photos(tree: Tree, world: HTMLElement): Promise<Record<string, Ph
   return found
 }
 
-/** Waits for the fonts and the photos in the page. */
+/** Loads a picture that only the styles have, for which nothing in the page waits. */
+async function ready(address: string) {
+  const picture = new Image()
+  picture.src = address
+  await picture.decode()
+}
+
+/** Waits for the fonts and the pictures in the page. */
 async function loaded(world: HTMLElement) {
   // Fonts start to load when the text is laid out.
   world.getBoundingClientRect()
   // One that is missing does not hold up the rest: it has a pattern in its place.
-  await Promise.all([document.fonts.ready, ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
+  const grain = world.querySelector('.grain') ? [grainy] : []
+  await Promise.all([document.fonts.ready, ...grain.map(ready), ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
 }
 
 async function look() {
@@ -140,7 +149,7 @@ async function look() {
   const { pictures } = await invoke<{ pictures: { crop: Crop; unclear: string[] }[] }>('look_measured', { drawing, beyond: Object.fromEntries([...tree.branches.keys()].map((id) => [id, beyond(tree, id, { ink: placed[id]?.ink })])) })
   const { crop } = pictures[0]!
   if (task.vector) {
-    await invoke('look_vector', { text: svg(tree, crop, placed, await photos(tree, world)) })
+    await invoke('look_vector', { text: svg(tree, crop, placed, await photos(tree, world), world.querySelector('.grain') ? (await import('./grain.png?inline')).default : '') })
     return
   }
   // Glass does not hide the sharp picture under it where it can be seen through itself. So without anything behind the design,

@@ -7,11 +7,11 @@ import type { FrameNode, Node } from './node.ts'
 
 const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0, free: false, intended: [] as Check[] } as const
 const frame = (more: Partial<FrameNode> = {}): Node => ({
-  ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, glass: 0, shadows: [], children: [], ...more,
+  ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, glass: 0, grain: 0, grainSize: 1, shadows: [], children: [], ...more,
 })
 const text: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false, textAlign: 'left', accents: [] }
 const vector: Node = { ...base, type: 'vector', strokeWidth: 1, viewBox: [0, 0, 24, 24], path: 'M0 0', fillRule: 'nonzero', strokeCap: 'butt' }
-const shape = (kind: 'rectangle' | 'ellipse'): Node => ({ ...base, type: 'shape', w: 100, h: 100, kind, strokeWidth: 1, radius: 0, shadows: [] })
+const shape = (kind: 'rectangle' | 'ellipse'): Node => ({ ...base, type: 'shape', w: 100, h: 100, kind, strokeWidth: 1, radius: 0, grain: 0, grainSize: 1, shadows: [] })
 const { h: _, ...flat } = base
 const line: Node = { ...flat, type: 'line', w: 100, stroke: '#1A1A1A', strokeWidth: 1, start: 'none', end: 'none' }
 const keys = (node: Node, parent: 'none' | 'row' | 'column' | 'group' = 'none') => fields(node, parent).map(([key]) => key)
@@ -32,9 +32,15 @@ test('a fill and stroke that are not there can still be added', () => {
   for (const node of [frame(), vector]) assert.ok(keys(node).includes('fill') && keys(node).includes('stroke'))
 })
 test('a picture is named after the fill, once there is one', () => {
-  const photo = frame({ picture: { file: 'beach.jpg', x: 0.5, y: 0.5, zoom: 1 } })
+  const photo = frame({ picture: { file: 'beach.jpg', x: 0.5, y: 0.5, zoom: 1, brightness: 1, contrast: 1, grayscale: 0 } })
   assert.ok(!keys(frame()).includes('picture'))
   assert.equal(keys(photo)[keys(photo).indexOf('fill') + 1], 'picture')
+})
+test('the size of grain only shows once there is grain', () => {
+  for (const [without, grainy] of [[frame(), frame({ grain: 0.2 })], [shape('ellipse'), { ...shape('ellipse'), grain: 0.2 } as Node]] as const) {
+    assert.deepEqual([keys(without).includes('grain'), keys(without).includes('grainSize')], [true, false])
+    assert.ok(keys(grainy).includes('grainSize'))
+  }
 })
 test('every layer can be made soft, mixed and turned', () => {
   for (const node of [frame(), text, vector]) assert.deepEqual(['blur', 'blend', 'rotation'].filter((key) => !keys(node, 'row').includes(key)), [])

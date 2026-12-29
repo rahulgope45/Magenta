@@ -157,7 +157,10 @@
         "file": { "type": "string", "description": "The whole path of a JPEG, PNG or WebP. Magenta keeps a copy." },
         "x": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
         "y": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
-        "zoom": { "type": "number", "minimum": 1, "maximum": 10, "default": 1 }
+        "zoom": { "type": "number", "minimum": 1, "maximum": 10, "default": 1 },
+        "brightness": { "type": "number", "minimum": 0, "maximum": 4, "default": 1, "description": "Then contrast, then grayscale. A little more of the first two turns gray paper white." },
+        "contrast": { "type": "number", "minimum": 0, "maximum": 4, "default": 1 },
+        "grayscale": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 }
       },
       "required": ["file"],
       "additionalProperties": false
@@ -303,6 +306,14 @@
           "default": 0,
           "description": "Blurs what is behind the frame, in pixels. Needs a fill that is partly transparent, or none. Does nothing with a blend, its own or of a frame around it."
         },
+        "grain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0,
+          "description": "Film grain over its fill and picture, under its children. A frame without a fill lays it over what is behind. 0.15 is subtle."
+        },
+        "grainSize": { "type": "number", "minimum": 0.5, "maximum": 20, "default": 1 },
         "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] },
         "children": { "$ref": "#/$defs/children", "default": [] }
       },
@@ -353,6 +364,8 @@
         "stroke": { "$ref": "#/$defs/fill" },
         "strokeWidth": { "$ref": "#/$defs/measure", "default": 1 },
         "radius": { "$ref": "#/$defs/measure", "default": 0 },
+        "grain": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+        "grainSize": { "type": "number", "minimum": 0.5, "maximum": 20, "default": 1 },
         "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] }
       },
       "required": ["type", "name"],

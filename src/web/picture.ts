@@ -6,6 +6,12 @@ import type { Tree } from './tree.ts'
 /** Where the window gets a picture from, at most 2,000 px large. src-tauri/src/pictures.rs answers it. */
 export const address = (file: string) => `picture://localhost/${encodeURIComponent(file)}`
 
+/** The same with the light, contrast and gray that a frame gives it, in this order. A `filter` in CSS would make it less sharp when it is zoomed. */
+export function adjusted({ file, brightness, contrast, grayscale }: Picture): string {
+  const changes = Object.entries({ brightness, contrast, grayscale }).filter(([name, value]) => value !== (name === 'grayscale' ? 0 : 1))
+  return address(file) + (changes.length ? `?${changes.map(([name, value]) => `${name}=${value}`).join('&')}` : '')
+}
+
 type Size = { w: number; h: number }
 /** A picture that is kept, and how large it is. */
 export type Photo = Size & { file: string; /** What it was called before, when it is kept under another name. */ name?: string }
