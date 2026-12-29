@@ -15,7 +15,7 @@ import { SIDES, sidesOf, type Tokens } from './token.ts'
  * A `size` is a number, hug or fill, a `side` a number or fill, and a `content` a number or hug. A `measure` is a number or a token, and `padding` one, two or four of those. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'content' | 'measure' | 'padding' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'content' | 'measure' | 'padding' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown' | 'free'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -25,6 +25,7 @@ const ALL = {
   name: { kind: 'text', label: 'Name' },
   x: { kind: 'number', label: 'X' },
   y: { kind: 'number', label: 'Y' },
+  free: { kind: 'free', label: 'Place' },
   w: { kind: 'size', label: 'Width' },
   h: { kind: 'size', label: 'Height' },
   opacity: { kind: 'number', label: 'Opacity' },
@@ -116,7 +117,7 @@ const HELD: { [kind in Field['kind']]?: 'content' | 'number' } = { size: 'conten
 
 /** The fields of a node in the order they are shown, without those that do nothing. `parent` is the layout of its frame, or a group. */
 export function fields(node: Node, parent: Layout | 'group'): [string, Field][] {
-  const idle = parent === 'none' || parent === 'group' ? [] : ['x', 'y']
+  const inLine = parent === 'row' || parent === 'column', idle = !inLine ? ['free'] : node.free ? [] : ['x', 'y']
   if (node.type === 'frame' && node.layout === 'none') idle.push('gap', 'padding', 'align', 'justify')
   if (node.type === 'frame' && !node.picture) idle.push('picture')
   if (node.type === 'shape' && node.kind === 'ellipse') idle.push('radius')

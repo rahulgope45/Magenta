@@ -159,9 +159,18 @@ export function inOrder(tree: Tree, ids: readonly string[]): string[] {
 }
 
 /** The layout of the frame a node is in. At the top level there is none. */
-export const layoutAround = (tree: Tree, id: string): Layout => {
+export const layoutOf = (tree: Tree, id: string): Layout => {
   const frame = tree.branches.get(tree.parents.get(id) ?? '')?.node
   return frame?.type === 'frame' ? frame.layout : 'none'
+}
+/** The layout that decides where a node is. There is none for a free one: it has its own place. */
+export const layoutAround = (tree: Tree, id: string): Layout => (tree.branches.get(id)?.node.free ? 'none' : layoutOf(tree, id))
+
+/** The place in a list for what comes to this place in the row or column, where only those that are not free count. */
+export function placeAmong(list: readonly Node[], place: number): number {
+  const inLine = list.flatMap(({ free }, i) => (free ? [] : [i]))
+  // Behind the last one, and not on top of a free one that lies over all of them.
+  return inLine[place] ?? (inLine.length ? inLine.at(-1)! + 1 : list.length)
 }
 
 /** Whether it takes WebKit longer than a frame to draw this again, which it does for blurred layers and glass. */

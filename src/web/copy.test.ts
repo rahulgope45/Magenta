@@ -146,3 +146,11 @@ test('layers from a turned frame stay as they were to each other in another one'
   assert.deepEqual(places(ops), [['one-2', 'big', undefined, 175, 195], ['two-2', 'big', undefined, 205, 195]])
   assert.deepEqual(ops.map((op) => (op as { node: { rotation: number } }).node.rotation), [0, 0])
 })
+test('a copy of a free layer in a row lies next to it, on top', () => {
+  const doc = make(), row = doc.nodes.row as unknown as { children: string[] }
+  row.children = ['r1', 'photo', 'r-2']
+  doc.nodes.photo = { ...frame('photo', [], { x: 7, y: 8, free: true }) } as never
+  const tree = grow(doc), photo = clipOf(tree, ['photo'], on(tree), 'Shop'), { ops } = paste(photo, { to: tree })
+  assert.deepEqual(places(ops)[0], ['photo-2', 'row', undefined, 17, 18])
+  assert.deepEqual(places(paste(photo, { to: tree, selection: ['home'] }).ops)[0]!.slice(1, 3), ['home', undefined])
+})

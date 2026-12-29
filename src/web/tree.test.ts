@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
 import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
-import { alone, applied, beyond, blends, grow, ids, isSlow, overlay, turn, withNew, type Tree } from './tree.ts'
+import { alone, applied, beyond, blends, grow, ids, isSlow, layoutAround, layoutOf, overlay, placeAmong, turn, withNew, type Tree } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', children, ...props })
 const make = (props: object = {}, tokens = { brand: '#D6006C' }, textStyles = { body: { font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false } }) => ({
@@ -183,4 +183,16 @@ test('a layer that goes to another page is no longer in the tree', () => {
 })
 test('a new layer that is saved already on another page is not drawn on this one', () => {
   assert.equal(withNew(grow(two), [{ id: 'b', props: { name: 'B' }, place: { parent: null } }]).roots.length, 1)
+})
+test('no layout decides where a free layer is, but it is still in that row', () => {
+  const doc = make({ free: true })
+  Object.assign(doc.nodes.a!, { layout: 'row' })
+  const tree = grow(doc)
+  assert.deepEqual(['a1', 'a2', 'b'].map((id) => layoutAround(tree, id)), ['row', 'none', 'none'])
+  assert.deepEqual(['a1', 'a2', 'b'].map((id) => layoutOf(tree, id)), ['row', 'row', 'none'])
+})
+test('a place in a row does not count the free layers', () => {
+  const list = [true, false, true, false, true].map((free, i) => ({ id: `${i}`, free })) as unknown as Node[]
+  assert.deepEqual([0, 1, 2].map((place) => placeAmong(list, place)), [1, 3, 4], 'the last one goes under the free layer on top')
+  assert.deepEqual([placeAmong([], 0), placeAmong(list.slice(0, 1), 0)], [0, 1], 'a background stays at the back')
 })

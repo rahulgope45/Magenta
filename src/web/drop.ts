@@ -1,7 +1,7 @@
 import type { Point } from './drag.ts'
 import type { Op } from './generated/Op.ts'
 import { changed, moved, type Where } from './group.ts'
-import { inOrder, type Tree } from './tree.ts'
+import { inOrder, layoutAround, type Tree } from './tree.ts'
 
 /** Where dragged layers go: a frame, the canvas for null, or another page. In a row or column there is also a place in the order, not counting them. */
 export type Goal = { parent: string | null; index?: number; page?: boolean }
@@ -12,14 +12,20 @@ export function under(tree: Tree, id: string): string | null {
   return parent && tree.branches.get(parent)?.node.type === 'group' ? under(tree, parent) : parent
 }
 
+/** An empty frame that covers all of the one it is in, such as a photo behind a title. */
+const isBackground = (tree: Tree, id: string): boolean => {
+  const { node, children } = tree.branches.get(id)!
+  return node.type === 'frame' && node.w === 'fill' && node.h === 'fill' && !children.length && !!tree.parents.get(id) && layoutAround(tree, id) === 'none'
+}
+
 /**
  * The frame that takes layers that are dragged to `id`, which is what is under the pointer. It has to be larger than each
  * of them, or a page would go into the one next to it, and a card into a button. `home` is the frame that they are in,
- * which keeps them, however large they are.
+ * which keeps them, however large they are. A background leaves them to the frame that has it.
  */
 export function taker(tree: Tree, id: string | null, dragged: readonly string[], home: string | null, area: (id: string) => number): string | null {
   const largest = Math.max(...dragged.map(area))
-  for (let at = id; at; at = tree.parents.get(at) ?? null) if (tree.branches.get(at)?.node.type === 'frame' && (at === home || area(at) > largest)) return at
+  for (let at = id; at; at = tree.parents.get(at) ?? null) if (tree.branches.get(at)?.node.type === 'frame' && (at === home || (area(at) > largest && !isBackground(tree, at)))) return at
   return null
 }
 
@@ -35,8 +41,8 @@ export function dropped(tree: Tree, ids: readonly string[], { parent, index, pag
     left = left.filter((other) => other !== id)
     const place = next.indexOf(id), at = place ? left.indexOf(next[place - 1]!) + 1 : 0
     left = left.toSpliced(at, 0, id)
-    const { op, id: same, props: { x, y, ...rest } } = changed(tree.branches.get(id)!.node, moved(now, id, page ? null : parent))
-    // The row or column decides where it is.
-    return [{ op: 'move', id, parent, ...(!page && { index: at }) }, { op, id: same, props: { ...(index === undefined && { x, y }), ...rest } }]
+    const { node } = tree.branches.get(id)!, { op, id: same, props: { x, y, ...rest } } = changed(node, moved(now, id, page ? null : parent))
+    // The row or column decides where it is, unless it is free.
+    return [{ op: 'move', id, parent, ...(!page && { index: at }) }, { op, id: same, props: { ...((index === undefined || node.free) && { x, y }), ...rest } }]
   })
 }

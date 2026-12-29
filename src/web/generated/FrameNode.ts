@@ -13,9 +13,13 @@ import type { Shadow } from "./Shadow.ts";
  */
 export type FrameNode = { id: string, name: string, 
 /**
- * Used at the top level, or inside a frame whose layout is "none".
+ * Used at the top level, in a frame whose layout is "none", or when it is free.
  */
-x: number, y: number, w: number | "hug" | "fill", h: number | "hug" | "fill", opacity: number, 
+x: number, y: number, 
+/**
+ * Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+ */
+free: boolean, w: number | "hug" | "fill", h: number | "hug" | "fill", opacity: number, 
 /**
  * Makes the layer soft, with everything in it.
  */

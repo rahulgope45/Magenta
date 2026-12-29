@@ -195,7 +195,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
       {node.picture && <Photo key={node.picture.file} picture={node.picture} />}
       {stroke}
-      {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}
+      {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={c.node.free ? 'none' : node.layout} />)}
     </>
   )
   // CSS blurs an element before it cuts it, which leaves hard edges. So what is cut is in a box that is blurred.

@@ -6,11 +6,12 @@ import { grow } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', layout: 'none', x: 0, y: 0, rotation: 0, children, ...props })
 const tree = grow({
-  version: 11, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page', 'row', 'column', 'tilt'] }],
+  version: 11, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page', 'row', 'column', 'tilt', 'mix'] }],
   nodes: {
     page: frame('page', ['a', 'b']), a: frame('a', ['in'], { x: 10.5, y: 20 }), in: frame('in', []), b: frame('b', [], { x: 40, y: 50 }),
     row: frame('row', ['r1', 'r2', 'r3'], { layout: 'row' }), r1: frame('r1', []), r2: frame('r2', []), r3: frame('r3', []),
     column: frame('column', ['c1', 'c2'], { layout: 'column' }), c1: frame('c1', []), c2: frame('c2', []),
+    mix: frame('mix', ['photo', 'm1', 'badge', 'm2'], { layout: 'row' }), photo: frame('photo', [], { free: true }), m1: frame('m1', []), badge: frame('badge', [], { free: true, x: 5, y: 6 }), m2: frame('m2', []),
     tilt: frame('tilt', ['t'], { rotation: 90 }), t: frame('t', []),
   },
 } as unknown as Doc)
@@ -43,4 +44,11 @@ test('nothing happens at the end of a row, across it, or outside one', () => {
 test('knows whether the keys change an order, also at its end', () => {
   assert.deepEqual([['r1'], ['r1', 'r3'], ['c2']].map((ids) => inLine(tree, ids)), [true, true, true])
   assert.deepEqual([[], ['a'], ['r1', 'c1'], ['r1', 'a'], ['gone']].map((ids) => inLine(tree, ids)), [false, false, false, false, false])
+})
+test('a free layer of a row is moved, and the others step over it', () => {
+  assert.deepEqual(nudged(tree, ['badge', 'm1'], right), [{ id: 'badge', props: { x: 6 } }])
+  assert.deepEqual([['badge'], ['badge', 'm1'], ['m1', 'm2']].map((ids) => inLine(tree, ids)), [false, false, true])
+  assert.deepEqual([stepped(tree, ['badge'], right), stepped(tree, ['m1'], left), stepped(tree, ['m2'], right)], [[], [], []])
+  assert.deepEqual(stepped(tree, ['m1'], right).map(({ id, index }) => [id, index]), [['m1', 3]])
+  assert.deepEqual(stepped(tree, ['m2'], left).map(({ id, index }) => [id, index]), [['m2', 1]], 'not under the photo')
 })

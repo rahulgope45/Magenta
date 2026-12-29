@@ -261,7 +261,8 @@ impl Doc {
         if let Some((frame, room)) = frame.and_then(|frame| Some((frame, self.area(&frame.id, drawing)?))) {
             let beyond = room.beyond(area);
             // A drawing may be cut off, but not words. In a row or column it is more likely that there is no room.
-            let placed = frame.layout == Layout::None && frame.clip.cuts() && room.shows_some_of(area);
+            let placed =
+                (frame.layout == Layout::None || node.is_free()) && frame.clip.cuts() && room.shows_some_of(area);
             let on_purpose = || (node.is_artwork() || placed) && self.painted_in(node, 1.0, drawing).words.is_empty();
             if beyond != [None; 4] && !on_purpose() {
                 findings.add(Check::Overflow, node.id(), || {

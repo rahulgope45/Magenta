@@ -111,7 +111,7 @@ export function pasted(tree: Tree, clip: Clip, { design, selection, recent }: He
     // As they were to each other in their frame, which can be turned. Those of another frame go along with the first one.
     const [first] = layers as [Clip['layers'][number]], home = { x: 0, y: 0, w: 0, h: 0, angle: first.at.angle - first.branch.node.rotation }
     const level = layers.map(({ at }) => moved((id) => (id === 'at' ? at : home), 'at', 'home'))
-    const all = middle(around(level)), list = listOf(tree, into), flow = flows(tree, into)
+    const all = middle(around(level)), list = listOf(tree, into), flow = flows(tree, into) && !layers.every(({ branch }) => branch.node.free)
     const spots = level.map((one, i) => changed(layers[i]!.branch.node, { ...one, x: one.x - all.x + room.w / 2, y: one.y - all.y + room.h / 2 }).props as { x: number; y: number }), off = flow ? 0 : clear(spots.map((at) => ({ at, list })))
     return { ...made(tree, clip, spots.map((props, i) => ({ parent: into, ...(flow && { index: list.length + i }), props: { ...props, x: props.x + off, y: props.y + off } }))), into }
   }
@@ -128,12 +128,13 @@ export function pasted(tree: Tree, clip: Clip, { design, selection, recent }: He
   const screen = layers.map(({ branch }, i) => homes[i] === null && branch.node.type === 'frame'), screens = layers.flatMap(({ at }, i) => (screen[i] ? [at] : []))
   const there = tree.roots.map(({ node }) => where(node.id)), crowded = screens.some((one) => there.some((other) => over(one, other)))
   const aside = crowded ? beside(there).x - around(screens).x : 0
-  const off = clear(props.flatMap((at, i) => (screen[i] || flows(tree, homes[i]!) ? [] : [{ at, list: listOf(tree, homes[i]!) }])))
+  const inLine = (i: number) => flows(tree, homes[i]!) && !layers[i]!.branch.node.free
+  const off = clear(props.flatMap((at, i) => (screen[i] || inLine(i) ? [] : [{ at, list: listOf(tree, homes[i]!) }])))
   const count = new Map<string, number>()
   return { into: null, ...made(tree, clip, layers.map((_, i) => {
     const parent = homes[i]!, { x, y } = props[i]!
     if (screen[i]) return { parent, props: { ...props[i], x: x + aside } }
-    if (!flows(tree, parent)) return { parent, props: { ...props[i], x: x + off, y: y + off } }
+    if (!inLine(i)) return { parent, props: { ...props[i], x: x + off, y: y + off } }
     const list = listOf(tree, parent), last = list.findLastIndex(({ id }) => layers.some(({ branch }) => branch.node.id === id)), before = count.get(parent) ?? 0
     count.set(parent, before + 1)
     // Without the original, it was cut, and comes back to its place.

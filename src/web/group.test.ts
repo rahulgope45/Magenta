@@ -5,7 +5,7 @@ import type { Box } from './drag.ts'
 import { around as turned } from './drag.ts'
 import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
-import { affects, bounds, fitted, grouped, meant, sameLayers, snug, stretched, ungrouped, type Where } from './group.ts'
+import { affects, bounds, fitted, grouped, meant, sameLayers, snug, stretched, unbound, ungrouped, type Where } from './group.ts'
 import { applied, grow, type Tree } from './tree.ts'
 
 const node = (id: string, type: string, children?: string[]) => ({ id, name: id, type, ...(children && { children }) })
@@ -204,4 +204,18 @@ test('a group with a box that is off fits before it is turned, so that it turns 
   const base = snug(tree, 'g', seen(tree)), { x, y, w, h } = base.branches.get('g')!.node as unknown as Box
   const after = applied(tree, stretched(base, 'g', { x, y, w, h, rotation: 90 }, seen(tree)).map(({ id, props }) => ({ op: 'update', id, props })))
   assert.deepEqual(['g', 'a'].map((id) => { const { angle, ...at } = seen(after)(id); return [at.x + at.w / 2, at.y + at.h / 2, angle] }), [[150, 10, 90], [150, 10, 90]])
+})
+test('a layer that leaves its row stays where it is and as large as it was', () => {
+  const tree = page({ card: { layout: 'row', rotation: 0 }, c: { x: 0, y: 0, w: 'fill' } }), where: Where = (id) => (id === 'c' ? { x: 412, y: 160, w: 96, h: 20, angle: 0 } : seen(tree)(id))
+  assert.deepEqual(unbound(tree, 'c', where), { x: 12, y: 10, w: 96 })
+})
+test('a group in a row is free if its front layer is, and hands that on when it is taken apart', () => {
+  const tree = page({ page: { layout: 'row' }, a: { free: false }, b: { free: true } })
+  const free = (tree: Tree, id: string) => tree.branches.get(id)!.node.free
+  const over = applied(tree, grouped(tree, ['a', 'b'], 'group', seen(tree)))
+  assert.equal(free(over, 'group'), true)
+  const apart = still(over, ungrouped(over, ['group'], seen(over)).ops, ['a', 'b'])
+  assert.deepEqual([free(apart, 'a'), free(apart, 'b')], [true, true], 'so that nothing moves')
+  const low = page({ page: { layout: 'row' }, a: { free: false }, card: { free: true } }), under = applied(low, grouped(low, ['a', 'card'], 'group', seen(low)))
+  assert.equal(free(under, 'group'), true)
 })

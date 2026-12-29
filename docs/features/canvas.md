@@ -112,7 +112,7 @@ Each page is a canvas of its own. The list is above the layers, with the open pa
 ## Layer list
 - An icon says what a layer is, and how a frame lays out what is in it.
 - It has the layers of the open page, folded to the frames at the top level. Selecting a layer on the canvas opens the frames around it and scrolls to its row.
-- **Order:** where layers can cover each other, the front one is at the top. A row or column is in reading order, because nothing in it overlaps.
+- **Order:** where layers can cover each other, the front one is at the top. A row or column is in reading order, because nothing but a free layer overlaps there.
 - Pointing at a row outlines that layer on the canvas.
 - Double-click a name, or press F2 on it, to change it. Enter or a click elsewhere saves, Escape or an empty name leaves it as it was. A name that could not be saved opens again with what was typed. If the layer goes away meanwhile, Magenta says so.
 - Which frames are open is not saved.
@@ -133,8 +133,8 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - **Which layer:** a press inside the selected layer drags that one, so a card selected in the layer list can be dragged by any part. Otherwise it drags the layer under the pointer that a click would select.
 - **Move:** at the top level and in a frame without layout, the layer follows the pointer in whole pixels.
 - **Snapping:** while a layer is dragged, resized or drawn, its edges stick to the edges of its neighbors and of its frame, and its middle to their middles, from 6 px on the screen. A thin line shows to what. Ctrl turns it off for as long as it is held. A layer that goes straight to the side does not jump up or down. In a row or column there is nothing to snap to, and a turned layer that is resized does not snap.
-- **In a row or column:** x and y do nothing there, so dragging changes the order. A line shows where the layer will land.
-- **To another frame:** drag a layer over it, or out onto the canvas. An outline shows which frame takes it, and in a row or column a line shows the place. It stays exactly where it was dropped, also in a frame that is turned, and lands on top. A side set to `fill` becomes a number. The frame has to be larger than the layer, so two screens do not swallow each other.
+- **In a row or column:** x and y do nothing there, so dragging changes the order. A line shows where the layer will land. A free layer is dragged, nudged and snapped as in a frame without layout, and the others pass over or under it.
+- **To another frame:** drag a layer over it, or out onto the canvas. An outline shows which frame takes it, and in a row or column a line shows the place. It stays exactly where it was dropped, also in a frame that is turned, and lands on top. A side set to `fill` becomes a number. The frame has to be larger than the layer, so two screens do not swallow each other. An empty frame that covers all of another, such as a photo behind a title, passes what is dropped on it to the frame it is in.
 - **Groups and several layers** go together to the other frame, in one undo step. A layer of an opened group stays in the group for as long as it stays in that frame, and leaves it for another one; the group then shrinks to fit. Dropping a layer on a group does not add it: that is what Ctrl+G is for.
 - **Resize:** handles on the selected layer. In a row or column only right, bottom and their corner, because the frame decides where a layer starts. A side set to `hug` or `fill` becomes a number only when that side is dragged.
 - **Turn:** drag the round knob outside the top right corner. In whole degrees, and near a straight or diagonal line it snaps to it. A layer turns around its middle, and the layout does not change. The outline, the handles and the ends of a gradient turn with it, and dragging follows the pointer in a turned frame too.
@@ -148,7 +148,9 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 
 **Side panel**
 - A field for each property: numbers, choices, switches, and colors. A vector's path and view box are only shown.
-- Properties that do nothing are hidden: x and y in a row or column; gap, padding, align and justify without a layout.
+- **Padding** takes one value, or two such as `96 48` for top and bottom, and left and right. Four go around from the top. The button next to it opens a field for each side. All of them take tokens.
+- **Place** is there for a layer in a row or column. "Freely" takes it out of the layout: the others close up, x and y place it in the frame, and by hand it stays where it was. Such a layer can lie behind the others as a photo, or on a corner as a badge. With width and height at `fill` it covers the frame, also its padding. A frame that hugs does not count it.
+- Properties that do nothing are hidden: x and y in a row or column, unless the layer is free; gap, padding, align and justify without a layout.
 - Where tokens work, pick one from a list or type a value. An empty field goes back to the default, or removes a fill or stroke.
 - The swatch of a color opens the picker under it: saturation and brightness, hue, opacity, and red, green and blue. The canvas shows the color while you drag; letting go saves it as one step. Escape goes back during a drag, and closes the picker otherwise. The arrow keys work too, with Shift for larger steps. Choosing a color where a token was replaces the token there, not the token itself.
 - A fill, a stroke and the color of a text can also be a straight or round gradient, chosen in the same place. Press the bar to add a color, drag a color along it, and remove one with Delete. Two to eight colors, each of which can be a token. While it is open, its ends are on the canvas in place of the handles for resizing: drag the first or last color of a straight one, or the middle and the edge of a round one. Near a straight or diagonal line it snaps to it. A text shows its first color while it is edited in place.

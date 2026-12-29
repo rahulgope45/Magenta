@@ -58,18 +58,27 @@ export const changed = (node: Node, { x, y, w, h, rotation }: Box & { rotation: 
   props: { x: hundredth(x), y: hundredth(y), rotation, ...numbers(node, { w, h }) },
 })
 
+/** What a layer of a row or column needs to stay where it is and as large as it is, once it is free. */
+export function unbound(tree: Tree, id: string, where: Where): object {
+  const { rotation: _, ...place } = changed(tree.branches.get(id)!.node, moved(where, id, tree.parents.get(id) ?? null)).props
+  return place
+}
+
 /** Puts layers in a new group, in the frame and at the place of the front one. */
 export function grouped(tree: Tree, ids: readonly string[], id: string, where: Where): Op[] {
   const order = inOrder(tree, ids), front = order.at(-1)
   if (!front) return []
   const parent = tree.parents.get(front) ?? null, list = parent ? tree.branches.get(parent)!.children : tree.roots
   const at = order.map((one) => ({ id: one, ...moved(where, one, parent) })), { x, y, w, h } = rounded(bounds(at.map((one) => ({ ...one, middle: middle(one) })))!)
-  const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, children: [] }
+  const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, free: tree.branches.get(front)!.node.free, children: [] }
   return [
     { op: 'create', parent, index: list.findIndex((branch) => branch.node.id === front) + 1, node },
     ...at.flatMap((one, index): Op[] => [{ op: 'move', id: one.id, parent: id, index }, changed(tree.branches.get(one.id)!.node, { ...one, x: one.x - x, y: one.y - y })]),
   ]
 }
+
+/** What was in a group is placed as the group was: freely, or by the row or column. */
+const alike = (op: ReturnType<typeof changed>, child: Node, { free }: Node) => (child.free === free ? op : { ...op, props: { ...op.props, free } })
 
 /** Takes groups apart. Also gives what is selected then: what was in them, and the other layers. */
 export function ungrouped(tree: Tree, ids: readonly string[], where: Where): { ops: Op[]; ids: string[] } {
@@ -80,7 +89,7 @@ export function ungrouped(tree: Tree, ids: readonly string[], where: Where): { o
     if (node.type !== 'group') return [id]
     const parent = tree.parents.get(id) ?? null, list = parent ? now.branches.get(parent)!.children : now.roots, place = list.findIndex((branch) => branch.node.id === id)
     const own = children.flatMap(({ node: child }, i): Op[] => [
-      { op: 'move', id: child.id, parent, index: place + i }, changed(child, moved(where, child.id, parent)),
+      { op: 'move', id: child.id, parent, index: place + i }, alike(changed(child, moved(where, child.id, parent)), child, node),
       // As much of the look of the group as each of them can have.
       ...(node.opacity !== 1 ? [{ op: 'update' as const, id: child.id, props: { opacity: hundredth(child.opacity * node.opacity) } }] : []),
     ])

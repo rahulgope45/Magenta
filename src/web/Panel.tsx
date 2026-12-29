@@ -10,7 +10,7 @@ import { PenLook } from './Pen.tsx'
 import type { Look, Pen } from './pen.ts'
 import { Row } from './Row.tsx'
 import { Scale } from './Scale.tsx'
-import { layoutAround, type Preview, type Tree } from './tree.ts'
+import { layoutOf, type Preview, type Tree } from './tree.ts'
 
 type Props = { tree: Tree; selection: readonly string[]; change: Change; setPreview: (preview: Preview | null) => void; setPainted: Dispatch<SetStateAction<readonly Painted[]>>; mark: Mark | null; writing: (id: string) => Writing; save: Save; fail: Fail; run: Run; group: () => void; ungroup: () => void; /** The pencil or brush, while it is on. */ pen: Pen | null; look: Look | null; setLook: (pen: Pen, look: Look) => void; /** Scales what is selected, while that tool is on. */ scale: ((by: number) => Promise<boolean>) | null }
 
@@ -32,7 +32,7 @@ export const Panel = memo(function Panel({ tree, selection, change, setPreview, 
         <div key={node.id}>
           <h2>{node.type} <small>{node.id}</small></h2>
           {grouped && <p className="acts"><button title="Ctrl+Shift+G" onClick={ungroup}>Ungroup</button></p>}
-          {fields(node, inside === 'group' ? inside : layoutAround(tree, node.id)).map(([key, field]) => (node.type === 'text' && field.kind === 'accents' ? (
+          {fields(node, inside === 'group' ? inside : layoutOf(tree, node.id)).map(([key, field]) => (node.type === 'text' && field.kind === 'accents' ? (
             <Accents key={key} node={node} mark={mark} tokens={tree.tokens} styles={tree.styles} change={change} setPreview={setPreview} />
           ) : (
             <Row key={key} field={field} label={field.label} value={(node as Record<string, unknown>)[key]} tokens={tree.tokens} styles={tree.styles}

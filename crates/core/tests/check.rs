@@ -626,6 +626,27 @@ fn a_drawing_that_was_placed_freely_may_be_cut_off() {
     assert_eq!(line(100.0, 20.0).len(), 1, "it only touches the page");
 }
 
+#[test]
+fn a_free_drawing_in_a_row_may_be_cut_off_too() {
+    let cut = |free: bool| {
+        let page = frame(
+            "page",
+            None,
+            json!({ "layout": "row", "clip": true, "fill": "#FFFFFF" }),
+        );
+        let glow = node(
+            "shape",
+            "glow",
+            Some("page"),
+            json!({ "fill": "#FF0000", "free": free }),
+        );
+        let boxes = json!({ "page": [0, 0, 400, 300], "glow": [300, 100, 200, 100] });
+        found_in(vec![page, glow], boxes, json!({}))
+    };
+    assert_eq!(cut(true), Vec::<String>::new());
+    assert_eq!(cut(false).len(), 1);
+}
+
 /// A radius of 8 says nothing about a gap of 8.
 #[test]
 fn a_token_is_only_named_for_what_it_is_used_for() {

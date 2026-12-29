@@ -24,7 +24,7 @@ import { drawn, LOOKS, usable, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
-import { ids as taken, inOrder, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
+import { ids as taken, inOrder, isSlow, layoutAround, overlay, placeAmong, turn, type Preview, type Tree } from './tree.ts'
 import { fitting, next as nextSize, TOOLS, zoomedTo, type Lens, type Zoom } from './zoom.ts'
 
 const START: Lens = { x: 48, y: 48, zoom: 1 }
@@ -288,12 +288,12 @@ export function Canvas(props: Props) {
   const slot = (parent: string, layout: 'row' | 'column', at: Point, without: readonly string[] = []) => {
     const { shown } = now.current, outside = turn(shown, parent)
     // As if the frame was upright, because then a row goes to the right and a column down.
-    const siblings = shown.branches.get(parent)!.children.filter(({ node }) => !without.includes(node.id)).map(({ node }) => {
+    const rest = shown.branches.get(parent)!.children.map(({ node }) => node).filter(({ id }) => !without.includes(id)), siblings = rest.filter(({ free }) => !free).map((node) => {
       const { w, h, ...from } = upright(element(node.id)!, node.id), { x, y } = around(middle({ ...from, w, h }), ZERO, -outside)
       return { x: x - w / 2, y: y - h / 2, w, h }
     })
     const index = dropIndex(siblings, around(at, ZERO, -outside), layout), line = dropLine(siblings, index, layout), back = around(middle(line), ZERO, outside)
-    return { index, line: { ...line, x: back.x - line.w / 2, y: back.y - line.h / 2 }, outside }
+    return { index: placeAmong(rest, index), line: { ...line, x: back.x - line.w / 2, y: back.y - line.h / 2 }, outside }
   }
   /** The nearest frame around a layer, or that layer itself. */
   const frameAt = (id: string | null): string | null => (!id || now.current.shown.branches.get(id)?.node.type === 'frame' ? id : frameAt(now.current.shown.parents.get(id) ?? null))
@@ -403,10 +403,12 @@ export function Canvas(props: Props) {
     if (parent === home) return p.copy ? spotIn(p, shown.parents.get(p.several?.main ?? ids[0]!) ?? null, []) : null
     return spotIn(p, parent, p.copy ? [] : ids)
   }
+  /** Whether all that is dragged is free, so that no row or column decides where it goes. */
+  const loose = (p: Press): boolean => { const ids = p.several?.all ?? (p.drag ? [p.drag.id] : []); return ids.length > 0 && ids.every((id) => now.current.shown.branches.get(id)?.node.free) }
   /** The place in a frame or on the canvas for what is dragged, not counting these layers. */
   const spotIn = (p: Press, parent: string | null, without: readonly string[]): Goal & { line: ReturnType<typeof slot> | null } => {
     const { shown } = now.current, node = parent ? shown.branches.get(parent)!.node : null
-    const layout = node?.type === 'frame' ? node.layout : 'none'
+    const layout = node?.type === 'frame' && !loose(p) ? node.layout : 'none'
     if (!parent || layout === 'none') return { parent, line: null }
     const line = slot(parent, layout, p.at, without)
     return { parent, index: line.index, line }
@@ -416,7 +418,7 @@ export function Canvas(props: Props) {
     const key = `${parent ?? ''} ${without.length}`
     if (p.there?.key === key) return p.there.sticks
     const { shown } = now.current, { node, children } = parent ? shown.branches.get(parent)! : { node: null, children: shown.roots }
-    const frame = parent && node!.type === 'group' ? frameOf(shown, parent) : parent, flows = node?.type === 'frame' && node.layout !== 'none', all = elements()
+    const frame = parent && node!.type === 'group' ? frameOf(shown, parent) : parent, flows = node?.type === 'frame' && node.layout !== 'none' && !loose(p), all = elements()
     const ids = flows ? [] : [...(frame ? [frame] : []), ...children.map(({ node }) => node.id).filter((id) => !without.includes(id))]
     p.there = { key, sticks: sticks(ids.flatMap((id) => (all.has(id) ? [onCanvas(boxOf(all.get(id)!))] : []))) }
     return p.there.sticks
@@ -687,7 +689,7 @@ export function Canvas(props: Props) {
         const parent = tree.parents.get(main) ?? null, layout = layoutAround(tree, main)
         press.current = { ...start, several: {
           all, main,
-          flow: parent && layout !== 'none' ? { parent, layout, ids: all.filter((id) => tree.parents.get(id) === parent) } : null,
+          flow: parent && layout !== 'none' ? { parent, layout, ids: all.filter((id) => tree.parents.get(id) === parent && layoutAround(tree, id) !== 'none') } : null,
           free: all.filter((id) => layoutAround(tree, id) === 'none').map((id) => { const { x, y } = shown.branches.get(id)!.node; return { id, parent: tree.parents.get(id) ?? null, x, y } }),
         } }
         return canvas.current!.setPointerCapture(e.pointerId)

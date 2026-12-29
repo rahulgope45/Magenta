@@ -7,7 +7,11 @@ import type { ShapeKind } from "./ShapeKind.ts";
 /**
  * A rectangle or an ellipse. Nothing goes into it: that is what frames are for.
  */
-export type ShapeNode = { id: string, name: string, x: number, y: number, w: number | "hug" | "fill", h: number | "hug" | "fill", opacity: number, 
+export type ShapeNode = { id: string, name: string, x: number, y: number, 
+/**
+ * Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+ */
+free: boolean, w: number | "hug" | "fill", h: number | "hug" | "fill", opacity: number, 
 /**
  * Makes the layer soft.
  */

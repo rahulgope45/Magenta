@@ -8,6 +8,10 @@ import type { LineEnd } from "./LineEnd.ts";
  */
 export type LineNode = { id: string, name: string, x: number, y: number, 
 /**
+ * Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+ */
+free: boolean, 
+/**
  * How long it is.
  */
 w: number | "hug" | "fill", opacity: number, 

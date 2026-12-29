@@ -1,7 +1,7 @@
 import { together, type Point } from './drag.ts'
 import type { Move } from './generated/Move.ts'
 import { gathered, outermost } from './several.ts'
-import { layoutAround, turn, type Preview, type Tree } from './tree.ts'
+import { layoutAround, placeAmong, turn, type Preview, type Tree } from './tree.ts'
 
 const KEYS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
 /** How far a key goes with Shift. */
@@ -26,17 +26,17 @@ export function nudged(tree: Tree, ids: readonly string[], by: Point): Preview[]
 /** Whether these are all in the same row or column, where the keys change the order. */
 export function inLine(tree: Tree, ids: readonly string[]): boolean {
   const all = outermost(tree, ids), [first] = all
-  return first !== undefined && layoutAround(tree, first) !== 'none' && all.every((id) => tree.parents.get(id) === tree.parents.get(first))
+  return first !== undefined && all.every((id) => layoutAround(tree, id) !== 'none' && tree.parents.get(id) === tree.parents.get(first))
 }
 
 /** Moves layers of a row or column one place along it. Nothing when they are not all in the same one. */
 export function stepped(tree: Tree, ids: readonly string[], { x, y }: Point): Move[] {
   const all = outermost(tree, ids), parent = tree.parents.get(all[0] ?? ''), layout = all[0] ? layoutAround(tree, all[0]) : 'none'
   const step = Math.sign(layout === 'row' ? x : y)
-  if (!parent || layout === 'none' || !step || all.some((id) => tree.parents.get(id) !== parent)) return []
-  const list = tree.branches.get(parent)!.children.map(({ node }) => node.id), dragged = new Set(all)
+  if (!parent || layout === 'none' || !step || all.some((id) => tree.parents.get(id) !== parent || layoutAround(tree, id) === 'none')) return []
+  const nodes = tree.branches.get(parent)!.children.map(({ node }) => node), dragged = new Set(all), list = nodes.filter(({ free }) => !free).map(({ id }) => id)
   // The place is counted without them, from the one that goes first.
   const edge = step > 0 ? list.findLastIndex((id) => dragged.has(id)) : list.findIndex((id) => dragged.has(id))
   const place = list.slice(0, edge).filter((id) => !dragged.has(id)).length + step
-  return place < 0 || place > list.length - all.length ? [] : gathered(parent, list, all, place)
+  return place < 0 || place > list.length - all.length ? [] : gathered(parent, nodes.map(({ id }) => id), all, placeAmong(nodes.filter(({ id }) => !dragged.has(id)), place))
 }

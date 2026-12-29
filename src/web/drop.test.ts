@@ -81,3 +81,18 @@ test('on another page a layer keeps its place on the canvas', () => {
     { op: 'move', id: 'loose', parent: 'page-2' }, { op: 'update', id: 'loose', props: { x: 400, y: 0, rotation: 0 } },
   ])
 })
+test('a free layer is dropped at a place of its own, also next to others that go into the row', () => {
+  const free = grow(doc(['one', 'row'], frame('one', ['a', 'b']), node('a', { x: 5, y: 6, free: true }), node('b', { x: 50 }), frame('row', ['r1'], { layout: 'row', x: 200 }), node('r1')))
+  const at: Where = (id) => { const { x, y } = free.branches.get(id)!.node as unknown as Record<string, number>, parent = free.parents.get(id), home = parent ? at(parent) : { x: 0, y: 0 }; return { x: home.x + x!, y: home.y + y!, w: 10, h: 10, angle: 0 } }
+  const props = (ops: Op[]) => Object.fromEntries(ops.flatMap((op) => (op.op === 'update' ? [[op.id, op.props]] : [])))
+  assert.deepEqual(props(dropped(free, ['a'], { parent: 'row' }, { x: 200, y: 0 }, at)), { a: { x: 5, y: 6, rotation: 0 } })
+  assert.deepEqual(props(dropped(free, ['a', 'b'], { parent: 'row', index: 1 }, { x: 200, y: 0 }, at)), { a: { x: 5, y: 6, rotation: 0 }, b: { rotation: 0 } })
+})
+test('what is dropped on a background goes into the frame that has it', () => {
+  const photo = (more: object = {}, children: string[] = []) => grow(doc(['hero'], frame('hero', ['photo', 'title'], { layout: 'column' }), frame('photo', children, { w: 'fill', h: 'fill', free: true, ...more }), node('title'), ...children.map((id) => node(id))))
+  const on = (tree: ReturnType<typeof photo>) => taker(tree, 'photo', ['title'], 'hero', (id) => (id === 'title' ? 1 : 100))
+  assert.equal(on(photo()), 'hero')
+  assert.equal(on(photo({ w: 50 })), 'photo', 'a card that is smaller')
+  assert.equal(on(photo({ free: false })), 'photo', 'one that shares the room with others')
+  assert.equal(on(photo({}, ['in'])), 'photo', 'one that holds something already')
+})

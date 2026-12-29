@@ -175,6 +175,12 @@ export function Row({ children, open: first = false, ...control }: Control & { c
           {typeof value === 'object' && <option value="shape">to a shape</option>}
         </select>
       )
+        : field.kind === 'free' ? (
+          <select aria-label={label} title="Freely: X and Y place it in the frame, and the others close up" value={String(value)} onChange={(e) => void save(e.currentTarget.value === 'true')}>
+            <option value="false">in the layout</option>
+            <option value="true">freely</option>
+          </select>
+        )
         : field.kind === 'yes' ? (
           <select aria-label={label} value={String(value ?? '')} onChange={(e) => void save(e.currentTarget.value ? e.currentTarget.value === 'true' : null)}>
             {control.usual !== undefined && <option value="">like the rest</option>}

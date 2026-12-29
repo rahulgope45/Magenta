@@ -6,6 +6,10 @@ import type { Blend } from "./Blend.ts";
  */
 export type GroupNode = { id: string, name: string, x: number, y: number, 
 /**
+ * Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+ */
+free: boolean, 
+/**
  * The box around what is in it. Only the window can measure that, so it is given.
  */
 w: number, h: number, opacity: number, 
