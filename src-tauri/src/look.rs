@@ -43,6 +43,25 @@ const TOO_SLOW: &str = "Magenta could not draw this in time. Try again, with few
 /// How many characters of an answer say where layers are. That is about 300 layers, and as much for an agent as two pictures.
 const MAX_PLACES: usize = 12_000;
 
+/// The most tokens in an answer without its findings. Claude Code refuses 25,000, and fifty findings take up to 4,000.
+const MAX_TOKENS: f64 = 20_000.0;
+
+/// A picture takes an agent one token for each square with this side, in pixels.
+const TOKEN_SIDE: f64 = 28.0;
+
+/// The numbers of the layers are short, so a token has fewer characters than in words.
+const PLACES_PER_TOKEN: f64 = 1.9;
+
+/// How many characters can say where layers are, next to these pictures. Several large ones leave less than usual.
+fn room_for_places(crops: &[Crop]) -> usize {
+    let squares = |side: f64, scale: f64| (side * scale / TOKEN_SIDE).ceil();
+    let pictures: f64 = crops
+        .iter()
+        .map(|crop| squares(crop.w, crop.scale) * squares(crop.h, crop.scale))
+        .sum();
+    MAX_PLACES.min(((MAX_TOKENS - pictures).max(0.0) * PLACES_PER_TOKEN) as usize)
+}
+
 /// What every hidden window is called, with a number behind it. A window that is late can only reach its own job.
 const LABEL: &str = "look-";
 
@@ -431,9 +450,9 @@ pub fn look_measured(
     let (crops, checked) = match view {
         View::Agent(ids) => {
             let crops = parts.iter().map(|id| doc.crop(id.as_deref(), &drawing));
-            let crops = crops.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+            let crops: Vec<Crop> = crops.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
             let findings = doc.check(&ids, &drawing).map_err(|e| e.to_string())?;
-            let places = doc.places(&ids, &drawing, MAX_PLACES);
+            let places = doc.places(&ids, &drawing, room_for_places(&crops));
             let places = places.map_err(|e| e.to_string())?;
             let checked = Checked {
                 findings,
@@ -906,6 +925,24 @@ mod tests {
         let all = colors(-100.0, 1_000.0);
         assert!((1_000..=2 * MAX_PIXELS).contains(&all.len()), "{}", all.len());
         assert_eq!(all.iter().filter(|color| **color == [255, 0, 0]).count() * 2, all.len());
+    }
+
+    #[test]
+    fn many_large_pictures_leave_less_room_for_where_layers_are() {
+        let crop = |w: f64, h: f64| Crop {
+            x: 0.0,
+            y: 0.0,
+            w,
+            h,
+            scale: 2.0,
+        };
+        let (square, wide) = (crop(784.0, 784.0), crop(784.0, 450.0));
+        assert_eq!(room_for_places(&[square]), MAX_PLACES);
+        assert_eq!(room_for_places(&[wide; 6]), MAX_PLACES);
+        let room = room_for_places(&[square; 6]);
+        assert!((1_500..3_000).contains(&room), "{room}");
+        // Pictures, layers and findings together, for what Claude Code takes.
+        assert!(6 * 56 * 56 + room * 31 / 60 + 4_000 < 25_000);
     }
 
     #[test]
