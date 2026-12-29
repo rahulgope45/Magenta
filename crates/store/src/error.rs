@@ -17,8 +17,10 @@ pub enum StoreError {
     #[error(
         "As a Flatpak, Magenta cannot keep designs in {path}, because that folder is not shared with it. \
          Close Magenta, run this in a terminal, and start it again: \
-         flatpak override --user --filesystem=\"{path}:create\" io.github.rahulgope45.Magenta",
-        path = .0.display()
+         flatpak override --user --filesystem=\"{shared}:create\" io.github.rahulgope45.Magenta",
+        path = .0.display(),
+        // What follows a colon is an option to Flatpak, and the folder before it would be shared.
+        shared = .0.display().to_string().replace(':', "\\:")
     )]
     NotShared(PathBuf),
     #[error("There already is a design called \"{0}\".")]
