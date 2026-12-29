@@ -89,23 +89,39 @@ Everything goes into your own `~/.local` folder, so it needs no administrator pa
 
 ## Let Claude Code draw
 
-Connect it once, after installing Magenta:
+Connect it once, with the command for the way you installed Magenta.
+
+**The package for Ubuntu, Mint or Arch:**
 
 ```sh
 claude mcp add --transport stdio --scope user magenta -- /usr/bin/magenta-mcp
 ```
 
-If you installed it from this folder, it is `"$HOME/.local/bin/magenta-mcp"` instead. For the Flatpak:
+**From this folder, with `npm run install-app`:**
+
+```sh
+claude mcp add --transport stdio --scope user magenta -- "$HOME/.local/bin/magenta-mcp"
+```
+
+**The Flatpak:**
 
 ```sh
 claude mcp add --transport stdio --scope user magenta -- flatpak run --command=magenta-mcp io.github.rahulgope45.Magenta
 ```
 
-For the AppImage, with the folder where you keep it:
+**The AppImage,** with the folder where you keep it:
 
 ```sh
 claude mcp add --transport stdio --scope user magenta -- "$HOME/Downloads/magenta_0.1.0_x86_64.AppImage" magenta-mcp
 ```
+
+Then start Claude Code again. `claude mcp add` also accepts a program that is not there, so check that this says "Connected":
+
+```sh
+claude mcp get magenta
+```
+
+If it does not, run `claude mcp remove --scope user magenta`, and add it again with the command for your way.
 
 Start Magenta, then ask Claude Code for something, for example:
 

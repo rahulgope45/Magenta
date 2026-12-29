@@ -52,6 +52,13 @@ SingleMainWindow=true
 `
 }
 
+/** What to do so that agents can draw. `claude mcp add` does not look whether the program is there. */
+export const connecting = ({ agent }: Pick<Places, 'agent'>): string => `To let Claude Code draw in it, run this once:
+  claude mcp add --transport stdio --scope user magenta -- "${agent}"
+
+Then start Claude Code again. This shows whether it is connected:
+  claude mcp get magenta`
+
 /** The programs in what `cargo build --message-format=json` writes. The user can have set another folder for them. */
 export function programs(output: string): { app: string, agent: string } {
   const messages = output.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line))
@@ -167,8 +174,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
       install({ ...programs(output), icon: join(import.meta.dirname, '../assets/icon/magenta.svg') }, to)
       console.log(`Magenta is in your app menu. If it is open, close it and open it again to get this version.
 
-To let Claude Code draw in it, run this once:
-  claude mcp add --transport stdio --scope user magenta -- "${to.agent}"`)
+${connecting(to)}`)
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
