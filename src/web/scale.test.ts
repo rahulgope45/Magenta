@@ -12,7 +12,7 @@ const own = { font: 'Inter', size: 16, weight: 400, lineHeight: 1.5, letterSpaci
 const text = { ...look, type: 'text', w: 'hug', h: 'hug', text: 'Hi', color: '$ink', textAlign: 'left', accents: [] }
 const shape = { ...look, type: 'shape', kind: 'rectangle', w: 10, h: 10, strokeWidth: 0, radius: 0, shadows: [] }
 const design = (roots: string[], nodes: Record<string, object>): Tree => grow({
-  version: 10, name: 'T', tokens: { gap: 8, ink: '#111111' }, textStyles: { title: { ...own, size: '$gap' } }, pages: [{ id: 'canvas', name: 'Page 1', roots }],
+  version: 11, name: 'T', tokens: { gap: 8, ink: '#111111' }, textStyles: { title: { ...own, size: '$gap' } }, pages: [{ id: 'canvas', name: 'Page 1', roots }],
   nodes: Object.fromEntries(Object.entries(nodes).map(([id, node]) => [id, { id, name: id, x: 0, y: 0, ...node }])),
 } as unknown as Doc)
 /** Where layers are, worked out from numbers alone. Those without are 40 by 20. */
@@ -34,6 +34,11 @@ test('everything in a frame grows with it', () => {
     // Its place is for the column to decide, and it still fills it.
     title: { size: 32 }, line: { strokeWidth: 4 },
   })
+})
+test('padding grows on each side', () => {
+  const tree = design(['a', 'b', 'c'], { a: { ...frame, w: 10, h: 10, padding: [8, '$gap'] }, b: { ...frame, w: 10, h: 10, padding: { top: 1, right: 0, bottom: 2, left: '$gap' } }, c: { ...frame, w: 10, h: 10, padding: [0, 0] } })
+  const { a, b, c } = run(tree, ['a', 'b', 'c'], 2)
+  assert.deepEqual([a!.padding, b!.padding, c!.padding], [[16, 16], { top: 2, right: 0, bottom: 4, left: 16 }, undefined])
 })
 test('a size from a token or a text style becomes a number, and colors keep their token', () => {
   const tree = design(['a', 'b'], { a: { ...text, style: 'title' }, b: { ...text, ...own, size: '$gap' } }), { a, b } = run(tree, ['a', 'b'], 3)

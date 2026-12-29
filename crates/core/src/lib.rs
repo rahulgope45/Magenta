@@ -15,6 +15,7 @@ mod json;
 mod node;
 mod op;
 mod outline;
+mod padding;
 mod page;
 mod picture;
 mod schema;
@@ -36,6 +37,7 @@ pub use node::{
 };
 pub use op::{Create, Delete, Move, Op, SetPage, SetTextStyle, SetToken, Update, apply_ops, parse_ops};
 pub use outline::{Outline, Part};
+pub use padding::Padding;
 pub use page::Page;
 pub use picture::{Picture, is_picture_name};
 pub use schema::OPS_SCHEMA;

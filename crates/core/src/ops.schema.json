@@ -188,6 +188,24 @@
       "description": "Pixels, or a token such as $space.",
       "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "pattern": "^\\$" }]
     },
+    "padding": {
+      "description": "For all sides, [vertical, horizontal], or by side.",
+      "anyOf": [
+        { "$ref": "#/$defs/measure" },
+        { "type": "array", "items": { "$ref": "#/$defs/measure" }, "minItems": 2, "maxItems": 2 },
+        {
+          "type": "object",
+          "properties": {
+            "top": { "$ref": "#/$defs/measure" },
+            "right": { "$ref": "#/$defs/measure" },
+            "bottom": { "$ref": "#/$defs/measure" },
+            "left": { "$ref": "#/$defs/measure" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
     "shadow": {
       "type": "object",
       "properties": {
@@ -240,7 +258,7 @@
         "y": { "type": "number", "default": 0 },
         "w": { "$ref": "#/$defs/size", "default": "hug" },
         "h": { "$ref": "#/$defs/size", "default": "hug" },
-        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "opacity": { "$ref": "#/$defs/opacity", "default": 1 },
         "blur": { "$ref": "#/$defs/blur", "default": 0 },
         "blend": { "$ref": "#/$defs/blend", "default": "normal" },
         "rotation": { "type": "number", "default": 0, "description": "Degrees, clockwise." },
@@ -255,7 +273,7 @@
           "description": "none places children by their x and y."
         },
         "gap": { "$ref": "#/$defs/measure", "default": 0 },
-        "padding": { "$ref": "#/$defs/measure", "default": 0, "description": "The same on all sides." },
+        "padding": { "$ref": "#/$defs/padding", "default": 0 },
         "align": {
           "enum": ["start", "center", "end", "stretch"],
           "default": "start",
@@ -290,7 +308,7 @@
         "y": { "type": "number", "default": 0 },
         "w": { "type": "number", "minimum": 0, "description": "Of the box around what is in it." },
         "h": { "type": "number", "minimum": 0 },
-        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "opacity": { "$ref": "#/$defs/opacity", "default": 1 },
         "blur": { "$ref": "#/$defs/blur", "default": 0 },
         "blend": { "$ref": "#/$defs/blend", "default": "normal" },
         "rotation": { "type": "number", "default": 0 }
@@ -309,7 +327,7 @@
         "y": { "type": "number", "default": 0 },
         "w": { "$ref": "#/$defs/side", "default": 100 },
         "h": { "$ref": "#/$defs/side", "default": 100 },
-        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "opacity": { "$ref": "#/$defs/opacity", "default": 1 },
         "blur": { "$ref": "#/$defs/blur", "default": 0 },
         "blend": { "$ref": "#/$defs/blend", "default": "normal" },
         "rotation": { "type": "number", "default": 0 },
@@ -333,7 +351,7 @@
         "x": { "type": "number", "default": 0 },
         "y": { "type": "number", "default": 0 },
         "w": { "$ref": "#/$defs/side", "default": 100, "description": "Its length." },
-        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "opacity": { "$ref": "#/$defs/opacity", "default": 1 },
         "blur": { "$ref": "#/$defs/blur", "default": 0 },
         "blend": { "$ref": "#/$defs/blend", "default": "normal" },
         "rotation": { "type": "number", "default": 0 },
@@ -355,7 +373,7 @@
         "y": { "type": "number", "default": 0 },
         "w": { "$ref": "#/$defs/size", "default": "hug", "description": "Text wraps with a number or fill." },
         "h": { "$ref": "#/$defs/size", "default": "hug" },
-        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "opacity": { "$ref": "#/$defs/opacity", "default": 1 },
         "blur": { "$ref": "#/$defs/blur", "default": 0 },
         "blend": { "$ref": "#/$defs/blend", "default": "normal" },
         "rotation": { "type": "number", "default": 0, "description": "Degrees, clockwise." },
@@ -399,7 +417,7 @@
         "y": { "type": "number", "default": 0 },
         "w": { "$ref": "#/$defs/size", "default": "hug" },
         "h": { "$ref": "#/$defs/size", "default": "hug" },
-        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "opacity": { "$ref": "#/$defs/opacity", "default": 1 },
         "blur": { "$ref": "#/$defs/blur", "default": 0 },
         "blend": { "$ref": "#/$defs/blend", "default": "normal" },
         "rotation": { "type": "number", "default": 0, "description": "Degrees, clockwise." },

@@ -324,8 +324,8 @@ export function Canvas(props: Props) {
     if (!id) return { parent: shown.page, x, y, room: null }
     const el = upright(element(id)!, id), parent = shown.branches.get(id)!.node as Extract<Node, { type: 'frame' }>
     // Only a row or column keeps its padding free. One that hugs grows with the photo.
-    const padding = parent.layout === 'none' ? 0 : 2 * parseFloat(getComputedStyle(element(id)!).paddingLeft)
-    const room = { w: parent.w === 'hug' ? null : el.w / v.zoom - padding, h: parent.h === 'hug' ? null : el.h / v.zoom - padding }
+    const css = getComputedStyle(element(id)!), kept = (...sides: string[]) => (parent.layout === 'none' ? 0 : sides.reduce((all, side) => all + parseFloat(side), 0))
+    const room = { w: parent.w === 'hug' ? null : el.w / v.zoom - kept(css.paddingLeft, css.paddingRight), h: parent.h === 'hug' ? null : el.h / v.zoom - kept(css.paddingTop, css.paddingBottom) }
     return { ...place, x, y, room }
   }
   /** What is drawn so far. */

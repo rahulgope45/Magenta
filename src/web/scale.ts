@@ -38,9 +38,15 @@ export function times(typed: string): number | string {
 function lengths(tree: Tree, node: Node, by: number): Record<string, unknown> {
   const grown = (value: string | number | undefined, limit = Infinity) => Math.min(limit, hundredth((resolve(tree.tokens, value) as number) * by)), props: Record<string, unknown> = {}
   // The thickness of a vector is in its own measure, which grows with its box.
-  for (const key of ['blur', 'glass', 'radius', 'gap', 'padding', ...(node.type === 'vector' ? [] : ['strokeWidth'])]) {
+  for (const key of ['blur', 'glass', 'radius', 'gap', ...(node.type === 'vector' ? [] : ['strokeWidth'])]) {
     const value = (node as unknown as Record<string, string | number | undefined>)[key]
     if (value !== undefined && resolve(tree.tokens, value) !== 0) props[key] = grown(value, LIMITS[key])
+  }
+  if (node.type === 'frame') {
+    const { padding } = node, sides = typeof padding === 'object' ? Object.entries(padding).map(([side, value]) => [side, grown(value)] as const) : null
+    // It stays written as it was: for all sides, for two and two, or for each.
+    const now = !sides ? grown(padding as number | string) : Array.isArray(padding) ? sides.map(([, value]) => value) : Object.fromEntries(sides)
+    if (sides ? sides.some(([, value]) => value) : now) props.padding = now
   }
   if ('shadows' in node && node.shadows.length) props.shadows = node.shadows.map((shadow) => ({ ...shadow, x: grown(shadow.x), y: grown(shadow.y), blur: grown(shadow.blur), spread: grown(shadow.spread) }))
   if (node.type === 'text') {

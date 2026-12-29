@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Writing } from './accents.ts'
-import { fitting, FONTS, SHADOW, typed, type Field } from './fields.ts'
+import { fitting, FONTS, inShort, SHADOW, typed, type Field } from './fields.ts'
 import type { Fill } from './generated/Fill.ts'
+import type { FrameNode } from './generated/FrameNode.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shadow } from './generated/Shadow.ts'
 import { css } from './gradient.ts'
 import { FillEditor, nameOf } from './Gradients.tsx'
 import { Picker } from './Picker.tsx'
-import { resolve, type Styles, type Tokens } from './token.ts'
+import { resolve, SIDES, sidesOf, type Styles, type Tokens } from './token.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
 
 type Save = (value: unknown) => Promise<boolean>
@@ -126,11 +127,40 @@ function Shadows({ value, tokens, styles, save, show }: Control) {
   )
 }
 
+/** One field for all of it, such as `96 48`, and one for each side when that is open. */
+function PaddingRows({ children, ...control }: Control & { children?: ReactNode }) {
+  const { field, label, value, tokens, styles, save, show } = control, padding = value as FrameNode['padding'], sides = sidesOf(padding)
+  const [open, setOpen] = useState(false), rows = useId()
+  const plain = typeof padding === 'object' ? inShort(padding) : padding
+  return (
+    <>
+      <div className="field">
+        <span aria-hidden="true" title={field.label}>{field.label}</span>
+        <Typed {...control} value={plain} />
+        <Choices {...control} field={{ kind: 'measure', label: field.label }} value={plain} />
+        <button aria-label={`${label}: each side`} title="Each side" aria-expanded={open} aria-controls={open ? rows : undefined} onClick={() => setOpen(!open)}>
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M5 2.5h6M5 13.5h6M2.5 5v6M13.5 5v6" /></svg>
+        </button>
+        {children}
+      </div>
+      {open && (
+        <div id={rows} role="group" aria-label={`${label} of each side`} className="sides">
+          {SIDES.map((side) => {
+            const put = (next: unknown) => ({ ...sides, [side]: next ?? 0 }), name = side.replace(/^./, (first) => first.toUpperCase())
+            return <Row key={side} field={{ kind: 'measure', label: name }} label={`${label} ${side}`} value={sides[side]} tokens={tokens} styles={styles} save={(next) => save(put(next))} show={(next) => show(next === null ? null : put(next))} />
+          })}
+        </div>
+      )}
+    </>
+  )
+}
+
 /** One property: its name, what it is edited with, and `children` after that. */
 export function Row({ children, open: first = false, ...control }: Control & { children?: ReactNode; open?: boolean }) {
   const { field, label, value, save, show, tokens } = control
   const [open, setOpen] = useState(first), picker = useId(), swatch = useRef<HTMLButtonElement>(null)
   if (field.kind === 'shadows') return <Shadows {...control} />
+  if (field.kind === 'padding') return <PaddingRows {...control}>{children}</PaddingRows>
   // The color itself, also when the value is a token. Choosing another one replaces the token.
   const paint = field.kind === 'color' || field.kind === 'fill' ? String(css(tokens, value as Fill | undefined) ?? '') : null
   const gradient = paint !== null && typeof value === 'object'

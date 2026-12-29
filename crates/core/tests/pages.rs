@@ -162,7 +162,7 @@ fn an_older_file_opens_with_all_of_it_on_one_page() {
     let doc = Doc::from_json(&old.to_string()).expect("opens");
     assert_eq!(pages(&doc), json!([["page-1", "Page 1", ["b", "a"]]]));
     let new = serde_json::to_value(&doc).expect("serializes");
-    assert_eq!((&new["version"], new.get("roots")), (&json!(10), None));
+    assert_eq!((&new["version"], new.get("roots")), (&json!(11), None));
     assert_eq!(Doc::from_json(&doc.to_json()), Ok(doc));
     // A layer can have that id already.
     let old =

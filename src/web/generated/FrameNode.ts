@@ -27,7 +27,7 @@ rotation: number, fill?: Fill,
 /**
  * Over the fill, and under what is in the frame.
  */
-picture?: Picture, stroke?: Fill, strokeWidth: number | string, radius: number | string, layout: Layout, gap: number | string, padding: number | string, align: Align, justify: Justify, clip: Clip, 
+picture?: Picture, stroke?: Fill, strokeWidth: number | string, radius: number | string, layout: Layout, gap: number | string, padding: number | string | [number | string, number | string] | { top?: number | string, right?: number | string, bottom?: number | string, left?: number | string }, align: Align, justify: Justify, clip: Clip, 
 /**
  * How much it frosts what is behind it, in pixels.
  */

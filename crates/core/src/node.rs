@@ -5,6 +5,7 @@ use crate::accent::{self, Accent, accents, lines};
 use crate::clip::Clip;
 use crate::fill::Fill;
 use crate::json::{Object, located, word};
+use crate::padding::Padding;
 use crate::picture::Picture;
 use crate::value::{Color, HexColor, Id, Measure, Number, Size, SizeWord, StyleName, shown};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
@@ -71,7 +72,7 @@ pub struct FrameNode {
     #[serde(default)]
     pub(crate) gap: Measure,
     #[serde(default)]
-    pub(crate) padding: Measure,
+    pub(crate) padding: Padding,
     #[serde(default, deserialize_with = "word")]
     pub(crate) align: Align,
     #[serde(default, deserialize_with = "word")]
@@ -958,7 +959,7 @@ mod tests {
     fn full_nodes() -> [Value; 5] {
         let shape = json!({ "x": 1.5, "y": -2, "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
         let frame = json!({
-            "radius": "$radius", "layout": "row", "gap": 8, "padding": 12, "align": "center", "justify": "between", "glass": 12,
+            "radius": "$radius", "layout": "row", "gap": 8, "padding": [12, "$space"], "align": "center", "justify": "between", "glass": 12,
             "picture": { "file": "beach.jpg", "x": 0.25, "y": 1, "zoom": 1.5 },
             "clip": { "path": "M0 0h1v1z", "viewBox": [0, 0, 1, 1] },
             "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }], "children": ["a", "b"],

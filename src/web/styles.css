@@ -181,6 +181,10 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .fill { margin: 4px 0 10px; }
 .fill > select { width: 100%; height: 26px; padding: 2px 6px; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
 .fill .field > span { flex-basis: 48px; }
+.sides { padding-left: 12px; }
+.sides .field > span { flex-basis: 70px; }
+.field > button[aria-expanded] > svg { display: block; }
+.field > button[aria-expanded='true']:not(.swatch) { color: var(--accent); }
 .fill > select:focus-visible, .stop:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fill > .picker { margin-bottom: 4px; }
 .bar { position: relative; height: 14px; margin: 14px 8px 12px; border-radius: 7px; cursor: copy; touch-action: none; }

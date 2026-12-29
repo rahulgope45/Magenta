@@ -6,7 +6,7 @@ import { grow } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', layout: 'none', x: 0, y: 0, rotation: 0, children, ...props })
 const tree = grow({
-  version: 10, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page', 'row', 'column', 'tilt'] }],
+  version: 11, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page', 'row', 'column', 'tilt'] }],
   nodes: {
     page: frame('page', ['a', 'b']), a: frame('a', ['in'], { x: 10.5, y: 20 }), in: frame('in', []), b: frame('b', [], { x: 40, y: 50 }),
     row: frame('row', ['r1', 'r2', 'r3'], { layout: 'row' }), r1: frame('r1', []), r2: frame('r2', []), r3: frame('r3', []),

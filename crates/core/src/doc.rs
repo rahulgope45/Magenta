@@ -23,8 +23,9 @@ pub struct Version;
 
 /// The first had no text styles, the second no gradients, the third no blur, blending, rotation, glass or shapes to clip
 /// to, the fourth no pictures, the fifth no letter spacing, italics or accents, the sixth no shapes or lines, the seventh
-/// no groups, the eighth no pages, and the ninth no round ends of a stroke.
-const VERSION: u64 = 10;
+/// no groups, the eighth no pages, the ninth no
+/// round ends of a stroke, and the tenth no padding for each side.
+const VERSION: u64 = 11;
 
 /// Drawing time grows much faster than depth: 500 levels take 0.15 s, 2,000 take over 4 s, and 6,000 freeze the window.
 const MAX_DEPTH: usize = 500;
@@ -337,8 +338,13 @@ pub(crate) fn styles<'a>(node: &'a Node) -> Vec<Style<'a>> {
                 measure("strokeWidth", &n.stroke_width),
                 measure("radius", &n.radius),
                 measure("gap", &n.gap),
-                measure("padding", &n.padding),
             ])
+            .chain(
+                n.padding
+                    .measures()
+                    .into_iter()
+                    .map(|(property, side)| measure(property, side)),
+            )
             .chain(shaded(&n.shadows))
             .collect(),
         Node::Text(n) => {
@@ -397,7 +403,7 @@ mod tests {
             json!({ "version": VERSION, "name": "Untitled", "tokens": {}, "textStyles": {}, "pages": [{ "id": "page-1", "name": "Page 1", "roots": [] }], "nodes": {} })
         );
         assert!(
-            text.ends_with("}\n") && text.contains("\n  \"version\": 10"),
+            text.ends_with("}\n") && text.contains("\n  \"version\": 11"),
             "readable, one property per line: {text}"
         );
         assert_eq!(Doc::from_json(&text).expect("loads"), doc);
@@ -608,6 +614,10 @@ mod tests {
                 "card.gap needs a number, but $brand is not one",
             ),
             (
+                json!({ "padding": { "left": "$nope" } }),
+                "card.padding.left uses missing token $nope",
+            ),
+            (
                 json!({ "stroke": "$space" }),
                 "card.stroke needs a color, but $space is not one",
             ),
@@ -617,7 +627,7 @@ mod tests {
         }
         assert!(
             load(&with(
-                json!({ "fill": "$brand", "gap": "$space", "radius": "$space", "padding": "$space" })
+                json!({ "fill": "$brand", "gap": "$space", "radius": "$space", "padding": ["$space", 8] })
             ))
             .is_ok()
         );

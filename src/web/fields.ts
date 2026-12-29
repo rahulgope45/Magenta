@@ -8,14 +8,14 @@ import type { ShapeNode } from './generated/ShapeNode.ts'
 import type { TextNode } from './generated/TextNode.ts'
 import type { TextStyle } from './generated/TextStyle.ts'
 import type { VectorNode } from './generated/VectorNode.ts'
-import type { Tokens } from './token.ts'
+import { SIDES, sidesOf, type Tokens } from './token.ts'
 
 /**
  * How a property is edited. `text` and `lines` may be empty, and a `word` or `font` then goes back to the default.
- * A `size` is a number, hug or fill, a `side` a number or fill, and a `content` a number or hug. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
+ * A `size` is a number, hug or fill, a `side` a number or fill, and a `content` a number or hug. A `measure` is a number or a token, and `padding` one, two or four of those. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'content' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'content' | 'measure' | 'padding' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -47,7 +47,7 @@ const FRAME: Table<FrameNode> = {
   radius: { kind: 'measure', label: 'Radius' },
   layout: { kind: 'choice', label: 'Layout', options: ['none', 'row', 'column'] },
   gap: { kind: 'measure', label: 'Gap' },
-  padding: { kind: 'measure', label: 'Padding' },
+  padding: { kind: 'padding', label: 'Padding' },
   align: { kind: 'choice', label: 'Align', options: ['start', 'center', 'end', 'stretch'] },
   justify: { kind: 'choice', label: 'Justify', options: ['start', 'center', 'end', 'between'] },
   clip: { kind: 'clip', label: 'Clip' },
@@ -131,8 +131,18 @@ export function typed({ kind }: Field, draft: string): unknown {
   if (kind === 'text' || kind === 'lines') return draft
   const word = draft.trim()
   if (!word) return null
+  if (kind === 'padding') {
+    const all = word.split(/[\s,]+/).filter(Boolean).map((one) => typed({ kind: 'measure', label: '' }, one))
+    return all.length === 1 ? all[0] : all.length === 2 ? all : all.length === 4 ? Object.fromEntries(SIDES.map((side, i) => [side, all[i]])) : word
+  }
   const number = Number(word)
   return (kind === 'number' || kind === 'size' || kind === 'side' || kind === 'content' || kind === 'measure') && Number.isFinite(number) ? number : word
+}
+
+/** Padding as it is typed: one value, vertical and horizontal, or top, right, bottom and left. */
+export function inShort(padding: FrameNode['padding']): string {
+  const { top, right, bottom, left } = sidesOf(padding)
+  return (top !== bottom || left !== right ? [top, right, bottom, left] : top !== left ? [top, left] : [top]).join(' ')
 }
 
 /** Tokens that fit the field, as `$name` and value. */

@@ -120,6 +120,18 @@ mod tests {
     }
 
     #[test]
+    fn padding_has_the_sides_of_the_format() {
+        let sides = &schema()["$defs"]["padding"]["anyOf"][2];
+        let mut wrong = smallest("frame");
+        wrong.insert("padding".to_owned(), json!({ "nope": 1 }));
+        let error = serde_json::from_value::<Node>(Value::Object(wrong))
+            .expect_err("unknown")
+            .to_string();
+        assert_eq!(keys(&sides["properties"]), expected(&error));
+        assert_eq!(sides["additionalProperties"], false);
+    }
+
+    #[test]
     fn pictures_have_the_properties_and_defaults_of_the_format() {
         let described = &schema()["$defs"]["picture"];
         let mut frame = smallest("frame");
@@ -236,6 +248,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 14_000, "{length} characters");
+        assert!(length < 14_900, "{length} characters");
     }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { fields, fitting, FONTS, typed, type Field } from './fields.ts'
+import { fields, fitting, FONTS, inShort, typed, type Field } from './fields.ts'
 import type { FrameNode } from './generated/FrameNode.ts'
 import type { Node } from './generated/Node.ts'
 
@@ -105,4 +105,9 @@ test('in a group nothing can fill what is around it, because the group is as lar
 test('the ends of a stroke are only there with a stroke', () => {
   assert.equal(keys(vector).includes('strokeCap'), false)
   assert.equal(keys({ ...vector, stroke: '#000000' }).includes('strokeCap'), true)
+})
+test('padding is typed as one value, two or four', () => {
+  assert.deepEqual(['12', ' $space ', '96 $margin', '96, 48', '1 2 3 $m', ''].map((draft) => of('padding', draft)), [12, '$space', [96, '$margin'], [96, 48], { top: 1, right: 2, bottom: 3, left: '$m' }, null])
+  assert.equal(of('padding', '1 2 3'), '1 2 3', 'Rust says what is wrong with it')
+  for (const draft of ['12', '96 $margin', '1 2 3 $m']) assert.equal(inShort(of('padding', draft) as Parameters<typeof inShort>[0]), draft)
 })

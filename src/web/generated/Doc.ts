@@ -13,7 +13,7 @@ import type { TextStyle } from "./TextStyle.ts";
  * # Ok::<(), serde_json::Error>(())
  * ```
  */
-export type Doc = { version: 10, name: string, tokens: { [key in string]: number | string }, textStyles: { [key in string]: TextStyle }, pages: Array<Page>, 
+export type Doc = { version: 11, name: string, tokens: { [key in string]: number | string }, textStyles: { [key in string]: TextStyle }, pages: Array<Page>, 
 /**
  * Shared between undo steps. Each step still has a map of its own.
  */

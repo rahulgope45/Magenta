@@ -10,7 +10,7 @@ import { css, even, line } from './gradient.ts'
 import type { New } from './draw.ts'
 import { address } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
-import { letters, resolve, type Styles, type Tokens } from './token.ts'
+import { letters, padded, resolve, type Styles, type Tokens } from './token.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
 
@@ -181,7 +181,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   if (node.type === 'group') return mixed(<div {...own} data-group="" style={{ ...style, pointerEvents: 'none' }}>{children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} />)}</div>)
   const shape = typeof node.clip === 'object' ? node.clip : null
   const inside: CSSProperties = {
-    background: css(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: resolve(tokens, node.padding),
+    background: css(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: padded(tokens, node.padding),
     // Not `hidden`, which the browser scrolls to follow someone typing.
     overflow: node.clip === true ? 'clip' : 'visible', boxShadow: boxShadow(node, tokens),
     ...(shape && { clipPath: `url(#clip-${node.id})` }), ...(node.glass && { backdropFilter: `blur(${node.glass}px)` }),

@@ -585,7 +585,8 @@ fn named(words: Option<&str>, text: &TextNode) -> String {
 /// What a measure is for. A radius says nothing about a gap of the same size.
 fn purpose(property: &str) -> &str {
     match property {
-        "gap" | "padding" => "space",
+        "gap" => "space",
+        side if side.starts_with("padding") => "space",
         other => other,
     }
 }
