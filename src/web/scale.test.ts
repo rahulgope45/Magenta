@@ -9,7 +9,7 @@ import { grow, layoutAround, overlay, turn, type Tree } from './tree.ts'
 const look = { opacity: 1, blur: 0, blend: 'normal', rotation: 0 }
 const frame = { ...look, type: 'frame', strokeWidth: 0, radius: 0, layout: 'none', gap: 0, padding: 0, glass: 0, clip: false, align: 'start', justify: 'start', shadows: [], children: [] as string[] }
 const own = { font: 'Inter', size: 16, weight: 400, lineHeight: 1.5, letterSpacing: 0.1, italic: false }
-const text = { ...look, type: 'text', w: 'hug', h: 'hug', text: 'Hi', color: '$ink', textAlign: 'left', accents: [] }
+const text = { ...look, type: 'text', w: 'hug', h: 'hug', text: 'Hi', color: '$ink', textAlign: 'left', direction: 'across', accents: [] }
 const shape = { ...look, type: 'shape', kind: 'rectangle', w: 10, h: 10, strokeWidth: 0, radius: 0, shadows: [] }
 const design = (roots: string[], nodes: Record<string, object>): Tree => grow({
   version: 14, name: 'T', tokens: { gap: 8, ink: '#111111' }, textStyles: { title: { ...own, size: '$gap' } }, pages: [{ id: 'canvas', name: 'Page 1', roots }],

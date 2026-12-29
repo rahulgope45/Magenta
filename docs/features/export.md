@@ -17,6 +17,7 @@
 
 ## Limits
 - Texts in an SVG stay texts, so they need their font on the other computer. The fonts that come with Magenta are not installed on this one either.
+- Upright letters have a place each in an SVG, and turned ones are a line that is turned. Japanese and Chinese marks such as ー keep their shape for lines that run down in browsers, but not in `librsvg`.
 - Brightness, contrast and gray of a photo are a filter in an SVG, and grain is a small picture that repeats. A program that knows no filters shows the photo as it was.
 - Photos in an SVG are the small copies, at most 2,000 px. A photo that is missing becomes a gray box.
 - In an SVG, a layer that blends mixes with its frame, but not through a frame that cuts off what is in it and has no fill.

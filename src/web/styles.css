@@ -146,8 +146,15 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .field [type='checkbox'] { margin: 0; accent-color: var(--accent); }
 /* As large as the text, or its box if that is larger, and `1em` more on each side. The letters stay where they are. */
 .letters { display: block; min-width: min-content; min-height: calc(100% + 2em); margin: -1em; padding: 1em; color: transparent; background-clip: text; -webkit-background-clip: text; background-repeat: no-repeat; pointer-events: none; }
+/* Its lines go from the right to the left, so what is wide there is high here. */
+[data-down] > .letters { min-width: calc(100% + 2em); min-height: min-content; }
 /* As wide as `.letters`, so that its lines break at the same words. Not hidden with `visibility`, which would come back when the text is left out of a picture. */
 .over { position: absolute; inset: -1em; min-width: min-content; padding: 1em; color: transparent; pointer-events: none; }
+[data-down] > .over { min-width: 0; min-height: min-content; }
+/* Upright letters under each other. A cell is as wide as it is high, because WebKit takes one for the other when a text hugs. */
+[data-down='upright'] { word-spacing: 0.3em; }
+.word { white-space: nowrap; }
+.cell { display: inline-flex; justify-content: center; vertical-align: top; writing-mode: horizontal-tb; width: var(--cell); height: var(--cell); margin: 0 calc((var(--line) - var(--cell)) / 2); line-height: 1em; letter-spacing: 0; white-space: pre; font-feature-settings: 'vert'; }
 /* A line of 1 px is hard to press, so what can be pressed is wider. */
 .line::before { content: ''; position: absolute; inset: -4px 0; }
 .line b { position: absolute; left: 0; right: 0; }
@@ -169,7 +176,8 @@ aside small { margin-left: 4px; color: var(--quiet); font-size: 12px; font-weigh
 .stroke { overflow: clip; }
 .stroke > div { mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .field > .swatch, .bar { background: var(--paint), conic-gradient(#ccc 25%, #fff 0 50%, #ccc 0 75%, #fff 0) 0 0 / 8px 8px; }
-.field > .swatch { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); }
+/* A gradient between two points needs the size of what it is in. */
+.field > .swatch { --w: 22px; --h: 22px; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); }
 .field > .swatch[data-empty] { background: linear-gradient(to top right, transparent 47%, #b00020 47% 53%, transparent 53%), #fff; }
 .field > .swatch[aria-expanded='true'] { border-color: var(--accent); }
 .picker { display: grid; gap: 10px; margin: 4px 0 10px; padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }

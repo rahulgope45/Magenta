@@ -146,6 +146,9 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 
 **Text:** double-click to edit in place. Clicking elsewhere or Ctrl+Enter saves, Escape cancels, Enter starts a new line. A text that could not be saved opens again with what was typed, once no other text is being edited. Letters that are selected can get [a look of their own](tokens.md#accents).
 
+**Direction** of a text, in the panel: *across*, or from top to bottom with *upright* letters under each other or *turned* letters on their side. The next line is on the left, as in Japanese, and *left* in Align is then the top. It wraps when its height is a number or fills. While it is edited in place, its letters are turned.
+- A column frame that hugs its width is one line too narrow around an upright text that fills its height and wraps. `look` reports it; give the frame or the text a width.
+
 **Delete:** Delete or Backspace removes the selected layers with everything in them. Ctrl+Z brings it back. Someone who goes through the layer list with Tab deletes the layer they are at. These keys do not delete a layer in the side panel, during a drag, or when an agent has just taken away the field that was typed in.
 
 **Side panel**
@@ -156,7 +159,7 @@ A nudge of a gap, a color or a word should not need a request to an agent.
 - Where tokens work, pick one from a list or type a value. An empty field goes back to the default, or removes a fill or stroke.
 - The swatch of a color opens the picker under it: saturation and brightness, hue, opacity, and red, green and blue. The canvas shows the color while you drag; letting go saves it as one step. Escape goes back during a drag, and closes the picker otherwise. The arrow keys work too, with Shift for larger steps. Choosing a color where a token was replaces the token there, not the token itself.
 - A fill, a stroke and the color of a text can also be a straight or round gradient, chosen in the same place. Press the bar to add a color, drag a color along it, and remove one with Delete. Two to eight colors, each of which can be a token. While it is open, its ends are on the canvas in place of the handles for resizing: drag the first or last color of a straight one, or the middle and the edge of a round one. Near a straight or diagonal line it snaps to it. A text shows its first color while it is edited in place.
-- A straight gradient goes by an angle, or by two points as parts of the box: *Goes by* in the panel changes between them, and it looks the same. Points can lie anywhere, also outside the box, so a gradient can start and end on the edges of a turned shape. An end that is dragged goes exactly there, and is straight or diagonal if it nearly is.
+- A straight gradient goes by an angle, or by two points as parts of the box: *By* in the panel changes between them, and it looks the same. Points can lie anywhere, also outside the box, so a gradient can start and end on the edges of a turned shape. An end that is dragged goes exactly there, and is straight or diagonal if it nearly is.
 - Enter or leaving the field saves, Escape restores it. A refused value stays in the field, and the message says what is allowed. It goes when the property is put right in another way, such as with a token.
 - Ctrl+Z undoes the typing first, here and in a text on the canvas. Once there is none left, it undoes the last change.
 - Closing the window or the design saves what is being typed, in a field or on the canvas. If that is refused, it stays open once and says why.

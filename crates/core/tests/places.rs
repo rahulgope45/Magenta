@@ -61,6 +61,20 @@ fn a_place_is_as_operations_have_it() {
     );
 }
 
+/// Turned letters stand on a line from top to bottom, which has no height.
+#[test]
+fn turned_letters_have_no_baseline() {
+    let (doc, mut drawing) = page();
+    let written = drawing.get_mut("title").and_then(|title| title.text.as_mut());
+    let letters = json!({ "x": 2, "y": 10, "w": 22, "h": 95 });
+    written.expect("is a text").letters = Some(serde_json::from_value(letters).expect("letters"));
+    let places = serde_json::to_value(doc.places(&[], &drawing, ROOM).expect("has places")).expect("serializes");
+    assert_eq!(
+        places["letters"]["title"],
+        json!({ "x": 26, "y": 34, "w": 22, "h": 95 })
+    );
+}
+
 #[test]
 fn only_what_was_asked_for_has_a_place() {
     let card = places(Some("card"), ROOM);

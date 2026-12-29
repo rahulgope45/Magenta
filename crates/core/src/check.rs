@@ -6,7 +6,7 @@ use crate::{
     drawing::{Area, Drawing, Rect},
     error::EditError,
     fill::{Fill, Gradient, Radial},
-    node::{Layout, Node, Surface, TextNode, TextStyle, body_size, ink, one_px},
+    node::{Direction, Layout, Node, Surface, TextNode, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
 use serde::{Deserialize, Serialize, Serializer};
@@ -419,17 +419,30 @@ impl Doc {
             }
         }
         let Some(words) = self.words(node, drawing) else { return };
-        let [left, right, _, bottom] = area.beyond(words);
-        if left.or(right).is_some() {
+        let [left, right, top, bottom] = area.beyond(words);
+        let down = matches!(node, Node::Text(text) if text.direction != Direction::Across);
+        // Its lines are too long, or there are too many of them.
+        let (long, many) = if down {
+            ([None, None, top, bottom], left)
+        } else {
+            ([left, right, None, None], bottom)
+        };
+        if long != [None; 4] {
             findings.add(Check::Overflow, node, || {
-                let sides = sides([left, right, None, None]);
-                format!("The text of \"{name}\" sticks out {sides} of its own box.")
+                format!("The text of \"{name}\" sticks out {} of its own box.", sides(long))
             });
         }
-        if bottom.is_some() {
+        if many.is_some() {
             findings.add(Check::Overflow, node, || {
-                let (needs, has) = (px(words.bottom - words.top), px(area.bottom - area.top));
-                format!("The text of \"{name}\" is {needs} px high, but its box is {has} px.")
+                let size = |rect: Rect| {
+                    px(if down {
+                        rect.right - rect.left
+                    } else {
+                        rect.bottom - rect.top
+                    })
+                };
+                let (needs, has, side) = (size(words), size(area), if down { "wide" } else { "high" });
+                format!("The text of \"{name}\" is {needs} px {side}, but its box is {has} px.")
             });
         }
     }

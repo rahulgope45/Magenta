@@ -103,7 +103,7 @@ export function FillEditor({ id, label, value, tokens, save, show, opened, room,
           <button aria-label={`${label}: remove color ${i + 1}`} title="Remove" disabled={stops.length === 2} onClick={() => remove(i)}>×</button>
         </Row>
         {fill.type === 'linear' && (
-          <Row field={{ kind: 'choice', label: 'Goes by', options: WAYS }} label={`${label} goes by`} value={WAYS[fill.from ? 1 : 0]} tokens={tokens} styles={NO_STYLES}
+          <Row field={{ kind: 'choice', label: 'By', options: WAYS }} label={`${label} goes by`} value={WAYS[fill.from ? 1 : 0]} tokens={tokens} styles={NO_STYLES}
             save={(way) => { const { w, h } = room?.() ?? { w: 1, h: 1 }; return keep((way === WAYS[1] ? pointed : angled)(fill, w || 1, h || 1)) }} show={() => {}} />
         )}
         {fill.type === 'linear' && fill.from && fill.to ? POINTS.map(([end, i, name]) => (

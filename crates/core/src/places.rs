@@ -32,7 +32,8 @@ struct Seen {
     w: Short,
     h: Short,
     /// The line under the letters of the first line.
-    baseline: Short,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    baseline: Option<Short>,
 }
 
 /// At most one decimal, and none for whole pixels.
@@ -123,7 +124,7 @@ impl Seen {
             y: Short(y + letters.y),
             w: Short(letters.w),
             h: Short(letters.h),
-            baseline: Short(y + letters.baseline),
+            baseline: letters.baseline.map(|baseline| Short(y + baseline)),
         }
     }
 }

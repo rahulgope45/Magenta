@@ -95,7 +95,7 @@ export function text(id: string, { x, y }: Point): Node {
   const size = 16, lineHeight = 1.4
   return {
     ...EVERY, id, name: 'Text', type: 'text', ...whole({ x, y: y - size * lineHeight / 2 }), w: 'hug', h: 'hug', text: '', color: '#1A1A1A',
-    font: 'Inter', size, weight: 400, lineHeight, letterSpacing: 0, italic: false, textAlign: 'left', accents: [],
+    font: 'Inter', size, weight: 400, lineHeight, letterSpacing: 0, italic: false, textAlign: 'left', direction: 'across', accents: [],
   }
 }
 

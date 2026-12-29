@@ -3,7 +3,7 @@ import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shape } from './generated/Shape.ts'
 import { head, silhouette } from './arrow.ts'
-import { pieces, type Writing } from './accents.ts'
+import { pieces, type Look, type Writing } from './accents.ts'
 import { axis, css, even } from './gradient.ts'
 import type { New } from './draw.ts'
 import { TILE } from './grain.ts'
@@ -11,6 +11,7 @@ import { adjusted } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
 import { letters, padded, resolve, type Styles, type Tokens } from './token.ts'
 import { needsSize, sized } from './sized.ts'
+import { stacked } from './upright.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
 import { isVeil, type Node, type TextNode } from './node.ts'
@@ -90,13 +91,18 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
 const family = (font: string | undefined) => `"${font} Variable", "${font}", system-ui, sans-serif`
 
 /** The words of a text, with those that look different in elements of their own. */
-const wordsOf = (tokens: Tokens, { text, accents }: TextNode, own?: CSSProperties): ReactNode => (!accents.length ? text : pieces(text, accents).map(({ words, look }, i) => (!look ? words : (
-  <span key={i} style={{
-    // Another font has another height, which would push the lines apart.
-    ...(look.font && { fontFamily: family(look.font), lineHeight: 0 }), fontWeight: look.weight, color: resolve(tokens, look.color) as string | undefined,
+const wordsOf = (tokens: Tokens, { text, accents, direction }: TextNode, own?: CSSProperties): ReactNode => {
+  const styled = (look: Look | undefined): CSSProperties | undefined => look && {
+    ...(look.font && { fontFamily: family(look.font) }), fontWeight: look.weight, color: resolve(tokens, look.color) as string | undefined,
     ...(look.italic !== undefined && { fontStyle: look.italic ? 'italic' : 'normal' }), ...(look.color && own),
-  }}>{words}</span>
-))))
+  }
+  if (direction === 'upright') {
+    return stacked(text, accents).map((group, i) => (group[0]!.space ? group[0]!.words : <span key={i} className="word">{group.map(({ words, look }, j) => <span key={j} className="cell" style={styled(look)}>{words}</span>)}</span>))
+  }
+  if (!accents.length) return text
+  // Another font has another height, which would push the lines apart.
+  return pieces(text, accents).map(({ words, look }, i) => (look ? <span key={i} style={{ ...styled(look), ...(look.font && { lineHeight: 0 }) }}>{words}</span> : words))
+}
 
 /** A gradient for the path of a vector. The box is that of the vector, so it looks as it does in CSS. */
 function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: string; fill: Fill | undefined; box: number[]; tokens: Tokens }) {
@@ -142,13 +148,16 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const mixed = (layer: ReactNode, more: CSSProperties = {}) => (blend ? <div style={{ ...place, ...more, display: 'grid', mixBlendMode: blend, pointerEvents: 'none' }}>{layer}</div> : layer)
 
   if (node.type === 'text') {
-    const { font, size, weight, lineHeight, letterSpacing, italic } = letters(styles, node)
+    const { font, size, weight, lineHeight, letterSpacing, italic } = letters(styles, node), down = node.direction !== 'across'
     Object.assign(style, {
       fontFamily: family(font),
       color: resolve(tokens, typeof node.color === 'object' ? node.color.stops[0]!.color : node.color),
       fontSize: resolve(tokens, size),
       fontWeight: weight, lineHeight, ...(letterSpacing && { letterSpacing: `${letterSpacing}em` }), ...(italic && { fontStyle: 'italic' }), textAlign: node.textAlign,
-      whiteSpace: node.w === 'hug' ? 'pre' : 'pre-wrap',
+      whiteSpace: (down ? node.h : node.w) === 'hug' ? 'pre' : 'pre-wrap',
+      // A field can only have its letters turned, so upright ones are too while they are edited.
+      ...(down && { writingMode: 'vertical-rl', textOrientation: 'sideways' }),
+      ...(node.direction === 'upright' && { '--cell': `${1 + (letterSpacing ?? 0)}em`, '--line': `${lineHeight}em` }),
     })
     const edit = use(Editing)
     if (edit?.id === node.id) return <TextField node={node} style={{ ...style, ...place }} edit={edit} />
@@ -161,7 +170,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       </>
     ) : wordsOf(tokens, node)
     // Drawn anew when only a color in it changes. WebKit would leave the ends of slanted letters, which stick out of their word.
-    return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} {...measured} data-text="" style={style}>{words}</div>)
+    return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} {...measured} data-text="" data-down={down ? node.direction : undefined} style={style}>{words}</div>)
   }
   if (node.type === 'vector') {
     const [, , vw, vh] = node.viewBox

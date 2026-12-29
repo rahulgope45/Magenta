@@ -437,6 +437,11 @@
         "letterSpacing": { "$ref": "#/$defs/letterSpacing", "default": 0 },
         "italic": { "type": "boolean", "default": false },
         "textAlign": { "enum": ["left", "center", "right"], "default": "left" },
+        "direction": {
+          "enum": ["across", "upright", "turned"],
+          "default": "across",
+          "description": "upright and turned run from top to bottom, the next line on the left; the letters of turned lie on their side. Then a number or fill for h wraps the text, and left in textAlign is the top."
+        },
         "accents": {
           "type": "array",
           "maxItems": 50,

@@ -134,6 +134,52 @@ fn a_text_that_needs_more_room_than_its_box_is_found() {
     );
 }
 
+/// Its lines are measured from the top, and the first one is on the right.
+#[test]
+fn a_text_that_runs_down_needs_room_to_the_left() {
+    let letters = json!({ "h": 100, "w": 48, "size": 16, "lineHeight": 1.5 });
+    let of = |direction: &str, w: f64, y: f64, h: f64, lines: u32| {
+        let mut letters = letters.clone();
+        letters["direction"] = json!(direction);
+        found_in(
+            vec![text("t", None, letters)],
+            json!({ "t": [200, 0, w, 100] }),
+            json!({ "t": [y, h, lines, false] }),
+        )
+    };
+    for direction in ["upright", "turned"] {
+        assert_eq!(of(direction, 48.0, 0.0, 100.0, 2), NOTHING);
+        assert_eq!(
+            of(direction, 40.0, 0.0, 100.0, 2),
+            [r#"overflow t: The text of "t" is 48 px wide, but its box is 40 px."#]
+        );
+        assert_eq!(
+            of(direction, 48.0, 0.0, 130.0, 1),
+            [r#"overflow t: The text of "t" sticks out 30 px at the bottom of its own box."#]
+        );
+    }
+}
+
+/// The words of a text that runs down are a narrow strip, not as wide as they are long.
+#[test]
+fn a_text_that_runs_down_only_covers_its_own_strip() {
+    let ops = vec![
+        frame("page", None, json!({ "fill": "#FFFFFF" })),
+        text(
+            "side",
+            Some("page"),
+            json!({ "size": 20, "lineHeight": 1, "direction": "upright", "w": 100, "h": 300 }),
+        ),
+        text("next", Some("page"), json!({ "size": 20, "lineHeight": 1 })),
+    ];
+    let boxes = json!({ "page": [0, 0, 400, 400], "side": [0, 0, 100, 300], "next": [20, 100, 50, 20] });
+    let lines = json!({ "side": [0, 300, 1, false], "next": [20, 50, 1, false] });
+    assert_eq!(
+        found(&check(&build(&json!({}), ops), None, &drawn(boxes, lines))),
+        NOTHING
+    );
+}
+
 #[test]
 fn nodes_that_partly_cover_each_other_are_found() {
     let ops = |a: &str, b: &str| {

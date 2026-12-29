@@ -9,7 +9,7 @@ const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, b
 const frame = (more: Partial<FrameNode> = {}): Node => ({
   ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, glass: 0, grain: 0, grainSize: 1, shadows: [], children: [], ...more,
 })
-const text: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false, textAlign: 'left', accents: [] }
+const text: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false, textAlign: 'left', direction: 'across', accents: [] }
 const vector: Node = { ...base, type: 'vector', strokeWidth: 1, viewBox: [0, 0, 24, 24], path: 'M0 0', fillRule: 'nonzero', strokeCap: 'butt' }
 const shape = (kind: 'rectangle' | 'ellipse'): Node => ({ ...base, type: 'shape', w: 100, h: 100, kind, strokeWidth: 1, radius: 0, grain: 0, grainSize: 1, shadows: [] })
 const { h: _, ...flat } = base
@@ -66,7 +66,7 @@ test('what holds nothing cannot hug', () => {
 })
 
 test('a text with a style has no letters of its own to change', () => {
-  const letters = ['font', 'size', 'weight', 'lineHeight', 'letterSpacing', 'italic'], styled: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', style: 'body', textAlign: 'left', accents: [] }
+  const letters = ['font', 'size', 'weight', 'lineHeight', 'letterSpacing', 'italic'], styled: Node = { ...base, type: 'text', text: 'Hi', color: '#1A1A1A', style: 'body', textAlign: 'left', direction: 'across', accents: [] }
   assert.deepEqual(letters.filter((key) => !keys(text).includes(key)), [])
   assert.deepEqual(letters.filter((key) => keys(styled).includes(key)), [])
   for (const node of [text, styled]) assert.deepEqual(['color', 'style', 'textAlign'].filter((key) => !keys(node).includes(key)), [])

@@ -6,6 +6,6 @@
  */
 export type Letters = { x: number, y: number, w: number, h: number, 
 /**
- * Where the letters of the first line stand.
+ * Where the letters of the first line stand, but not for letters on their side.
  */
-baseline: number, };
+baseline?: number, };
