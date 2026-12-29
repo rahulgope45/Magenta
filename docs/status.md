@@ -31,6 +31,7 @@ Update this when a stage or feature changes state.
 | 10J Flatpak and AppImage | Built: [results](decisions.md#40-flatpak-and-appimage-2026-12-28), a real Fedora is still to try, [plan](plans/10j-flatpak.md) |
 | 10K Layout: padding by side, free layers, tokens for places and sizes | Built: [results](decisions.md#42-layout-padding-by-side-free-layers-tokens-for-places-2026-12-29), the user still tries it |
 | 10L What `look` tells an agent: where layers are, fewer false findings, several parts | Built: [results](decisions.md#43-what-look-tells-an-agent-2026-12-29), the user still tries it |
+| 10M A layer is created with what is in it, and ids are made from names | Built: [results](decisions.md#44-a-layer-with-what-is-in-it-2026-12-29), the user still tries it |
 | 11 Components (was 8B) | Planned |
 | 12 Export and install | Started: Magenta installs into the app menu of this computer, exports (10D), and has packages (10H) |
 

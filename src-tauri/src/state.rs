@@ -1,7 +1,7 @@
 //! What the app holds in memory: the designs folder and the open design. Knows nothing about windows.
 
 use magenta_agent::Request;
-use magenta_core::{Doc, EditError, Id, Outline, Page, Part};
+use magenta_core::{Doc, EditError, Id, Outline, Page, Part, count_ops, name_layers};
 use magenta_store::{DesignInfo, DesignName, Folder, Session, StoreError};
 use serde::Serialize;
 use serde_json::Value;
@@ -21,6 +21,9 @@ const MAX_SELECTED: usize = 600;
 
 /// The most operations an agent can send at once: enough for a whole screen, and small enough to answer quickly.
 const MAX_OPS: usize = 500;
+
+/// How many characters of an answer give the ids of new layers. That is about a hundred.
+const MAX_NEW_IDS: usize = 1_500;
 
 /// The most designs an agent hears of. With names of any length, they fit in one answer.
 const MAX_DESIGNS: usize = 150;
@@ -452,10 +455,14 @@ impl State {
             Request::Edit { design, .. } | Request::Undo { design } if design != name.as_str() => {
                 Err(another_is_open(&design, &name))
             }
-            Request::Edit { ops, .. } => {
-                if let Some(count) = ops.as_array().map(Vec::len).filter(|count| *count > MAX_OPS) {
-                    return Err(format!("Send at most {MAX_OPS} operations per batch; got {count}"));
+            Request::Edit { mut ops, .. } => {
+                let count = count_ops(&ops);
+                if count > MAX_OPS {
+                    return Err(format!(
+                        "Send at most {MAX_OPS} operations per batch, counting each new node; got {count}"
+                    ));
                 }
+                let made = new_ids(&name_layers(session.doc(), &mut ops));
                 self.edit(ops)?;
                 let doc = self.session.as_ref().ok_or(NO_DESIGN)?.doc();
                 let count = doc.node_count();
@@ -467,7 +474,7 @@ impl State {
                     }
                     _ => String::new(),
                 };
-                Ok(format!("Saved. \"{name}\" has {count} {nodes}.{open}"))
+                Ok(format!("Saved. \"{name}\" has {count} {nodes}.{open}{made}"))
             }
             Request::Open { design, create: false } if design == name.as_str() => {
                 Ok(format!("\"{name}\" is open already."))
@@ -556,6 +563,25 @@ fn another_is_open(design: &str, name: &DesignName) -> String {
 
 fn message(error: StoreError) -> String {
     error.to_string()
+}
+
+/// Says which ids the app made, in the order of the layers, as far as there is room.
+fn new_ids(ids: &[Id]) -> String {
+    let mut length = 0;
+    let fits = ids.iter().take_while(|id| {
+        length += id.as_str().len() + 2;
+        length <= MAX_NEW_IDS
+    });
+    let shown: Vec<_> = fits.map(Id::as_str).collect();
+    let more = match ids.len() - shown.len() {
+        0 => String::new(),
+        more => format!(" and {more} more, which read_design gives"),
+    };
+    if ids.is_empty() {
+        String::new()
+    } else {
+        format!(" New ids, in the order of the nodes: {}{more}.", shown.join(", "))
+    }
 }
 
 /// With what to do about a name that is wrong.
@@ -1041,6 +1067,29 @@ mod tests {
             Ok("Saved. \"Brand\" has 1 node.".to_owned())
         );
         assert!(state.revision() > before, "the window is told");
+        let row = json!([{ "op": "create", "node": { "name": "A", "type": "frame", "children": [{ "name": "Total", "type": "text", "text": "T" }] } }]);
+        assert_eq!(
+            state.answer(agent_edit("Brand", row)),
+            Ok("Saved. \"Brand\" has 3 nodes. New ids, in the order of the nodes: a-2, total.".to_owned())
+        );
+        let texts = vec![json!({ "name": "Some long name", "type": "text", "text": "T" }); 499];
+        let many = |children: &[serde_json::Value]| json!([{ "op": "create", "node": { "id": "many", "name": "M", "type": "frame", "children": children } }]);
+        let answer = state.answer(agent_edit("Brand", many(&texts))).expect("500 fit");
+        assert!(
+            answer.len() < 1_700
+                && answer.contains("some-long-name-2, ")
+                && answer.ends_with(" more, which read_design gives."),
+            "{answer}"
+        );
+        state.undo().expect("undoes");
+        let one_too_many = vec![texts[0].clone(); 500];
+        assert!(
+            state
+                .answer(agent_edit("Brand", many(&one_too_many)))
+                .expect_err("too many")
+                .ends_with("got 501")
+        );
+        state.undo().expect("undoes");
         let text = state.answer(read(None)).expect("reads");
         assert_eq!(
             text,
@@ -1131,7 +1180,7 @@ mod tests {
         };
         assert_eq!(
             state.answer(agent_edit("Brand", ops(501))),
-            Err("Send at most 500 operations per batch; got 501".to_owned())
+            Err("Send at most 500 operations per batch, counting each new node; got 501".to_owned())
         );
         state.answer(agent_edit("Brand", ops(500))).expect("fits");
         state.undo().expect("undoes");

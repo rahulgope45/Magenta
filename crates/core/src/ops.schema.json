@@ -6,21 +6,12 @@
     "anyOf": [
       {
         "type": "object",
-        "description": "Adds a node. Create a frame first, then its children with parent.",
+        "description": "Adds a node, with the nodes in it as its children. Without an id it gets one from its name, and the answer gives it.",
         "properties": {
           "op": { "const": "create" },
           "parent": { "$ref": "#/$defs/parent" },
           "index": { "$ref": "#/$defs/index" },
-          "node": {
-            "anyOf": [
-              { "$ref": "#/$defs/frame" },
-              { "$ref": "#/$defs/group" },
-              { "$ref": "#/$defs/shape" },
-              { "$ref": "#/$defs/line" },
-              { "$ref": "#/$defs/text" },
-              { "$ref": "#/$defs/vector" }
-            ]
-          }
+          "node": { "$ref": "#/$defs/node" }
         },
         "required": ["op", "node"],
         "additionalProperties": false
@@ -106,6 +97,17 @@
   },
   "$defs": {
     "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "node": {
+      "anyOf": [
+        { "$ref": "#/$defs/frame" },
+        { "$ref": "#/$defs/group" },
+        { "$ref": "#/$defs/shape" },
+        { "$ref": "#/$defs/line" },
+        { "$ref": "#/$defs/text" },
+        { "$ref": "#/$defs/vector" }
+      ]
+    },
+    "children": { "type": "array", "items": { "$ref": "#/$defs/node" } },
     "parent": { "type": ["string", "null"], "description": "The id of a frame, group or page. Null is the top level of the open page." },
     "index": {
       "type": "integer",
@@ -301,9 +303,10 @@
           "default": 0,
           "description": "Blurs what is behind the frame, in pixels. Needs a fill that is partly transparent, or none. Does nothing with a blend, its own or of a frame around it."
         },
-        "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] }
+        "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] },
+        "children": { "$ref": "#/$defs/children", "default": [] }
       },
-      "required": ["id", "type", "name"],
+      "required": ["type", "name"],
       "additionalProperties": false
     },
     "group": {
@@ -322,9 +325,10 @@
         "opacity": { "$ref": "#/$defs/opacity", "default": 1 },
         "blur": { "$ref": "#/$defs/blur", "default": 0 },
         "blend": { "$ref": "#/$defs/blend", "default": "normal" },
-        "rotation": { "type": "number", "default": 0 }
+        "rotation": { "type": "number", "default": 0 },
+        "children": { "$ref": "#/$defs/children", "default": [] }
       },
-      "required": ["id", "type", "name", "w", "h"],
+      "required": ["type", "name", "w", "h"],
       "additionalProperties": false
     },
     "shape": {
@@ -351,7 +355,7 @@
         "radius": { "$ref": "#/$defs/measure", "default": 0 },
         "shadows": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/shadow" }, "default": [] }
       },
-      "required": ["id", "type", "name"],
+      "required": ["type", "name"],
       "additionalProperties": false
     },
     "line": {
@@ -375,7 +379,7 @@
         "start": { "enum": ["none", "arrow"], "default": "none" },
         "end": { "enum": ["none", "arrow"], "default": "none" }
       },
-      "required": ["id", "type", "name"],
+      "required": ["type", "name"],
       "additionalProperties": false
     },
     "text": {
@@ -420,7 +424,7 @@
           "items": { "$ref": "#/$defs/accent" }
         }
       },
-      "required": ["id", "type", "name", "text"],
+      "required": ["type", "name", "text"],
       "additionalProperties": false
     },
     "vector": {
@@ -454,7 +458,7 @@
         "path": { "type": "string", "description": "SVG path data." },
         "fillRule": { "enum": ["nonzero", "evenodd"], "default": "nonzero" }
       },
-      "required": ["id", "type", "name", "viewBox", "path"],
+      "required": ["type", "name", "viewBox", "path"],
       "additionalProperties": false
     }
   }

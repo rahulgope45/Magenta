@@ -4,7 +4,7 @@
 
 use crate::{commands::with, export::in_flatpak, state::State};
 use gdk_pixbuf::Pixbuf;
-use magenta_core::is_picture_name;
+use magenta_core::{is_picture_name, new_layers};
 use magenta_store::{Pictures, read_picture};
 use serde_json::Value;
 use std::{
@@ -60,23 +60,15 @@ pub fn shrink(file: &Path) -> Result<Vec<u8>, String> {
 pub fn keep_named(pictures: &Pictures, ops: &mut Value) -> Result<(), String> {
     // One photo is often in many frames, and each can be 50 MB.
     let mut kept: HashMap<String, String> = HashMap::new();
-    for (i, op) in ops.as_array_mut().into_iter().flatten().enumerate() {
-        let Some(name) = op.get("op").and_then(Value::as_str).map(str::to_owned) else {
-            continue;
-        };
-        let place = if name == "create" {
-            "/node/picture/file"
-        } else {
-            "/props/picture/file"
-        };
-        let Some(Value::String(file)) = op.pointer_mut(place) else {
-            continue;
+    let mut keep = |place: &str, picture: Option<&mut Value>| {
+        let Some(Value::String(file)) = picture.and_then(|picture| picture.get_mut("file")) else {
+            return Ok(());
         };
         if let Some(short) = kept.get(file) {
             file.clone_from(short);
-            continue;
+            return Ok(());
         }
-        let refused = |reason: String| format!("Operation {i} ({name}): picture.file: {reason}");
+        let refused = |reason: String| format!("Operation {place}picture.file: {reason}");
         if Path::new(file).is_absolute() {
             let short = keep_file(pictures, Path::new(file)).map_err(refused)?;
             kept.insert(mem::replace(file, short.clone()), short);
@@ -85,6 +77,22 @@ pub fn keep_named(pictures: &Pictures, ops: &mut Value) -> Result<(), String> {
                 "There is no picture called \"{file}\" yet. Use the whole path of the file."
             )));
         }
+        Ok(())
+    };
+    new_layers(ops, |i, place, layer| {
+        // The node of the operation itself needs no place.
+        let place = if place == "node" {
+            String::new()
+        } else {
+            format!("{place}: ")
+        };
+        keep(&format!("{i} (create): {place}"), layer.get_mut("picture"))
+    })?;
+    for (i, op) in ops.as_array_mut().into_iter().flatten().enumerate() {
+        let Some(name) = op.get("op").and_then(Value::as_str).map(str::to_owned) else {
+            continue;
+        };
+        keep(&format!("{i} ({name}): "), op.pointer_mut("/props/picture"))?;
     }
     Ok(())
 }
@@ -282,6 +290,15 @@ mod tests {
         let once = ops.clone();
         keep_named(&pictures, &mut ops).expect("short names stay");
         assert_eq!(ops, once);
+        let deep = |file: &str| json!([{ "op": "create", "node": { "children": [{}, { "children": [{ "picture": { "file": file } }] }] } }]);
+        let mut ops = deep(&beach);
+        keep_named(&pictures, &mut ops).expect("keeps");
+        assert_eq!(ops, deep("My beach.jpg"));
+        let gone = keep_named(&pictures, &mut deep("a.jpg")).expect_err("refused");
+        assert!(
+            gone.starts_with("Operation 0 (create): node.children[1].children[0]: picture.file: There is no"),
+            "{gone}"
+        );
     }
 
     #[test]

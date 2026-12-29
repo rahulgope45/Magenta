@@ -2,7 +2,7 @@
 import type { Node } from "./Node.ts";
 
 /**
- * Adds a node. Its children come after it, in operations of their own.
+ * Adds a node, with what is in it. More can come after it, in operations of their own.
  */
 export type Create = { 
 /**
