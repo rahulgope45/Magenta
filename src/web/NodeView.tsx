@@ -12,7 +12,7 @@ import { boxShadow, needsBox } from './shadow.ts'
 import { letters, padded, resolve, type Styles, type Tokens } from './token.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
-import type { Node, TextNode } from './node.ts'
+import { isVeil, type Node, type TextNode } from './node.ts'
 
 type Layout = 'none' | 'row' | 'column'
 type Size = number | 'hug' | 'fill'
@@ -204,6 +204,8 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     </>
   )
   // CSS blurs an element before it cuts it, which leaves hard edges. So what is cut is in a box that is blurred.
-  if (shape && node.blur && !node.glass) return mixed(<div {...own} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto' }}>{content}</div></div>)
-  return mixed(<div {...own} data-glass={node.glass || undefined} style={{ ...style, ...inside }}>{content}</div>)
+  // Grain over a whole screen would else catch every press that is meant for what is seen through it.
+  const presses: CSSProperties = isVeil(node) ? { pointerEvents: 'none' } : {}
+  if (shape && node.blur && !node.glass) return mixed(<div {...own} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto', ...presses }}>{content}</div></div>)
+  return mixed(<div {...own} data-glass={node.glass || undefined} style={{ ...style, ...inside, ...presses }}>{content}</div>)
 })

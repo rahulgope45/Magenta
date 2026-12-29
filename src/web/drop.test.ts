@@ -101,6 +101,13 @@ test('what is drawn on a background goes into the frame that has it', () => {
   const tree = grow(doc(['hero', 'page'], frame('hero', ['photo', 'title', 'card'], { layout: 'column' }), photo('photo'), node('title'), frame('card', []), frame('page', [])))
   assert.deepEqual(['photo', 'title', 'card', 'hero', 'page', null].map((id) => holder(tree, id)), ['hero', 'hero', 'card', 'hero', 'page', null])
 })
+test('an empty frame with only grain takes nothing, whatever its size and place', () => {
+  const veil = { w: 1440, h: 4000, x: 3, grain: 0.15, glass: 0, shadows: [] }
+  const on = (more: object) => grow(doc(['page', 'top'], frame('page', ['card', 'veil']), node('card'), frame('veil', [], { ...veil, ...more }), frame('top', [], { ...veil, ...more })))
+  const goes = (tree: ReturnType<typeof on>) => ['veil', 'top'].flatMap((id) => [holder(tree, id), taker(tree, id, ['card'], 'page', (id) => (id === 'card' ? 1 : 100))])
+  assert.deepEqual(goes(on({})), ['page', 'page', null, null])
+  assert.deepEqual(goes(on({ grain: 0 })), ['veil', 'veil', 'top', 'top'], 'an empty box')
+})
 test('a frame that is as large as the one around it, but not in the same place, is no background', () => {
   for (const more of [{ x: 200 }, { y: -5 }, { rotation: 10 }]) {
     const tree = grow(doc(['page'], frame('page', ['panel', 'a']), frame('panel', [], { w: 'fill', h: 'fill', ...more }), node('a')))

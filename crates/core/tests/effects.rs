@@ -506,6 +506,39 @@ fn contrast_under_and_over_grain() {
 }
 
 #[test]
+fn grain_inside_another_layer_counts_as_far_as_it_reaches() {
+    let everywhere = [0.0, 0.0, 800.0, 300.0];
+    let card = || ("frame", json!({ "fill": "#FFFFFF" }));
+    let on = |holder: (&'static str, Value), veil: Value, area: [f64; 4], is_over: bool| {
+        let text = ("text", "t", Some("page"), json!({ "color": "#767676" }));
+        let mut nodes = vec![
+            ("frame", "page", None, json!({ "fill": "#FFFFFF" })),
+            (holder.0, "holder", Some("page"), holder.1),
+            ("frame", "veil", Some("holder"), veil),
+        ];
+        nodes.insert(if is_over { 1 } else { 3 }, text);
+        let doc = design(&nodes).expect("applies");
+        let boxes = [
+            ("page", everywhere),
+            ("holder", everywhere),
+            ("veil", area),
+            ("t", [250.0, 100.0, 80.0, 22.4]),
+        ];
+        found(&doc, &drawn(&doc, &boxes, false)).1 == json!(["t"])
+    };
+    let grain = || json!({ "grain": 0.5 });
+    let group = || ("group", json!({ "w": 800, "h": 300 }));
+    assert!(on(group(), grain(), everywhere, true), "in a group over the words");
+    assert!(on(group(), grain(), everywhere, false), "in a group behind them");
+    assert!(on(card(), grain(), everywhere, false), "in a card behind them");
+    let beside = [600.0, 0.0, 200.0, 300.0];
+    assert!(!on(card(), grain(), beside, false), "beside the words");
+    let gone = json!({ "grain": 0.5, "opacity": 0 });
+    assert!(!on(group(), gone, everywhere, true), "nobody sees it");
+    assert!(!on(group(), json!({}), everywhere, true), "without grain");
+}
+
+#[test]
 fn glass_without_a_fill_spreads_colors_under_a_text_next_to_it() {
     let judged = |glass: u32| {
         let doc = design(&[

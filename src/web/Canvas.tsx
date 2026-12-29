@@ -20,11 +20,11 @@ import { gatheredInLine, isEmpty, joined, outermost, toggled, touched } from './
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
 import { drawn, LOOKS, usable, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
-import { cut, isVeil, panned, zoomed, type Spot } from './picture.ts'
+import { cut, panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
 import { ids as taken, inOrder, isSlow, layoutAround, overlay, placeAmong, turn, type Preview, type Tree } from './tree.ts'
 import { fitting, next as nextSize, TOOLS, zoomedTo, type Lens, type Zoom } from './zoom.ts'
-import { kept, type GroupNode, type Node, type Saved } from './node.ts'
+import { isVeil, kept, type GroupNode, type Node, type Saved } from './node.ts'
 
 const START: Lens = { x: 48, y: 48, zoom: 1 }
 /** How long after its last move the canvas counts as still, in milliseconds. */
@@ -305,9 +305,9 @@ export function Canvas(props: Props) {
   }
   const spot: View['spot'] = (at, many) => {
     const { shown, selected } = now.current, box = canvas.current!.getBoundingClientRect(), v = view.current
-    const point = at ?? middle({ x: box.x, y: box.y, w: box.width, h: box.height }), veil = (id: string | null) => isVeil(shown.branches.get(id ?? '')?.node)
-    // Grain over a whole screen hides no box from the user, so it is in nobody's way here either.
-    const under = document.elementsFromPoint(point.x, point.y).find((el) => !veil(idOf(el))) ?? null, chosen = veil(selected) ? null : selected
+    const point = at ?? middle({ x: box.x, y: box.y, w: box.width, h: box.height }), under = document.elementFromPoint(point.x, point.y)
+    // Grain that is selected in the list takes no photo. What it lies in does.
+    const chosen = selected && isVeil(shown.branches.get(selected)?.node) ? shown.parents.get(selected) ?? null : selected
     if (!canvas.current!.contains(under)) return null
     let id = frameAt(!at || under!.closest(KNOBS) ? chosen ?? idOf(under) : idOf(under))
     const { node, children } = shown.branches.get(id ?? '') ?? {}, outer = id ? shown.parents.get(id) ?? null : null

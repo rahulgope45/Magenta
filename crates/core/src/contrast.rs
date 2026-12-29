@@ -263,7 +263,7 @@ fn contrast_of<'doc>(
         grainy = grainy
             || layers.touching(parent.map(Node::id), usize::MAX, words).any(|near| {
                 let at = layers.places[near].1;
-                doc.nodes[near].has_grain() && (at > place || at < place && !hidden)
+                (at > place || at < place && !hidden) && lays_grain(doc, near, words, layers, drawing)
             });
         if !hidden {
             // The boxes in a tilted frame are larger than what is in them, so one can have words in it that are beside it.
@@ -330,6 +330,19 @@ fn contrast_of<'doc>(
         _ if fine == pairs.len() && !grainy && (lighter == 0 || lighter == pairs.len()) => Contrast::Fine,
         _ => Contrast::Unclear,
     }
+}
+
+/// Whether a node or something in it has grain where the words are.
+fn lays_grain<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'doc>, drawing: &Drawing) -> bool {
+    let node = &*doc.nodes[id];
+    // What is in a soft frame is soft too, and reaches further.
+    let near = words.blurred(node.blur());
+    let own = || {
+        doc.painted(node, drawing)
+            .is_some_and(|area| area.overlap(near).is_some())
+    };
+    let mut inside = layers.touching(Some(id), usize::MAX, near);
+    node.has_grain() && own() || inside.any(|child| lays_grain(doc, child, near, layers, drawing))
 }
 
 /// Large words need less, as WCAG 2 says.

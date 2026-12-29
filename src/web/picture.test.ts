@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { address, adjusted, cut, fit, isVeil, panned, photoOps, zoomed, type Spot } from './picture.ts'
+import { address, adjusted, cut, fit, panned, photoOps, zoomed, type Spot } from './picture.ts'
 import { grow } from './tree.ts'
 import type { Node } from './node.ts'
 
@@ -26,12 +26,6 @@ test('an address asks for nothing that Rust would refuse, such as what is being 
 test('cropping changes the part that shows, and keeps what someone else changed meanwhile', () => {
   const saved = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1, brightness: 1.2, contrast: 1, grayscale: 1 }
   assert.deepEqual(cut(saved, { ...saved, x: 0, y: 1, zoom: 2, brightness: 1, grayscale: 0 }), { ...saved, x: 0, y: 1, zoom: 2 })
-})
-test('an empty frame with only grain is no place for a photo', () => {
-  const veil = { id: 'v', name: 'v', type: 'frame', grain: 0.2, glass: 0, shadows: [], children: [] }, is = (more: object) => isVeil({ ...veil, ...more } as unknown as Node)
-  assert.ok(is({}))
-  assert.ok(!is({ grain: 0 }), 'an empty box')
-  for (const more of [{ fill: '#ffffff' }, { stroke: '#ffffff' }, { picture: { file: 'a.jpg' } }, { glass: 10 }, { shadows: [{}] }, { children: ['a'] }, { type: 'shape' }]) assert.ok(!is(more), JSON.stringify(more))
 })
 
 test('a photo keeps its shape and is no larger than there is room for', () => {

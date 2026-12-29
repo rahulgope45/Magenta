@@ -1,7 +1,6 @@
 import { freeId } from './draw.ts'
 import type { Op } from './generated/Op.ts'
 import type { Picture } from './generated/Picture.ts'
-import type { Node } from './node.ts'
 import type { Tree } from './tree.ts'
 
 /** Where the window gets a picture from, at most 2,000 px large. src-tauri/src/pictures.rs answers it. */
@@ -18,10 +17,6 @@ const USUAL = [['brightness', 1, 4], ['contrast', 1, 4], ['grayscale', 0, 1]] as
 
 /** The picture that is saved after cropping it: only the part that shows is new. */
 export const cut = (saved: Picture, { x, y, zoom }: Picture): Picture => ({ ...saved, x, y, zoom })
-
-/** An empty frame that only lays grain over what is behind it, so that a photo is not meant for it. */
-export const isVeil = (node: Node | undefined): boolean =>
-  node?.type === 'frame' && node.grain > 0 && !node.children.length && !node.fill && !node.stroke && !node.picture && !node.glass && !node.shadows.length
 
 type Size = { w: number; h: number }
 /** A picture that is kept, and how large it is. */
