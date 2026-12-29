@@ -59,8 +59,10 @@ pub fn count_ops(ops: &Value) -> usize {
 /// They are different from all others in the design and in these operations.
 pub fn name_layers(doc: &Doc, ops: &mut Value) -> Vec<Id> {
     let id_of = |json: &Map<String, Value>| json.get("id").and_then(Value::as_str).map(str::to_owned);
-    let pages = ops.as_array().into_iter().flatten().filter_map(Value::as_object);
-    let mut taken: HashSet<String> = pages.filter_map(id_of).collect();
+    // Only a page is new by its id. In an update, a move or a delete, it can mean a layer that gets its id here.
+    let new_pages = ops.as_array().into_iter().flatten().filter_map(Value::as_object);
+    let new_pages = new_pages.filter(|op| op.get("op").and_then(Value::as_str) == Some("set_page"));
+    let mut taken: HashSet<String> = new_pages.filter_map(id_of).collect();
     let mut made = Vec::new();
     let Ok(()) = new_layers(ops, |_, _, layer| {
         taken.extend(id_of(layer));

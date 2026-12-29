@@ -184,3 +184,20 @@ fn every_new_layer_counts() {
     assert_eq!(count_ops(&ops), 5);
     assert_eq!((count_ops(&json!([])), count_ops(&json!("nope"))), (0, 0));
 }
+
+#[test]
+fn an_operation_finds_a_layer_of_the_same_call_by_the_id_that_its_name_gives() {
+    let text = json!({ "name": "Title", "type": "text", "text": "T" });
+    let ops = json!([
+        { "op": "create", "node": { "name": "Card", "type": "frame", "children": [text] } },
+        { "op": "update", "id": "title", "props": { "text": "New" } },
+        { "op": "create", "node": { "name": "Side", "type": "frame" } },
+        { "op": "move", "id": "title", "parent": "side" },
+        { "op": "delete", "id": "card" },
+    ]);
+    let (made, ops) = named(&empty(), ops);
+    assert_eq!(made, ["card", "title", "side"]);
+    let doc = json_of(&run(&empty(), ops).expect("applies"));
+    assert_eq!(doc["nodes"]["side"]["children"], json!(["title"]));
+    assert_eq!(doc["nodes"]["title"]["text"], "New");
+}
