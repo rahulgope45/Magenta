@@ -1,6 +1,11 @@
 //! What the window measured of a drawn design, and the part of it that a picture shows.
 
-use crate::{doc::Doc, error::EditError, node::Node, value::Id};
+use crate::{
+    doc::Doc,
+    error::EditError,
+    node::{Direction, Node},
+    value::Id,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -50,7 +55,8 @@ pub struct Drawn {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Written {
-    /// From the first word on the left to the last on the right.
+    /// From the first word on the left to the last on the right. In a text that runs down, from the one at the top to the
+    /// one at the bottom: how far down that starts, and how long it is.
     pub x: f64,
     pub w: f64,
     pub lines: u32,
@@ -76,8 +82,10 @@ pub struct Letters {
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    /// Where the letters of the first line stand.
-    pub baseline: f64,
+    /// Where the letters of the first line stand, but not for letters on their side.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub baseline: Option<f64>,
 }
 
 /// The part of the design that a picture shows, and how much larger than the design it is.
@@ -354,8 +362,12 @@ impl Doc {
             return self.area(&text.id, drawing);
         }
         let letters = self.letters(text);
-        let height = f64::from(written.lines) * self.measure(&letters.size) * letters.line_height.get();
-        Some(Rect::new(written.x, drawn.y, written.w, height))
+        let thick = f64::from(written.lines) * self.measure(&letters.size) * letters.line_height.get();
+        Some(match text.direction {
+            Direction::Across => Rect::new(written.x, drawn.y, written.w, thick),
+            // The first line is on the right.
+            Direction::Upright | Direction::Turned => Rect::new(drawn.x + drawn.w - thick, written.x, thick, written.w),
+        })
     }
 
     /// Where a node paints: only the words of a text, because the rest of its box is empty.

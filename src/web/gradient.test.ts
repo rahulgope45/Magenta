@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Gradient } from './generated/Gradient.ts'
-import { add, aim, css, drop, ends, even, line, shift, turnInto } from './gradient.ts'
+import type { Linear } from './generated/Linear.ts'
+import type { Node } from './node.ts'
+import { add, aim, angled, area, axis, css, drop, ends, even, line, pointed, shift, turnInto } from './gradient.ts'
 
 const tokens = { brand: '#D6006C' }
 const stops = [{ at: 0, color: '$brand' }, { at: 1, color: '#FFFFFF00' }]
@@ -115,4 +117,82 @@ test('a vector mixes colors as CSS does', () => {
 test('a color that was refused does not stop the panel', () => {
   assert.equal(css(tokens, null as unknown as undefined), undefined)
   assert.equal(add(tokens, [{ at: 0, color: '#f' }, { at: 1, color: '#FFFFFF' }], 0.5)[0].length, 3)
+})
+
+const across: Gradient = { type: 'linear', from: [0.25, 0], to: [0.75, 1], stops: [{ at: 0.2, color: '#000000' }, { at: 0.5, color: '#FF0000' }, { at: 0.8, color: '#FFFFFF' }] }
+test('a gradient from point to point runs along that line, whatever shape the box has', () => {
+  assert.deepEqual(axis(across as Linear, 200, 100), [[50, 0], [150, 100]])
+  assert.deepEqual(axis({ angle: 90, stops }, 200, 100), line(90, 200, 100))
+  assert.deepEqual(round(ends(across, 200, 100)), [[70, 20], [130, 80]])
+})
+test('its CSS works with the size that the window writes on the layer', () => {
+  /** What a browser makes of it: the angle, and where each color is along the line through the middle. */
+  const read = (text: string, w: number, h: number) => {
+    const run = (code: string) => new Function('atan2', 'sin', 'cos', 'hypot', `return ${code.replaceAll('var(--w)', `${w}`).replaceAll('var(--h)', `${h}`)}`)(Math.atan2, Math.sin, Math.cos, Math.hypot) as number
+    const [, angle, rest] = /^linear-gradient\((atan2\(.*?\)), (#.*)\)$/.exec(text)!
+    return { angle: run(angle!), at: [...rest!.matchAll(/#\w+ calc\(50% \+ (.*?)\)(?=, #|$)/g)].map(([, code]) => run(code!)) }
+  }
+  for (const [w, h] of [[200, 100], [80, 300]] as const) for (const room of [undefined, '1em'] as const) {
+    const { angle, at } = read(css(tokens, across, room)!, w, h), found = at.map((far) => [w / 2 + Math.sin(angle) * far, h / 2 - Math.cos(angle) * far])
+    // The middle of the box need not be on the line, but a color is the same straight across from it.
+    const [[x1, y1], [x2, y2]] = axis(across as Linear, w, h), long = Math.hypot(x2 - x1, y2 - y1), along = (p: number[]) => ((p[0]! - x1) * (x2 - x1) + (p[1]! - y1) * (y2 - y1)) / long ** 2
+    assert.deepEqual(found.map((p) => Math.round(along(p) * 1000) / 1000), [0.2, 0.5, 0.8], `${w} x ${h}`)
+  }
+})
+test('an end that is dragged goes exactly there, also outside the box, and the stops stay', () => {
+  const box = [200, 100] as const
+  for (const [end, to] of [[1, [190, 60]], [0, [-40, 30]]] as const) {
+    const before = ends(across, ...box), made = aim(across, end, to, ...box), after = ends(made, ...box)
+    assert.ok(Math.hypot(after[end][0] - to[0], after[end][1] - to[1]) < 1, `${after[end]}`)
+    assert.ok(Math.hypot(after[1 - end]![0] - before[1 - end]![0], after[1 - end]![1] - before[1 - end]![1]) < 1)
+    assert.deepEqual(made.stops, across.stops)
+  }
+  assert.equal(aim(across, 1, [70.2, 20.2], ...box), across, 'not on top of the other')
+  const level = ends(aim(across, 1, [160, 21], ...box), ...box)
+  assert.ok(Math.abs(level[1][1] - level[0][1]) < 0.2, 'nearly level becomes level')
+})
+test('an angle becomes two points that look the same, and back', () => {
+  const box = [200, 100] as const, slanted: Gradient = { ...two(60, 0.1, 0.9) }
+  const points = pointed(slanted, ...box)
+  assert.ok(!('angle' in points) && points.stops === slanted.stops)
+  assert.ok(ends(points, ...box).flat().every((n, i) => Math.abs(n - ends(slanted, ...box).flat()[i]!) < 0.3))
+  const back = angled(points, ...box) as { angle: number; from?: unknown }
+  assert.deepEqual([back.angle, 'from' in back, 'to' in back], [60, false, false])
+  assert.deepEqual((back as Gradient).stops.map(({ at }) => Math.round(at * 100) / 100), [0.1, 0.9])
+})
+test('changing to points and back keeps the angle, also one that is nearly straight', () => {
+  for (const angle of [47, 2, 134, 359, 90]) for (const [w, h] of [[200, 100], [37, 410], [1440, 900]] as const) {
+    const back = angled(pointed(two(angle), w, h), w, h) as { angle: number }
+    assert.ok(Math.abs(back.angle - angle) <= 0.1, `${angle} became ${back.angle} in ${w} x ${h}`)
+  }
+})
+test('changing to points and back keeps every color in its place, also a hard edge', () => {
+  const places = (...at: number[]): Gradient => ({ type: 'linear', angle: 60, stops: at.map((at) => ({ at, color: '#000000' })) })
+  for (const at of [[0.5, 0.5], [0, 0], [1, 1], [0.2, 0.2, 0.2], [0.1, 0.4, 0.4, 0.9]]) {
+    assert.deepEqual(angled(pointed(places(...at), 200, 100), 200, 100).stops.map(({ at }) => at), at)
+  }
+  // The part outside the box is cut off, and the colors within stay.
+  const long: Gradient = { type: 'linear', from: [-0.5, 0], to: [1.5, 0], stops: places(0, 0.5, 0.75, 1).stops }
+  assert.deepEqual(angled(long, 200, 100), { type: 'linear', angle: 90, stops: places(0, 0.5, 1, 1).stops })
+})
+test('ends are never saved in the same place', () => {
+  const wide: Gradient = { ...across, from: [0.5, 0.5], to: [1, 0.5], stops: two(0).stops } as Gradient
+  for (const far of [1, 1.5, 3, 40]) {
+    const made = aim(wide, 1, [20_000 + far, 500], 40_000, 1000) as { from: number[]; to: number[] }
+    assert.notDeepEqual(made.from, made.to, `${far} px`)
+  }
+})
+test('a hard edge between two points has its ends apart, and they follow the pointer', () => {
+  const edge: Gradient = { type: 'linear', from: [0, 0], to: [1, 0], stops: [{ at: 0.5, color: '#000000' }, { at: 0.5, color: '#FFFFFF' }] }
+  assert.deepEqual(ends(edge, 200, 100), [[0, 0], [200, 0]])
+  const made = aim(edge, 1, [150, 60], 200, 100)
+  assert.deepEqual(round(ends(made, 200, 100)), [[0, 0], [150, 60]])
+  assert.deepEqual(made.stops, edge.stops)
+})
+test('the gradient of an arrow belongs to a box as high as its head', () => {
+  const arrow = (more: object) => ({ type: 'line', strokeWidth: '$thin', start: 'none', end: 'arrow', ...more }) as unknown as Node, box = { x: 10, y: 20, w: 300, h: 4 }
+  // At 200%: 2 px thick, and the head is 10 px high.
+  assert.deepEqual(area(arrow({}), box, { thin: 2 }), { x: 10, y: 12, w: 300, h: 20 })
+  assert.deepEqual(area(arrow({ end: 'none' }), box, { thin: 2 }), box)
+  assert.deepEqual(area(arrow({}), { ...box, h: 0 }, { thin: 0 }), { ...box, h: 0 })
 })

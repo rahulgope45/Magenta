@@ -2,6 +2,7 @@
 import type { Accent } from "./Accent.ts";
 import type { Blend } from "./Blend.ts";
 import type { Check } from "./Check.ts";
+import type { Direction } from "./Direction.ts";
 import type { Fill } from "./Fill.ts";
 import type { TextAlign } from "./TextAlign.ts";
 
@@ -33,7 +34,7 @@ lineHeight?: number,
 /**
  * A part of the font size, added after each letter.
  */
-letterSpacing?: number, italic?: boolean, textAlign: TextAlign, 
+letterSpacing?: number, italic?: boolean, textAlign: TextAlign, direction: Direction, 
 /**
  * Words that look different from the rest, also in a text that has a style.
  */

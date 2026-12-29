@@ -55,6 +55,15 @@ fn a_gradient_gets_its_defaults_and_is_read_back() {
 }
 
 #[test]
+fn a_gradient_can_go_from_one_point_to_another() {
+    let ends = json!([{ "at": 0, "color": WHITE }, { "at": 1, "color": "$brand" }]);
+    let fill = json!({ "type": "linear", "from": [0.2, -0.5], "to": [1, 0.75], "stops": ends });
+    let doc = filled(fill.clone()).expect("applies");
+    assert_eq!(saved(&doc)["nodes"]["a"]["fill"], fill, "without an angle");
+    assert_eq!(Doc::from_json(&doc.to_json()).expect("opens"), doc);
+}
+
+#[test]
 fn strokes_texts_and_vectors_take_gradients_too() {
     let doc = filled(json!(WHITE)).expect("applies");
     let paint = linear(&[WHITE, "$brand"]);
@@ -113,6 +122,30 @@ fn a_wrong_gradient_is_refused_with_what_is_allowed() {
             "radius: 0 is not allowed; use a number above 0",
         ),
         (json!(12), "12 is not a color"),
+        (
+            json!({ "type": "linear", "from": [0, 0], "stops": stops(&[WHITE, WHITE]) }),
+            "from and to go together",
+        ),
+        (
+            json!({ "type": "linear", "to": [0, 0], "angle": 90, "stops": stops(&[WHITE, WHITE]) }),
+            "use an angle, or from and to",
+        ),
+        (
+            json!({ "type": "linear", "from": [0, 0], "to": [1, 1], "angle": 90, "stops": stops(&[WHITE, WHITE]) }),
+            "use an angle, or from and to",
+        ),
+        (
+            json!({ "type": "linear", "from": [0.5, 0], "to": [0.5, 0], "stops": stops(&[WHITE, WHITE]) }),
+            "from and to are the same point",
+        ),
+        (
+            json!({ "type": "linear", "from": [0], "to": [1, 1], "stops": stops(&[WHITE, WHITE]) }),
+            "from: use x and y as parts of the box, such as [0, 0.5]",
+        ),
+        (
+            json!({ "type": "radial", "from": [0, 0], "stops": stops(&[WHITE, WHITE]) }),
+            "unknown field `from`",
+        ),
     ];
     for (fill, message) in cases {
         let error = filled(fill.clone()).expect_err("is wrong");
@@ -155,7 +188,7 @@ fn older_files_open_and_are_saved_as_the_newest() {
         let doc = Doc::from_json(&old.to_string()).expect("opens");
         assert_eq!(
             (&saved(&doc)["version"], &saved(&doc)["nodes"]["a"]["fill"]),
-            (&json!(13), &json!(WHITE))
+            (&json!(14), &json!(WHITE))
         );
     }
 }
@@ -183,6 +216,9 @@ fn the_schema_describes_gradients() {
                 .expect("a list")
                 .contains(&json!(kind))
         );
+    }
+    for name in ["from", "to"] {
+        assert_eq!(gradient[name]["minItems"], json!(2), "{name}");
     }
     let limits = (&gradient["stops"]["minItems"], &gradient["stops"]["maxItems"]);
     assert_eq!(limits, (&json!(2), &json!(8)));

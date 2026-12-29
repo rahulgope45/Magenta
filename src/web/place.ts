@@ -3,6 +3,7 @@ import type { Box } from './drag.ts'
 import { middle, reach } from './group.ts'
 import type { Placed, Run } from './svg.ts'
 import { resolve } from './token.ts'
+import { stacked } from './upright.ts'
 import type { Branch, Sides, Tree } from './tree.ts'
 import type { VectorNode } from './node.ts'
 
@@ -17,7 +18,7 @@ export function place(tree: Tree, world: HTMLElement): Record<string, Placed> {
       const el = elements.get(node.id)
       if (!el) continue
       const own = el.getBoundingClientRect(), box = within(own, around)
-      placed[node.id] = node.type === 'text' ? { ...box, ...written(el, own, pieces(node.text, node.accents).map(({ look }) => look), base) }
+      placed[node.id] = node.type === 'text' ? { ...box, ...written(el, own, (node.direction === 'upright' ? stacked(node.text, node.accents).flat() : pieces(node.text, node.accents)).map(({ look }) => look), base) }
         : node.type === 'vector' ? { ...box, ink: drawn(el.querySelector('path')!, node.viewBox, box, node.stroke === undefined ? 0 : resolve(tree.tokens, node.strokeWidth) as number, node.strokeCap) } : box
       all(children, own)
       if (node.type === 'group') placed[node.id]!.reach = reach(children.flatMap(({ node: child }) => {
@@ -61,20 +62,21 @@ function drawn(path: SVGPathElement, [left, top, wide, high]: readonly number[],
 
 const within = ({ x, y, width, height }: DOMRect, around: DOMRect): Box => ({ x: x - around.x, y: y - around.y, w: width, h: height })
 
-/** How far below the top of a letter its line is. Tried out once for each font, because WebKit rounds what the font says. */
+/** How far below the top of a letter its line is, or to the left of it for letters on their side. Tried out once for each font, because WebKit rounds what the font says. */
 function baselines(world: HTMLElement): (letters: Element) => number {
   const known = new Map<string, number>()
   return (letters) => {
-    const { fontFamily, fontSize, fontWeight, fontStyle } = getComputedStyle(letters), key = [fontFamily, fontSize, fontWeight, fontStyle].join()
+    const { fontFamily, fontSize, fontWeight, fontStyle, writingMode, textOrientation } = getComputedStyle(letters), key = [fontFamily, fontSize, fontWeight, fontStyle, writingMode].join()
     if (!known.has(key)) {
       const line = document.createElement('div'), foot = document.createElement('i'), range = document.createRange()
-      Object.assign(line.style, { position: 'absolute', whiteSpace: 'pre', fontFamily, fontSize, fontWeight, fontStyle })
+      Object.assign(line.style, { position: 'absolute', whiteSpace: 'pre', fontFamily, fontSize, fontWeight, fontStyle, writingMode, textOrientation })
       // Without a height, it stands on the line.
       Object.assign(foot.style, { display: 'inline-block', width: '0', height: '0' })
       line.append('x', foot)
       world.append(line)
       range.selectNodeContents(line.firstChild!)
-      known.set(key, foot.getBoundingClientRect().bottom - range.getBoundingClientRect().top)
+      const on = foot.getBoundingClientRect(), x = range.getBoundingClientRect()
+      known.set(key, writingMode === 'horizontal-tb' ? on.bottom - x.top : x.right - on.left)
       line.remove()
     }
     return known.get(key)!
@@ -125,12 +127,15 @@ function inkOfLine(words: string, font: (size: string) => string, size: number):
   return first && last && [first[0] * size, side(1) * size, last[2] * size, side(3) * size]
 }
 
-function written(el: Element, box: DOMRect, looks: Run['look'][], base: (letters: Element) => number): Pick<Placed, 'runs' | 'letters' | 'ink' | 'seen'> {
+/** Letters on their side are measured as if the text was turned back, from its top right corner. */
+function written(el: HTMLElement, box: DOMRect, looks: Run['look'][], base: (letters: Element) => number): Pick<Placed, 'runs' | 'letters' | 'ink' | 'seen'> {
   // With a gradient there can be a second copy, and the first one is larger than the text by the size of a letter.
   const cut = el.querySelector(':scope > .letters'), walk = document.createTreeWalker(cut ?? el, NodeFilter.SHOW_TEXT), range = document.createRange(), runs: Run[] = [], ink: Sides = [0, 0, 0, 0]
+  const turned = el.dataset.down === 'turned', wide = turned ? box.height : box.width, high = turned ? box.width : box.height
+  const upright = ({ left, top, right, bottom, width, height }: DOMRect) => (turned ? { left: top - box.top, right: bottom - box.top, top: box.right - right, height: width } : { left: left - box.left, right: right - box.left, top: top - box.top, height })
   let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity]
   for (let i = 0; walk.nextNode(); i++) {
-    const text = walk.currentNode as Text, look = looks[i], down = base(text.parentElement!) - box.top
+    const text = walk.currentNode as Text, look = looks[i], down = base(text.parentElement!)
     const { fontStyle, fontWeight, fontSize, fontFamily, letterSpacing } = getComputedStyle(text.parentElement!)
     const font = (size: string) => `${fontStyle} ${fontWeight} ${size} ${fontFamily}`
     pen.font = font(fontSize)
@@ -145,10 +150,10 @@ function written(el: Element, box: DOMRect, looks: Run['look'][], base: (letters
       // Without the spaces at the end of a line, which stick out and nobody sees.
       const seen = line.words.trimEnd()
       range.setEnd(text, to - line.words.length + seen.length)
-      const { left, right } = range.getBoundingClientRect(), x = left - box.left, y = line.top + down
+      const { left: x, right } = upright(range.getBoundingClientRect()), y = line.top + down
       runs.push({ x, y, words: line.words, ...(look && { look }) })
       const { width, actualBoundingBoxLeft, actualBoundingBoxRight, actualBoundingBoxAscent, actualBoundingBoxDescent } = pen.measureText(seen)
-      const end = right - box.left - (parseFloat(letterSpacing) || 0), outside = [actualBoundingBoxLeft - x, actualBoundingBoxAscent - y, end - box.width + actualBoundingBoxRight - width, y + actualBoundingBoxDescent - box.height]
+      const end = right - (parseFloat(letterSpacing) || 0), outside = [actualBoundingBoxLeft - x, actualBoundingBoxAscent - y, end - wide + actualBoundingBoxRight - width, y + actualBoundingBoxDescent - high]
       outside.forEach((side, at) => { ink[at] = Math.max(ink[at]!, side) })
       const [before, up, after, low] = inkOfLine(seen, font, parseFloat(fontSize)) ?? [-actualBoundingBoxLeft, actualBoundingBoxAscent, actualBoundingBoxRight - width, actualBoundingBoxDescent]
       x1 = Math.min(x1, x + before); y1 = Math.min(y1, y - up); x2 = Math.max(x2, end + after); y2 = Math.max(y2, y + low)
@@ -160,7 +165,7 @@ function written(el: Element, box: DOMRect, looks: Run['look'][], base: (letters
       if (letter === '\n' || letter === '\r' || letter === '\t') { end(start); continue }
       range.setStart(text, start)
       range.setEnd(text, from)
-      const { top, height } = range.getBoundingClientRect(), last = run as Line | null
+      const { top, height } = upright(range.getBoundingClientRect()), last = run as Line | null
       if (last && Math.abs(top - last.top) < last.high / 2) last.words += letter
       else {
         end(start)
@@ -169,7 +174,8 @@ function written(el: Element, box: DOMRect, looks: Run['look'][], base: (letters
     }
     end(from)
   }
-  const seen = runs[0] && { x: x1, y: y1, w: x2 - x1, h: y2 - y1, baseline: runs[0].y }
+  if (turned) ink.unshift(ink.pop()!)
+  const seen = runs[0] && (turned ? { x: box.width - y2, y: x1, w: y2 - y1, h: x2 - x1 } : { x: x1, y: y1, w: x2 - x1, h: y2 - y1, baseline: runs[0].y })
   if (!cut) return { runs, ink, seen }
   const { x, y, w, h } = within(cut.getBoundingClientRect(), box), more = parseFloat(getComputedStyle(cut).fontSize)
   return { runs, ink, seen, letters: { x: x + more, y: y + more, w: w - 2 * more, h: h - 2 * more } }

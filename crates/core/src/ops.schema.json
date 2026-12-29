@@ -124,10 +124,18 @@
     "fill": { "anyOf": [{ "$ref": "#/$defs/color" }, { "$ref": "#/$defs/gradient" }] },
     "gradient": {
       "type": "object",
-      "description": "linear takes an angle. radial takes x, y and radius, as parts of the box.",
+      "description": "linear takes an angle, or from and to. radial takes x, y and radius. All but angle are parts of the box.",
       "properties": {
         "type": { "enum": ["linear", "radial"] },
         "angle": { "type": "number", "default": 180, "description": "Degrees: 0 is up, 90 right, 180 down." },
+        "from": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "x and y of the start, such as [0, 0.5]. With to, for a gradient that follows a turned shape."
+        },
+        "to": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
         "x": { "type": "number", "default": 0.5 },
         "y": { "type": "number", "default": 0.5 },
         "radius": { "type": "number", "exclusiveMinimum": 0, "default": 0.5 },
@@ -429,6 +437,11 @@
         "letterSpacing": { "$ref": "#/$defs/letterSpacing", "default": 0 },
         "italic": { "type": "boolean", "default": false },
         "textAlign": { "enum": ["left", "center", "right"], "default": "left" },
+        "direction": {
+          "enum": ["across", "upright", "turned"],
+          "default": "across",
+          "description": "upright and turned run from top to bottom, the next line on the left; the letters of turned lie on their side. Then a number or fill for h wraps the text, and left in textAlign is the top."
+        },
         "accents": {
           "type": "array",
           "maxItems": 50,

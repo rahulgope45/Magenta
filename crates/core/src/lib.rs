@@ -35,8 +35,8 @@ pub use history::History;
 pub use json::parse_json;
 pub use nested::{count_ops, name_layers, new_layers};
 pub use node::{
-    Align, Blend, FillRule, FrameNode, GroupNode, Justify, Layout, LineEnd, LineNode, Node, Shadow, ShapeKind,
-    ShapeNode, TextAlign, TextNode, TextStyle, VectorNode,
+    Align, Blend, Direction, FillRule, FrameNode, GroupNode, Justify, Layout, LineEnd, LineNode, Node, Shadow,
+    ShapeKind, ShapeNode, TextAlign, TextNode, TextStyle, VectorNode,
 };
 pub use op::{Create, Delete, Move, Op, SetPage, SetTextStyle, SetToken, Update, apply_ops, parse_ops};
 pub use outline::{Outline, Part};

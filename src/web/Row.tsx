@@ -23,6 +23,8 @@ type Control = {
   show: (value: unknown) => void
   /** Hears when a color or gradient is opened, and closed. */
   opened?: (open: boolean) => void
+  /** How large the box is that a gradient is drawn in. */
+  room?: (() => { w: number; h: number }) | undefined
   /** What it is when it has no value of its own. */
   usual?: string | number | boolean | undefined
   /** For the words of a text. */
@@ -236,7 +238,7 @@ export function Row({ children, open: first = false, ...control }: Control & { c
   return (
     <>
       {row}
-      {field.kind === 'fill' ? <FillEditor id={picker} label={label} value={value as Fill | undefined} tokens={tokens} save={save} show={show} opened={control.opened} close={close} />
+      {field.kind === 'fill' ? <FillEditor id={picker} label={label} value={value as Fill | undefined} tokens={tokens} save={save} show={show} opened={control.opened} room={control.room} close={close} />
         : <Picker id={picker} label={label} color={paint} save={save} show={show} close={close} />}
     </>
   )

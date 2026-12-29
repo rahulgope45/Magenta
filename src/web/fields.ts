@@ -80,6 +80,7 @@ const TEXT: Table<TextNode> = {
   style: { kind: 'style', label: 'Style' },
   ...LETTERS,
   textAlign: { kind: 'choice', label: 'Align', options: ['left', 'center', 'right'] },
+  direction: { kind: 'choice', label: 'Direction', options: ['across', 'upright', 'turned'] },
   accents: { kind: 'accents', label: 'Accents' },
 }
 const VECTOR: Table<VectorNode> = {

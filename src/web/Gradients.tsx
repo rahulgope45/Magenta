@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { add, css, drop, MAX_STOPS, shift, turnInto, type Kind } from './gradient.ts'
+import { add, angled, css, drop, MAX_STOPS, pointed, shift, turnInto, type Kind } from './gradient.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Gradient } from './generated/Gradient.ts'
 import type { Stop } from './generated/Stop.ts'
@@ -14,6 +14,9 @@ export const nameOf = (fill: Fill) => new Map(KINDS).get(kindOf(fill))!
 
 const NO_STYLES: Styles = {}
 const LINEAR = [['angle', 'Angle']], RADIAL = [['x', 'X'], ['y', 'Y'], ['radius', 'Radius']]
+/** The fields of a gradient between two points, and which part of which point each is. */
+const POINTS = [['from', 0, 'Start X'], ['from', 1, 'Start Y'], ['to', 0, 'End X'], ['to', 1, 'End Y']] as const
+const WAYS = ['angle', 'two points'] as const
 
 type HandleProps = { label: string; at: number; color: string; chosen: boolean; choose: () => void; move: (at: number) => void; end: (keep: boolean) => void; remove: () => void }
 
@@ -34,10 +37,10 @@ function Handle({ label, at, color, chosen, choose, move, end, remove }: HandleP
   )
 }
 
-type Props = { id: string; label: string; value: Fill | undefined; tokens: Tokens; save: (value: unknown) => Promise<boolean>; show: (value: unknown) => void; opened?: ((open: boolean) => void) | undefined; close: () => void }
+type Props = { id: string; label: string; value: Fill | undefined; tokens: Tokens; save: (value: unknown) => Promise<boolean>; show: (value: unknown) => void; opened?: ((open: boolean) => void) | undefined; room?: (() => { w: number; h: number }) | undefined; close: () => void }
 
 /** Edits a color or a gradient, and turns one into the other. */
-export function FillEditor({ id, label, value, tokens, save, show, opened, close }: Props) {
+export function FillEditor({ id, label, value, tokens, save, show, opened, room, close }: Props) {
   const hear = useRef(opened)
   useEffect(() => { hear.current = opened })
   useEffect(() => { hear.current?.(true); return () => hear.current?.(false) }, [])
@@ -99,7 +102,14 @@ export function FillEditor({ id, label, value, tokens, save, show, opened, close
           show={(color) => look(color === null ? null : having(stops.with(i, { ...stop, color: color as string })))}>
           <button aria-label={`${label}: remove color ${i + 1}`} title="Remove" disabled={stops.length === 2} onClick={() => remove(i)}>×</button>
         </Row>
-        {(fill.type === 'linear' ? LINEAR : RADIAL).map(([key, name]) => (
+        {fill.type === 'linear' && (
+          <Row field={{ kind: 'choice', label: 'By', options: WAYS }} label={`${label} goes by`} value={WAYS[fill.from ? 1 : 0]} tokens={tokens} styles={NO_STYLES}
+            save={(way) => { const { w, h } = room?.() ?? { w: 1, h: 1 }; return keep((way === WAYS[1] ? pointed : angled)(fill, w || 1, h || 1)) }} show={() => {}} />
+        )}
+        {fill.type === 'linear' && fill.from && fill.to ? POINTS.map(([end, i, name]) => (
+          <Row key={name} field={{ kind: 'number', label: name }} label={`${label} ${name.toLowerCase()}`} value={fill[end]![i]} tokens={tokens} styles={NO_STYLES}
+            save={(next) => keep({ ...fill, [end]: fill[end]!.with(i, (next ?? 0) as number) } as Gradient)} show={() => {}} />
+        )) : (fill.type === 'linear' ? LINEAR : RADIAL).map(([key, name]) => (
           <Row key={key} field={{ kind: 'number', label: name! }} label={`${label} ${name!.toLowerCase()}`} value={(fill as Record<string, unknown>)[key!]} tokens={tokens} styles={NO_STYLES}
             // Without a value it gets the default, which only Rust knows.
             save={(next) => keep({ ...fill, [key!]: next ?? undefined } as Gradient)} show={() => {}} />

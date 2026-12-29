@@ -2,7 +2,7 @@
 
 use crate::{
     json::{Object, located},
-    node::number_where,
+    node::{number_where, present},
     value::{Color, Number, shown},
 };
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
@@ -34,9 +34,18 @@ pub enum Gradient {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Linear {
-    /// Where it goes, in degrees as in CSS: 0 is up, 90 to the right, 180 down.
-    #[serde(default = "down")]
-    pub(crate) angle: Number,
+    /// Where it goes, in degrees as in CSS: 0 is up, 90 to the right, 180 down. Always there without the two points.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) angle: Option<Number>,
+    /// Where it starts, as parts of the width and the height. It can be outside the box.
+    #[serde(default, deserialize_with = "point", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) from: Option<[Number; 2]>,
+    /// Where it ends.
+    #[serde(default, deserialize_with = "point", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) to: Option<[Number; 2]>,
     #[serde(deserialize_with = "stops")]
     pub(crate) stops: Vec<Stop>,
 }
@@ -68,6 +77,24 @@ pub struct Stop {
     pub(crate) color: Color,
 }
 
+impl Linear {
+    /// It goes along an angle, down without one, or from one point to another.
+    fn directed(mut self) -> Result<Self, &'static str> {
+        match (self.angle, self.from, self.to) {
+            (_, None, None) => {
+                self.angle.get_or_insert(Number::new(180.0));
+                Ok(self)
+            }
+            (Some(_), _, _) => Err("use an angle, or from and to, but not both"),
+            (None, Some(from), Some(to)) if from == to => {
+                Err("from and to are the same point; the gradient goes from one to the other")
+            }
+            (None, Some(_), Some(_)) => Ok(self),
+            _ => Err("from and to go together; use both, or an angle"),
+        }
+    }
+}
+
 impl Fill {
     pub(crate) fn stops(&self) -> &[Stop] {
         match self {
@@ -93,7 +120,8 @@ impl<'de> Deserialize<'de> for Fill {
                 let kind = map.remove("type").unwrap_or(Value::Null);
                 let rest = Value::Object(map);
                 match kind.as_str() {
-                    Some("linear") => located(rest).map(Gradient::Linear),
+                    Some("linear") => located(rest)
+                        .and_then(|linear: Linear| linear.directed().map(Gradient::Linear).map_err(D::Error::custom)),
                     Some("radial") => located(rest).map(Gradient::Radial),
                     _ => Err(D::Error::custom(format!(
                         "{} is not a type of gradient; use linear or radial",
@@ -107,13 +135,16 @@ impl<'de> Deserialize<'de> for Fill {
     }
 }
 
-fn down() -> Number {
-    Number::new(180.0)
-}
 fn half() -> Number {
     Number::new(0.5)
 }
 
+fn point<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<[Number; 2]>, D::Error> {
+    let point = <[Number; 2]>::deserialize(Value::deserialize(deserializer)?);
+    point
+        .map(Some)
+        .map_err(|_| D::Error::custom("use x and y as parts of the box, such as [0, 0.5]"))
+}
 fn radius<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "above 0", |n| n > 0.0)
 }

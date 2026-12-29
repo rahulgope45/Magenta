@@ -3,13 +3,15 @@ import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shape } from './generated/Shape.ts'
 import { head, silhouette } from './arrow.ts'
-import { pieces, type Writing } from './accents.ts'
-import { css, even, line } from './gradient.ts'
+import { pieces, type Look, type Writing } from './accents.ts'
+import { axis, css, even } from './gradient.ts'
 import type { New } from './draw.ts'
 import { TILE } from './grain.ts'
 import { adjusted } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
 import { letters, padded, resolve, type Styles, type Tokens } from './token.ts'
+import { needsSize, sized } from './sized.ts'
+import { stacked } from './upright.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
 import { isVeil, type Node, type TextNode } from './node.ts'
@@ -89,13 +91,18 @@ function TextField({ node, style, edit }: { node: TextNode; style: CSSProperties
 const family = (font: string | undefined) => `"${font} Variable", "${font}", system-ui, sans-serif`
 
 /** The words of a text, with those that look different in elements of their own. */
-const wordsOf = (tokens: Tokens, { text, accents }: TextNode, own?: CSSProperties): ReactNode => (!accents.length ? text : pieces(text, accents).map(({ words, look }, i) => (!look ? words : (
-  <span key={i} style={{
-    // Another font has another height, which would push the lines apart.
-    ...(look.font && { fontFamily: family(look.font), lineHeight: 0 }), fontWeight: look.weight, color: resolve(tokens, look.color) as string | undefined,
+const wordsOf = (tokens: Tokens, { text, accents, direction }: TextNode, own?: CSSProperties): ReactNode => {
+  const styled = (look: Look | undefined): CSSProperties | undefined => look && {
+    ...(look.font && { fontFamily: family(look.font) }), fontWeight: look.weight, color: resolve(tokens, look.color) as string | undefined,
     ...(look.italic !== undefined && { fontStyle: look.italic ? 'italic' : 'normal' }), ...(look.color && own),
-  }}>{words}</span>
-))))
+  }
+  if (direction === 'upright') {
+    return stacked(text, accents).map((group, i) => (group.length === 1 && group[0]!.space ? group[0]!.words : <span key={i} className="word">{group.map(({ words, look, space }, j) => (space ? words : <span key={j} className="cell" style={styled(look)}>{words}</span>))}</span>))
+  }
+  if (!accents.length) return text
+  // Another font has another height, which would push the lines apart.
+  return pieces(text, accents).map(({ words, look }, i) => (look ? <span key={i} style={{ ...styled(look), ...(look.font && { lineHeight: 0 }) }}>{words}</span> : words))
+}
 
 /** A gradient for the path of a vector. The box is that of the vector, so it looks as it does in CSS. */
 function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: string; fill: Fill | undefined; box: number[]; tokens: Tokens }) {
@@ -105,7 +112,7 @@ function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: stri
     const place = `translate(${left! + fill.x * w!} ${top! + fill.y * h!}) scale(${fill.radius * w!} ${fill.radius * h!})`
     return <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={0} cy={0} r={1} gradientTransform={place}>{stops}</radialGradient>
   }
-  const [[x1, y1], [x2, y2]] = line(fill.angle, w!, h!)
+  const [[x1, y1], [x2, y2]] = axis(fill, w!, h!)
   return <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={left! + x1} y1={top! + y1} x2={left! + x2} y2={top! + y2}>{stops}</linearGradient>
 }
 
@@ -134,32 +141,37 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const { node, children } = branch, blend = node.blend === 'normal' ? undefined : node.blend
   const place: CSSProperties = { ...size(node, parent, tokens), ...(parent === 'none' ? { position: 'absolute', left: node.x, top: node.y } : { position: 'relative' }) }
   const own = { 'data-id': node.id, 'data-turned': node.rotation ? '' : undefined }
+  const measured = needsSize(node) ? { ref: sized, 'data-sized': '' } : {}
   const style: CSSProperties = { ...(!blend && place), opacity: node.opacity, boxSizing: 'border-box', ...effects(node), ...(blend && { position: 'relative', minWidth: 0, minHeight: 0, pointerEvents: 'auto' }) }
   // A box around the layer that only blends. On the layer itself, WebKit forgets to blend over glass when it is also blurred or turned.
   // A press goes through it to what is seen there, because the layer can be turned or cut to a shape and the box is not.
   const mixed = (layer: ReactNode, more: CSSProperties = {}) => (blend ? <div style={{ ...place, ...more, display: 'grid', mixBlendMode: blend, pointerEvents: 'none' }}>{layer}</div> : layer)
 
   if (node.type === 'text') {
-    const { font, size, weight, lineHeight, letterSpacing, italic } = letters(styles, node)
+    const { font, size, weight, lineHeight, letterSpacing, italic } = letters(styles, node), down = node.direction !== 'across'
     Object.assign(style, {
       fontFamily: family(font),
       color: resolve(tokens, typeof node.color === 'object' ? node.color.stops[0]!.color : node.color),
       fontSize: resolve(tokens, size),
       fontWeight: weight, lineHeight, ...(letterSpacing && { letterSpacing: `${letterSpacing}em` }), ...(italic && { fontStyle: 'italic' }), textAlign: node.textAlign,
-      whiteSpace: node.w === 'hug' ? 'pre' : 'pre-wrap',
+      whiteSpace: (down ? node.h : node.w) === 'hug' ? 'pre' : 'pre-wrap',
+      // A field can only have its letters turned, so upright ones are too while they are edited.
+      ...(down && { writingMode: 'vertical-rl', textOrientation: 'sideways' }),
+      ...(node.direction === 'upright' && { '--cell': `${1 + (letterSpacing ?? 0)}em`, '--line': `${lineHeight}em` }),
     })
     const edit = use(Editing)
     if (edit?.id === node.id) return <TextField node={node} style={{ ...style, ...place }} edit={edit} />
     // The letters are cut out of a gradient, which has to be larger than the box for those that reach outside it.
     const words = typeof node.color === 'object' ? (
       <>
-        <span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{wordsOf(tokens, node, { visibility: 'hidden' })}</span>
+        <span {...measured} className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{wordsOf(tokens, node, { visibility: 'hidden' })}</span>
         {/* Words with a color of their own are in a second copy, or the gradient would be seen through and around them. */}
         {node.accents.some(({ color }) => color) && <span className="over" aria-hidden="true">{wordsOf(tokens, node)}</span>}
       </>
     ) : wordsOf(tokens, node)
+    // The box around it has its direction, or WebKit gives it the width of a text that does not wrap.
     // Drawn anew when only a color in it changes. WebKit would leave the ends of slanted letters, which stick out of their word.
-    return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} data-text="" style={style}>{words}</div>)
+    return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} data-text="" data-down={down ? node.direction : undefined} style={style}>{words}</div>, down ? { writingMode: 'vertical-rl' } : {})
   }
   if (node.type === 'vector') {
     const [, , vw, vh] = node.viewBox
@@ -175,11 +187,11 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const stroke = (node.type === 'frame' || node.type === 'shape') && needsBox(node) && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>
   if (node.type === 'shape') {
     const radius = node.kind === 'ellipse' ? '50%' : resolve(tokens, node.radius)
-    return mixed(<div {...own} style={{ ...style, background: css(tokens, node.fill), borderRadius: radius, boxShadow: boxShadow(node, tokens) }}>{stroke}<Grain node={node} /></div>)
+    return mixed(<div {...own} {...measured} style={{ ...style, background: css(tokens, node.fill), borderRadius: radius, boxShadow: boxShadow(node, tokens) }}>{stroke}<Grain node={node} /></div>)
   }
   if (node.type === 'line') {
     const thick = resolve(tokens, node.strokeWidth) as number, cut = silhouette(thick, node.start === 'arrow', node.end === 'arrow'), high = cut ? head(thick).h : thick
-    return mixed(<div {...own} className="line" style={style}><b style={{ top: (thick - high) / 2, height: high, background: css(tokens, node.stroke), clipPath: cut }} /></div>)
+    return mixed(<div {...own} className="line" style={style}><b {...measured} style={{ top: (thick - high) / 2, height: high, background: css(tokens, node.stroke), clipPath: cut }} /></div>)
   }
   // Between the layers in it, a press goes to what is behind it.
   if (node.type === 'group') return mixed(<div {...own} data-group="" style={{ ...style, pointerEvents: 'none' }}>{children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} />)}</div>)
@@ -206,6 +218,6 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   // CSS blurs an element before it cuts it, which leaves hard edges. So what is cut is in a box that is blurred.
   // Grain over a whole screen would else catch every press that is meant for what is seen through it.
   const presses: CSSProperties = isVeil(node) ? { pointerEvents: 'none' } : {}
-  if (shape && node.blur && !node.glass) return mixed(<div {...own} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto', ...presses }}>{content}</div></div>)
-  return mixed(<div {...own} data-glass={node.glass || undefined} style={{ ...style, ...inside, ...presses }}>{content}</div>)
+  if (shape && node.blur && !node.glass) return mixed(<div {...own} {...measured} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto', ...presses }}>{content}</div></div>)
+  return mixed(<div {...own} {...measured} data-glass={node.glass || undefined} style={{ ...style, ...inside, ...presses }}>{content}</div>)
 })

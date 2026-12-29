@@ -11,6 +11,7 @@ import { NodeView } from './NodeView.tsx'
 import { place } from './place.ts'
 import './fonts.css'
 import './styles.css'
+import { size } from './sized.ts'
 import { svg, type Photo } from './svg.ts'
 import { alone, beyond, blends, grow, softness, type Tree } from './tree.ts'
 
@@ -117,6 +118,8 @@ async function loaded(world: HTMLElement) {
   // One that is missing does not hold up the rest: it has a pattern in its place.
   const grain = world.querySelector('.grain') ? [grainy] : []
   await Promise.all([document.fonts.ready, ...grain.map(ready), ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
+  // Other letters can have made them larger, and nothing says so in a hidden window.
+  for (const el of world.querySelectorAll<HTMLElement>('[data-sized]')) size(el)
 }
 
 async function look() {

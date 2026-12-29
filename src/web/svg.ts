@@ -5,9 +5,10 @@ import { freeId } from './draw.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import { TILE } from './grain.ts'
-import { even, line } from './gradient.ts'
+import { axis, even } from './gradient.ts'
 import { bounds } from './group.ts'
 import { letters, resolve } from './token.ts'
+import { isEastAsian } from './upright.ts'
 import { beyond, type Branch, type Sides, type Tree } from './tree.ts'
 import type { Letters } from './generated/Letters.ts'
 import type { Node } from './node.ts'
@@ -15,7 +16,7 @@ import type { Node } from './node.ts'
 // Writes a design as an SVG that other programs can edit: a rectangle is a rectangle, and a text is a text. Only the window
 // knows where things are, so look.tsx measures them first.
 
-/** Words of a text that are next to each other and look the same. `y` is the line they stand on. */
+/** Words of a text that are next to each other and look the same. `y` is the line they stand on. Of letters on their side, as if the text was turned back, from its top right corner. */
 export type Run = { x: number; y: number; words: string; look?: Look }
 /** Where a layer is in the one around it, before it is turned. `letters` is what a gradient of a text belongs to, `ink` is how far letters or lines reach outside the box, `seen` is around the letters themselves, and `reach` is how large a group is with what is in it, because its own size can be off. */
 export type Placed = Box & { runs?: Run[]; letters?: Box; ink?: Sides; seen?: Letters; reach?: { w: number; h: number } | null }
@@ -78,8 +79,8 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
     return id
   }
   const refer = (name: string, element: Element) => `url(#${define(name, element)})`
-  /** The color or gradient, as the attributes for a fill or a stroke. Many programs know no color with an opacity in it. */
-  const paint = (prop: 'fill' | 'stroke' | 'stop', fill: Fill, box: Box): Attributes => {
+  /** The color or gradient, as the attributes for a fill or a stroke. `back` undoes a turn of what is painted, which the gradient does not take part in. Many programs know no color with an opacity in it. */
+  const paint = (prop: 'fill' | 'stroke' | 'stop', fill: Fill, box: Box, back: string[] = []): Attributes => {
     const name = prop === 'stop' ? 'stop-color' : prop
     if (typeof fill !== 'object') {
       const color = String(resolve(tokens, fill)), opacity = color.length > 7 ? parseInt(color.slice(7), 16) / 255 : 1
@@ -88,10 +89,10 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
     const stops = even(tokens, fill.stops).map(({ at, color }) => make('stop', { offset: at, ...paint('stop', color, box) })), units = { gradientUnits: 'userSpaceOnUse' }
     if (fill.type === 'radial') {
       const place = `translate(${rounded(box.x + fill.x * box.w)} ${rounded(box.y + fill.y * box.h)}) ${scaled(fill.radius * box.w, fill.radius * box.h)}`
-      return { [name]: refer('paint', make('radialGradient', { ...units, cx: 0, cy: 0, r: 1, gradientTransform: place }, stops)) }
+      return { [name]: refer('paint', make('radialGradient', { ...units, cx: 0, cy: 0, r: 1, gradientTransform: listed([...back, place]) }, stops)) }
     }
-    const [[x1, y1], [x2, y2]] = line(fill.angle, box.w, box.h)
-    return { [name]: refer('paint', make('linearGradient', { ...units, x1: box.x + x1, y1: box.y + y1, x2: box.x + x2, y2: box.y + y2 }, stops)) }
+    const [[x1, y1], [x2, y2]] = axis(fill, box.w, box.h)
+    return { [name]: refer('paint', make('linearGradient', { ...units, x1: box.x + x1, y1: box.y + y1, x2: box.x + x2, y2: box.y + y2, gradientTransform: listed(back) }, stops)) }
   }
   const soft = (blur: number, { x, y, w, h }: Box) => {
     const by = SOFT * blur
@@ -176,12 +177,15 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
 
   const written = (node: Of<'text'>, { w, h, runs = [], letters: at }: Placed): Element[] => {
     const { font = 'Inter', size, weight, letterSpacing = 0, italic } = letters(styles, node), high = resolve(tokens, size) as number, box = at ?? { x: 0, y: 0, w, h }
+    const turned = node.direction === 'turned', back = turned ? [`translate(0 ${rounded(w)})`, 'rotate(-90)'] : []
     const words = runs.map(({ x, y, words, look }) => write(make('tspan', {
-      x, y, 'font-family': look?.font && family(look.font), 'font-weight': look?.weight, 'font-style': look?.italic === undefined ? undefined : look.italic ? 'italic' : 'normal', ...(look?.color && paint('fill', look.color, box)),
+      x, y, 'font-family': look?.font && family(look.font), 'font-weight': look?.weight, 'font-style': look?.italic === undefined ? undefined : look.italic ? 'italic' : 'normal', ...(look?.color && paint('fill', look.color, box, back)),
     }, escaped(words))))
     if (!words.length) return []
     return [make('text', {
-      'font-family': family(font), 'font-size': high, 'font-weight': weight, 'font-style': italic ? 'italic' : undefined, 'letter-spacing': letterSpacing * high || undefined, ...paint('fill', node.color, box), 'xml:space': 'preserve',
+      // Only where they are needed: they would take the place of those that all layers get.
+      ...(turned && { transform: listed([...translate(w, 0), 'rotate(90)']) }), ...(node.direction === 'upright' && isEastAsian(node.text) && { style: "font-feature-settings: 'vert'" }),
+      'font-family': family(font), 'font-size': high, 'font-weight': weight, 'font-style': italic ? 'italic' : undefined, 'letter-spacing': (node.direction !== 'upright' && letterSpacing * high) || undefined, ...paint('fill', node.color, box, back), 'xml:space': 'preserve',
     }, words.join(''))]
   }
 

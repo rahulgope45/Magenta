@@ -197,6 +197,8 @@ pub struct TextNode {
     pub(crate) italic: Option<bool>,
     #[serde(default, deserialize_with = "word")]
     pub(crate) text_align: TextAlign,
+    #[serde(default, deserialize_with = "word")]
+    pub(crate) direction: Direction,
     /// Words that look different from the rest, also in a text that has a style.
     #[serde(default, deserialize_with = "accents")]
     pub(crate) accents: Vec<Accent>,
@@ -545,6 +547,19 @@ pub enum TextAlign {
     Right,
 }
 
+/// Where the lines of a text run. Those that run down start on the right, as in Japanese, and their left is the top.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    #[default]
+    Across,
+    /// Down, with each letter under the one before.
+    Upright,
+    /// Down, with the letters on their side.
+    Turned,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -781,7 +796,7 @@ impl Node {
             ],
             Self::Text(_) => &[
                 "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "text", "color", "style", "font", "size",
-                "weight", "lineHeight", "letterSpacing", "italic", "textAlign", "accents",
+                "weight", "lineHeight", "letterSpacing", "italic", "textAlign", "direction", "accents",
             ],
             Self::Vector(_) => &[
                 "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "strokeCap", "viewBox", "path",
@@ -1105,7 +1120,7 @@ mod tests {
         });
         let text = json!({
             "x": 1, "y": 2, "free": true, "intended": ["overlap", "contrast"], "w": "fill", "h": "hug", "opacity": 1, "blur": 0.5, "blend": "plus-lighter", "rotation": 90, "text": "Hello", "color": "$ink", "font": "Noto Sans",
-            "size": "$body", "weight": 700, "lineHeight": 1.25, "letterSpacing": -0.02, "italic": true, "textAlign": "right",
+            "size": "$body", "weight": 700, "lineHeight": 1.25, "letterSpacing": -0.02, "italic": true, "textAlign": "right", "direction": "turned",
             "accents": [{ "words": "llo", "nth": 1, "font": "Lora", "weight": 300, "italic": false, "color": "$brand" }],
         });
         let mut full_frame = with("frame", shape.clone());
@@ -1139,7 +1154,7 @@ mod tests {
             json!({
                 "id": "n", "name": "N", "type": "text", "x": 0, "y": 0, "free": false, "intended": [], "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "text": "Hello",
-                "color": "#1A1A1A", "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "letterSpacing": 0, "italic": false, "textAlign": "left", "accents": [],
+                "color": "#1A1A1A", "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "letterSpacing": 0, "italic": false, "textAlign": "left", "direction": "across", "accents": [],
             })
         );
     }
@@ -1317,6 +1332,7 @@ mod tests {
             ("frame", "align", "end"),
             ("frame", "justify", "end"),
             ("text", "textAlign", "right"),
+            ("text", "direction", "upright"),
             ("vector", "fillRule", "evenodd"),
             ("vector", "strokeCap", "round"),
             ("shape", "kind", "ellipse"),

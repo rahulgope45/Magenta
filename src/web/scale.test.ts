@@ -9,10 +9,10 @@ import { grow, layoutAround, overlay, turn, type Tree } from './tree.ts'
 const look = { opacity: 1, blur: 0, blend: 'normal', rotation: 0 }
 const frame = { ...look, type: 'frame', strokeWidth: 0, radius: 0, layout: 'none', gap: 0, padding: 0, glass: 0, clip: false, align: 'start', justify: 'start', shadows: [], children: [] as string[] }
 const own = { font: 'Inter', size: 16, weight: 400, lineHeight: 1.5, letterSpacing: 0.1, italic: false }
-const text = { ...look, type: 'text', w: 'hug', h: 'hug', text: 'Hi', color: '$ink', textAlign: 'left', accents: [] }
+const text = { ...look, type: 'text', w: 'hug', h: 'hug', text: 'Hi', color: '$ink', textAlign: 'left', direction: 'across', accents: [] }
 const shape = { ...look, type: 'shape', kind: 'rectangle', w: 10, h: 10, strokeWidth: 0, radius: 0, shadows: [] }
 const design = (roots: string[], nodes: Record<string, object>): Tree => grow({
-  version: 13, name: 'T', tokens: { gap: 8, ink: '#111111' }, textStyles: { title: { ...own, size: '$gap' } }, pages: [{ id: 'canvas', name: 'Page 1', roots }],
+  version: 14, name: 'T', tokens: { gap: 8, ink: '#111111' }, textStyles: { title: { ...own, size: '$gap' } }, pages: [{ id: 'canvas', name: 'Page 1', roots }],
   nodes: Object.fromEntries(Object.entries(nodes).map(([id, node]) => [id, { id, name: id, x: 0, y: 0, ...node }])),
 } as unknown as Doc)
 /** Where layers are, worked out from numbers alone. Those without are 40 by 20. */
@@ -144,7 +144,7 @@ test('a typed size', () => {
 })
 test('scaled from its corner, a layer keeps the tokens of its place', () => {
   const node = { id: 'a', name: 'a', type: 'shape', kind: 'rectangle', x: '$m', y: '$m', w: 100, h: 50, rotation: 0, blur: 0, radius: 0, strokeWidth: 0, shadows: [] }
-  const tree = grow({ version: 13, name: 'T', tokens: { m: 48 }, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a'] }], nodes: { a: node } } as unknown as Doc), where = () => ({ x: 48, y: 48, w: 100, h: 50, angle: 0 })
+  const tree = grow({ version: 14, name: 'T', tokens: { m: 48 }, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a'] }], nodes: { a: node } } as unknown as Doc), where = () => ({ x: 48, y: 48, w: 100, h: 50, angle: 0 })
   const props = (at: { x: number; y: number }) => scaled(tree, ['a'], 2, at, where)[0]!.props
   assert.deepEqual(props({ x: 48, y: 48 }), { w: 200, h: 100 })
   assert.deepEqual(props({ x: 48, y: 98 }), { y: -2, w: 200, h: 100 })

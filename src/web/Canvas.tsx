@@ -10,7 +10,7 @@ import type { Gradient } from './generated/Gradient.ts'
 import type { Layout } from './generated/Layout.ts'
 import type { Move } from './generated/Move.ts'
 import type { Picture } from './generated/Picture.ts'
-import { aim, css, ends } from './gradient.ts'
+import { aim, area, css, ends } from './gradient.ts'
 import { bounds, meant, sameLayers, snug, stretched, type Where } from './group.ts'
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { boxOf } from './measure.ts'
@@ -96,12 +96,6 @@ const idOf = (el: Element | null | undefined) => el?.closest('[data-id]')?.getAt
 const KNOBS = '[data-handle], [data-end], [data-turn], [data-tip]'
 const HANDLES = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const
 
-/** Where a gradient is drawn: the whole box, or what a vector fills of it. */
-function area(node: Node, { x, y, w: width, h: height }: Box): Box {
-  if (node.type !== 'vector') return { x, y, w: width, h: height }
-  const [, , w, h] = node.viewBox, scale = Math.min(width / w, height / h)
-  return { x: x + (width - w * scale) / 2, y: y + (height - h * scale) / 2, w: w * scale, h: h * scale }
-}
 /** The upright box around several, each turned around its own middle. */
 const jointly = (all: (Box & { angle: number })[]) => bounds(all.map((at) => ({ ...at, rotation: at.angle, middle: middle(at) })))
 const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
@@ -243,7 +237,7 @@ export function Canvas(props: Props) {
     const target = selected && element(selected)
     aimed.current.hidden = !fill || !target
     if (!node || !fill || !target) return
-    const whole = upright(target, selected), box = area(node, whole), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
+    const whole = upright(target, selected), box = area(node, whole, now.current.shown.tokens), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
     const [from, to] = ends(fill, box.w, box.h).map(([x, y]) => {
       const at = around({ x: box.x + x, y: box.y + y }, middle(whole), whole.angle)
       return [at.x - b.x, at.y - b.y]
@@ -348,7 +342,7 @@ export function Canvas(props: Props) {
   const result = (p: Press, { id, parent, layout, box, saved, handle, end, turned: start, crop, tip, fitting }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
     const { shown } = now.current, { node } = shown.branches.get(id)!
     if (end) {
-      const whole = upright(element(id)!, id), at = area(node, whole), to = around(p.at, middle(whole), -whole.angle)
+      const whole = upright(element(id)!, id), at = area(node, whole, now.current.shown.tokens), to = around(p.at, middle(whole), -whole.angle)
       return { props: { [end.painted]: aim(end.fill, end.which, [to.x - at.x, to.y - at.y], at.w, at.h) } }
     }
     if (crop) {

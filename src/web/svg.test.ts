@@ -8,17 +8,17 @@ import { points } from './arrow.ts'
 const EVERY = { x: 0, y: 0, w: 100, h: 50, opacity: 1, blur: 0, blend: 'normal', rotation: 0 }
 const box = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type: 'shape', kind: 'rectangle', strokeWidth: 1, radius: 0, shadows: [], ...more })
 const frame = (id: string, children: string[], more: object = {}) => ({ ...box(id, { type: 'frame', layout: 'none', clip: false, glass: 0, gap: 0, padding: 0, children }), ...more })
-const text = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 20, weight: 700, lineHeight: 1.4, letterSpacing: 0, italic: false, textAlign: 'left', accents: [], ...more })
+const text = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type: 'text', text: 'Hi', color: '#1A1A1A', font: 'Inter', size: 20, weight: 700, lineHeight: 1.4, letterSpacing: 0, italic: false, textAlign: 'left', direction: 'across', accents: [], ...more })
 /** The drawing without the first line, which has its size. Places are those of the layers, unless others are given. */
 const draw = (nodes: { id: string; x: number; y: number; w: unknown; h?: unknown; children?: string[]; [more: string]: unknown }[], places: Record<string, Partial<Placed>> = {}, photos = {}, tile = '') => {
   const inside = new Set(nodes.flatMap(({ children }) => children ?? []))
-  const tree = grow({ version: 13, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
+  const tree = grow({ version: 14, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
   const placed = Object.fromEntries(nodes.map(({ id, x, y, w, h }) => [id, { x, y, w: Number(w) || 0, h: Number(h) || 0, ...places[id] }]))
   return svg(tree, { x: -10, y: 5, w: 200, h: 100.5 }, placed, photos, tile).split('\n').slice(1, -2).map((line) => line.trim())
 }
 
 test('the file is as large as what is exported', () => {
-  const file = svg(grow({ version: 13, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
+  const file = svg(grow({ version: 14, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
   assert.equal(file, '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100.5" viewBox="-10 5 200 100.5">\n</svg>\n')
 })
 test('a shape is one element that can be edited, in its place', () => {
@@ -42,6 +42,8 @@ test('what is in a frame is in a group, and cut off if the frame cuts', () => {
 test('a gradient is as in the window, with its opacity', () => {
   const lines = draw([box('a', { fill: { type: 'linear', angle: 90, stops: [{ at: 0, color: '$brand' }, { at: 1, color: '#0044FF' }] } }), box('b', { fill: { type: 'radial', x: 0.5, y: 0.5, radius: 0.5, stops: [{ at: 0, color: '#FFFFFF' }, { at: 1, color: '#FFFFFF00' }] } })])
   assert.ok(lines.includes('<linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="0" y1="25" x2="100" y2="25">'), lines.join('\n'))
+  const points = draw([box('a', { fill: { type: 'linear', from: [0.1, 0], to: [0.5, 1.2], stops: [{ at: 0, color: '$brand' }, { at: 1, color: '#0044FF' }] } })])
+  assert.ok(points.includes('<linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="50" y2="60">'), points.join('\n'))
   assert.ok(lines.includes('<radialGradient id="paint-2" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(50 25) scale(50 25)">'))
   assert.ok(lines.includes('<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>'))
   assert.ok(lines.includes('<rect id="b" width="100" height="50" fill="url(#paint-2)"/>'))
@@ -145,4 +147,24 @@ test('the light, contrast and gray of a photo are a filter, in the order of the 
   ])
   const gray = draw([frame('a', [], { picture: { ...picture, brightness: 1, contrast: 1, grayscale: 1 } })], {}, photos)
   assert.ok(gray.includes('<feColorMatrix type="saturate" values="0"/>') && !gray.some((line) => line.includes('feFunc')), 'only what is changed')
+})
+
+test('turned letters are a line that is turned, and a gradient in them is not', () => {
+  const runs = [{ x: 4, y: 19, words: 'Side' }], color = { type: 'linear', angle: 180, stops: [{ at: 0, color: '#FF0000' }, { at: 1, color: '#0000FF' }] }
+  const lines = draw([text('t', { direction: 'turned', letterSpacing: 0.1, color })], { t: { x: 5, y: 6, w: 28, h: 90, runs } }).join('\n')
+  assert.match(lines, /<text [^>]*transform="translate\(28 0\) rotate\(90\)"[^>]* letter-spacing="2"[^>]*><tspan x="4" y="19">Side<\/tspan><\/text>/)
+  assert.match(lines, /<linearGradient [^>]*x1="14" y1="0" x2="14" y2="90" gradientTransform="translate\(0 28\) rotate\(-90\)"/)
+  assert.match(lines, /translate\(5 6\)/)
+})
+test('upright letters have a place each, and Japanese ones their other shape', () => {
+  const runs = [{ x: 4, y: 19, words: 'O' }, { x: 6, y: 39, words: 'n' }], write = (words: string) => draw([text('t', { direction: 'upright', letterSpacing: 0.1, text: words })], { t: { runs } }).join('')
+  assert.match(write('On'), /<tspan x="4" y="19">O<\/tspan><tspan x="6" y="39">n<\/tspan>/)
+  assert.doesNotMatch(write('On'), /letter-spacing|vert|rotate/)
+  assert.match(write('ー、'), /style="font-feature-settings: 'vert'"/)
+})
+test('a text is where it is, in every direction', () => {
+  for (const direction of ['across', 'upright', 'turned']) {
+    const lines = draw([text('t', { direction })], { t: { x: 30, y: 40, w: 28, h: 90, runs: [{ x: 0, y: 19, words: 'Hi' }] } }).join('')
+    assert.match(lines, /transform="translate\(30 40\)"/, direction)
+  }
 })

@@ -6,7 +6,8 @@ import type { Letters } from "./Letters.ts";
  */
 export type Written = { 
 /**
- * From the first word on the left to the last on the right.
+ * From the first word on the left to the last on the right. In a text that runs down, from the one at the top to the
+ * one at the bottom: how far down that starts, and how long it is.
  */
 x: number, w: number, lines: number, 
 /**

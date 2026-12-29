@@ -8,7 +8,7 @@ const frame = (id: string, children: string[], more: object = {}) => ({ id, name
 const text = (id: string, more: object = {}) => ({ id, name: id, type: 'text', opacity: 1, text: 'Hi', accents: [], ...more })
 const tree = (...nodes: { id: string; children?: string[] }[]) => {
   const inside = new Set(nodes.flatMap(({ children }) => children ?? []))
-  return grow({ version: 13, name: 'T', tokens: {}, textStyles: { title: { font: 'Fraunces' } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
+  return grow({ version: 14, name: 'T', tokens: {}, textStyles: { title: { font: 'Fraunces' } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
 }
 
 test('an SVG with only shapes loses nothing', () => {

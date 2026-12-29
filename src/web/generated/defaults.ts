@@ -73,6 +73,7 @@ export const DEFAULTS = {
     "blend": "normal",
     "blur": 0,
     "color": "#1A1A1A",
+    "direction": "across",
     "font": "Inter",
     "free": false,
     "h": "hug",
