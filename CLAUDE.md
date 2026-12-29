@@ -18,6 +18,7 @@ A desktop app: Tauri 2, Rust, React. Stages are in `docs/status.md`, the reasons
 - `src-tauri`: the window and its commands. `state.rs` is what they act on, tested without a window. `look.rs` takes pictures for agents and files in a hidden window, `export.rs` asks where to save them, `pictures.rs` makes photos smaller for the canvas.
 - `src/web`: the React interface. Draws the document and sends operations; never edits its own copy, only a preview on top (`overlay` in `tree.ts`). `design.ts` has every command, `drag.ts` and `fields.ts` the rules for editing by hand, `svg.ts` writes SVG files.
 - `scripts`: `dev.ts` runs the app with live reload, `install.ts` puts it in the app menu, `package.ts` makes packages. `Dockerfile` and `packaging` are for those.
+- `site`: the landing page, plain HTML that GitHub Pages serves as it is. Not part of the app.
 - `src/web/generated`: TypeScript types written by `cargo test`. Never edit them; commit them with the Rust change.
 
 ## Rules
