@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Magenta: a design app you share with your coding agent</title>
+<meta name="viewport" content="width=device-width">
+<meta name="description" content="Magenta is a free design app for Linux. Your coding agent draws in the design you have open, and you change anything by hand.">
+<meta name="theme-color" content="#FFD3E8">
+<meta property="og:title" content="Magenta: you and your agent, one canvas">
+<meta property="og:description" content="A free design app for Linux that you share with your coding agent.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rahulgope45.github.io/Magenta/">
+<meta property="og:image" content="https://rahulgope45.github.io/Magenta/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Fraunces; src: url(fonts/fraunces.woff2) format('woff2'); font-weight: 100 900; font-display: swap }
+@font-face { font-family: Inter; src: url(fonts/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap }
+@font-face { font-family: 'JetBrains Mono'; src: url(fonts/jetbrains-mono.woff2) format('woff2'); font-weight: 100 800; font-display: swap }
+
+/* The names and values are the tokens of the Magenta design this page was made from. */
+:root {
+  color-scheme: light;
+  --pink: #FFD3E8; --pink-deep: #FFB0D6; --magenta: #E8157F; --magenta-deep: #D60F73;
+  --plum: #3A0220; --paper: #FFF4F9; --line: #3A022033; --line-light: #FFF4F959;
+  --side: max(20px, 2.8vw, (100vw - 2000px) / 2);
+}
+* { box-sizing: border-box; min-width: 0; margin: 0 }
+html { background: var(--plum); -webkit-text-size-adjust: 100% }
+body { background: var(--pink); color: var(--plum); font: 1rem/1.5 Inter, system-ui, sans-serif; overflow-x: clip }
+h1, h2, .name, .big { font-family: Fraunces, Georgia, serif; font-weight: 800; letter-spacing: -.02em }
+h1 { font-size: clamp(2.75rem, 5.3vw, 5.75rem); line-height: .98 }
+h2 { font-size: clamp(2rem, 3vw, 2.75rem); line-height: 1.05 }
+a { color: inherit }
+ul { list-style: none; padding: 0 }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; border-radius: 4px }
+.lead, li { font-size: 1.125rem; font-weight: 500; line-height: 1.45; text-wrap: pretty }
+
+/* What it is. The text and the video with its hat fit in the first screen together. */
+.hero {
+  --video: max(480px, min(56vw, (100svh - 170px) / .9));
+  overflow-x: clip;
+  background: linear-gradient(var(--plum), var(--plum)) bottom / 100% 150px no-repeat, linear-gradient(var(--pink), var(--pink-deep) 80%);
+}
+nav { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 14px var(--side) 0 }
+nav a, footer a { text-decoration: none; font-weight: 600; padding-block: 10px }
+nav a:hover, footer a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px }
+nav .name { font-size: 1.625rem; font-weight: 700; padding: 0 }
+nav div { display: flex; gap: 28px }
+.top { display: grid; grid-template-columns: minmax(0, 1fr) var(--video); column-gap: 40px; align-items: center; padding: 0 var(--side) }
+.intro { padding: 24px 0 170px }
+.intro .lead { max-width: 440px; margin-block: 22px 24px }
+.get { display: inline-block; background: var(--plum); color: var(--paper); font-weight: 600; text-decoration: none; padding: 14px 18px; border-radius: 11px; margin-right: 18px }
+.get:hover { background: #5C0835 }
+.intro span { display: inline-block; font-weight: 600; padding-block: 14px }
+.reel { color: var(--pink); padding: calc(var(--video) * .34) 0 16px }
+.stage { position: relative }
+video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--plum); border-radius: 14px }
+.hat { position: absolute; width: 46%; height: auto; left: 55%; bottom: 92%; rotate: 7deg; transform-origin: 45% 100%; pointer-events: none }
+.note { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-top: 12px; font-size: .9375rem }
+button { font: 600 .9375rem/1 Inter, system-ui, sans-serif; color: inherit; background: none; border: 2px solid var(--line-light); border-radius: 9px; padding: 0 14px; min-height: 40px; cursor: pointer; flex: none }
+button:hover { border-color: currentColor }
+
+/* What it does */
+.does { display: grid; grid-template-columns: 1fr clamp(230px, 20vw, 320px) 1fr; column-gap: clamp(36px, 3.4vw, 72px); align-items: center; padding: 56px var(--side); background: linear-gradient(90deg, var(--magenta-deep) 50%, var(--paper) 0) }
+.half { align-self: start; padding-top: 5vw }
+.half ul { margin-top: 12px }
+.half li { padding-block: 16px }
+.half li + li { border-top: 2px solid var(--line) }
+.agent { color: #FFF }
+.agent li + li { border-color: var(--line-light) }
+.poster { position: relative; rotate: -4deg; border: 2px solid var(--plum); z-index: 1 }
+.poster img { display: block; width: 100%; height: auto }
+.poster i { position: absolute; width: 13px; height: 13px; background: var(--paper); border: 2px solid var(--plum) }
+.poster i:nth-of-type(odd) { left: -8px } .poster i:nth-of-type(even) { right: -8px }
+.poster i:nth-of-type(-n+2) { top: -8px } .poster i:nth-of-type(n+3) { bottom: -8px }
+
+/* Your files */
+.local { display: grid; grid-template-columns: 1fr minmax(0, 400px); gap: 48px; align-items: center; padding: 52px var(--side); background: var(--plum); color: var(--pink) }
+.local h2 { font-weight: 700; line-height: 1.12; max-width: 24em; text-wrap: balance }
+
+/* Where it runs */
+.runs { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(48px, 5.6vw, 110px); padding: 60px var(--side) }
+.runs ul { margin-block: 12px 14px }
+.runs li + li { border-top: 2px solid var(--line) }
+.runs li a { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 20px; padding-block: 13px; text-decoration: none }
+.runs li a:hover span:first-child { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px }
+.runs li span + span { font-size: 1rem; font-weight: 600 }
+.runs .lead { margin-block: 14px 16px }
+.command { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; background: var(--plum); color: var(--pink); border-radius: 11px; padding: 18px 20px; margin-bottom: 16px }
+pre { font: .9375rem/1.65 'JetBrains Mono', monospace; overflow-x: auto; max-width: 100% }
+
+footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0 28px; background: var(--plum); color: var(--pink); padding: 24px var(--side) 28px }
+.big { font-size: clamp(3.5rem, 9vw, 8.5rem); line-height: 1.2; letter-spacing: -.035em; color: var(--magenta) }
+footer div { display: flex; flex-wrap: wrap; gap: 0 28px }
+
+@media (max-width: 900px) {
+  .hero { --video: 100%; background-size: 100% 140px, auto }
+  .top { display: block }
+  .intro { padding: 24px 0 0 }
+  .reel { padding: 0 0 16px }
+  .stage { margin-top: 49% }
+  .hat { width: 58%; left: 43%; bottom: 93% }
+  .does { display: block; padding: 0; background: var(--paper) }
+  .half { padding: 40px var(--side) }
+  .half li { padding-block: 13px }
+  .agent { background: var(--magenta-deep); padding-bottom: 165px }
+  .poster { width: 200px; margin: -135px auto 0 }
+  .local, .runs { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-block: 40px }
+  .runs { gap: 44px }
+}
+@media (max-width: 560px) {
+  nav .wide { display: none }
+  .lead, li { font-size: 1.0625rem }
+  .command { flex-direction: column }
+  pre { font-size: min(.8125rem, 3.3vw) }
+  .runs li span + span { font-size: .9375rem; font-weight: 500 }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth }
+  .hat { animation: drop .9s cubic-bezier(.3, 1.5, .5, 1) backwards; transition: rotate .45s cubic-bezier(.3, 1.8, .5, 1), translate .45s cubic-bezier(.3, 1.8, .5, 1) }
+  .stage:hover .hat { rotate: 1deg; translate: 0 -5% }
+  @keyframes drop { from { translate: 6% -60%; rotate: 24deg } }
+}
+</style>
+</head>
+<body>
+<header class="hero">
+  <nav aria-label="Main">
+    <a class="name" href="#top" id="top">Magenta</a>
+    <div>
+      <a class="wide" href="#does">What it does</a>
+      <a class="wide" href="#runs">Where it runs</a>
+      <a href="https://github.com/rahulgope45/Magenta">GitHub</a>
+    </div>
+  </nav>
+  <div class="top">
+  <div class="intro">
+    <h1>You and<br>your agent,<br>one canvas.</h1>
+    <p class="lead">Magenta is a design app for Linux. Your coding agent draws in the design you have open, and you change anything by hand.</p>
+    <a class="get" href="#runs">Download for Linux</a>
+    <span>Free and open source</span>
+  </div>
+  <div class="reel">
+    <div class="stage">
+      <video id="reel" src="designs.mp4" poster="designs.webp" width="1600" height="900" muted loop playsinline aria-label="29 designs made in Magenta, one after another: posters, websites, products and a magazine"></video>
+      <img class="hat" src="hat.svg" width="457" height="387" alt="">
+    </div>
+    <div class="note">
+      <p>Every design in this video was drawn by Claude Code in Magenta.</p>
+      <button id="play" type="button">Play</button>
+    </div>
+  </div>
+  </div>
+</header>
+
+<main>
+  <section class="does" id="does">
+    <div class="half agent">
+      <h2>Your agent</h2>
+      <ul>
+        <li>Draws whole screens in the design you have open.</li>
+        <li>Knows what you selected, so “make this wider” just works.</li>
+        <li>Looks at a picture of its work and fixes what is wrong.</li>
+      </ul>
+    </div>
+    <div class="poster"><img src="poster.webp" width="860" height="1151" alt="A poster drawn in Magenta: soft, shiny shapes above the words Soft Machines" loading="lazy"><i></i><i></i><i></i><i></i></div>
+    <div class="half">
+      <h2>You</h2>
+      <ul>
+        <li>Watch each change in the design as it is made.</li>
+        <li>Draw, move, resize and rewrite anything by hand.</li>
+        <li>Undo any step, whether you or the agent made it.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="local">
+    <h2>No account and no cloud. Each design is a plain file on your own computer.</h2>
+    <p>Saved after every change, and easy to keep in git. Export any part as PNG, JPEG or SVG.</p>
+  </section>
+
+  <section class="runs" id="runs">
+    <div>
+      <h2>Runs on Linux</h2>
+      <ul>
+        <li><a href="https://github.com/rahulgope45/Magenta/releases/latest"><span>Ubuntu, Linux Mint</span> <span>.deb, 3.8 MB</span></a></li>
+        <li><a href="https://github.com/rahulgope45/Magenta/releases/latest"><span>Arch, CachyOS</span> <span>.pkg.tar.zst, 4.7 MB</span></a></li>
+        <li><a href="https://github.com/rahulgope45/Magenta/releases/latest"><span>Fedora and others</span> <span>.flatpak, 3.7 MB</span></a></li>
+        <li><a href="https://github.com/rahulgope45/Magenta/releases/latest"><span>None of these</span> <span>.AppImage, 83 MB</span></a></li>
+      </ul>
+      <p>For Intel and AMD computers. Not for Mac, Windows or ARM.</p>
+    </div>
+    <div>
+      <h2>Works with Claude Code</h2>
+      <p class="lead">Connect it once, then ask for a screen.</p>
+      <div class="command">
+        <pre id="command" tabindex="0">claude mcp add --transport stdio \
+  --scope user magenta \
+  -- /usr/bin/magenta-mcp</pre>
+        <button id="copy" type="button">Copy</button>
+      </div>
+      <p>The Flatpak and the AppImage have <a href="https://github.com/rahulgope45/Magenta#let-claude-code-draw">their own command</a>. Magenta uses MCP, so other agents that support it may work too. Only Claude Code has been tested.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p class="big">Magenta</p>
+  <div>
+    <a href="https://github.com/rahulgope45/Magenta">GitHub</a>
+    <a href="https://github.com/rahulgope45/Magenta/releases">Downloads</a>
+    <a href="https://github.com/rahulgope45/Magenta/blob/main/LICENSE">MIT license</a>
+  </div>
+</footer>
+
+<script>
+const reel = document.getElementById('reel'), play = document.getElementById('play'), copy = document.getElementById('copy')
+reel.onplay = () => { play.textContent = 'Pause' }
+reel.onpause = () => { play.textContent = 'Play' }
+play.onclick = () => { if (reel.paused) reel.play(); else reel.pause() }
+// People who asked their system for less motion start it themselves. A browser may also refuse, and the button stays.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) reel.play().catch(() => {})
+copy.onclick = async () => {
+  const command = document.getElementById('command')
+  try { await navigator.clipboard.writeText(command.textContent); copy.textContent = 'Copied' }
+  catch { getSelection().selectAllChildren(command); copy.textContent = 'Press Ctrl+C' }
+  setTimeout(() => { copy.textContent = 'Copy' }, 2000)
+}
+</script>
+</body>
+</html>

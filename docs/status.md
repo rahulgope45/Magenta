@@ -49,5 +49,6 @@ Update this when a stage or feature changes state.
 | [Components](features/components.md) | Planned |
 | [Export](features/export.md) | Works: PNG, JPEG and SVG |
 | [Install](features/install.md) | Works on this computer: app menu, icon, update and removal. Packages for Ubuntu, Mint and Arch, tried in containers but not on a real Ubuntu yet |
+| [Landing page](features/site.md) | Built: one HTML page in `site/`, goes on GitHub Pages once that is turned on |
 
 After version 1: video, import a website, variations board, comments on the canvas, React and Tailwind export.
