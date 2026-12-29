@@ -108,6 +108,15 @@ test('scaling goes on while an agent changes something else, and not when it wou
   const wider = { ...tree, tokens: { ...tree.tokens, gap: 12 } }
   assert.ok(!alike(tree, wider, ['a'], where), 'a token that it uses')
 })
+test('scaling goes on when the one before it is saved, also for a text that had a style', () => {
+  const tree = design(['a'], { a: { ...text, style: 'title' } }), where = whereIn(tree), [first] = scaled(tree, ['a'], 2, { x: 0, y: 0 }, where)
+  // Null takes the style away, so the saved text has none.
+  const { style, ...letters } = first!.props
+  assert.equal(style, null)
+  const saved = design(['a'], { a: { ...text, ...letters } })
+  assert.ok(alike(overlay(tree, first!), saved, ['a'], where))
+  assert.ok(!alike(overlay(tree, first!), design(['a'], { a: { ...text, ...letters, size: 99 } }), ['a'], where), 'a change of someone else')
+})
 test('the anchor is across from the handle, or in the middle', () => {
   assert.deepEqual(anchor({ x: 10, y: 20, w: 100, h: 40, angle: 0 }, { x: 1, y: 0 }), { x: 10, y: 40 })
   assert.deepEqual(anchor({ x: 10, y: 20, w: 100, h: 40, angle: 90 }, null), { x: 60, y: 40 })

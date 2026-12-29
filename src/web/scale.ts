@@ -46,7 +46,8 @@ function lengths(tree: Tree, node: Node, by: number): Record<string, unknown> {
   if (node.type === 'text') {
     const { font, size, weight, lineHeight, letterSpacing, italic } = letters(tree.styles, node)
     // The style is for other texts too, so this one gets letters of its own.
-    if (node.style !== undefined) Object.assign(props, { style: null, font, weight, lineHeight, letterSpacing, italic })
+    // A preview has null where the style is taken away.
+    if (node.style != null) Object.assign(props, { style: null, font, weight, lineHeight, letterSpacing, italic })
     props.size = grown(size)
   }
   return props

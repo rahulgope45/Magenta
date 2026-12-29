@@ -6,6 +6,25 @@ export const isUndo = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.key.to
 /** The field changed because typing was undone or redone. */
 export const isHistory = (e: { nativeEvent: Event }) => ((e.nativeEvent as InputEvent).inputType ?? '').startsWith('history')
 
+/** Knows whether Ctrl+Z is for what was typed in a field, which comes first, or for the design. */
+export function typingFirst() {
+  /** Whether typing was undone last, so that it can come back, also when the field is empty now. */
+  let undone = false
+  return {
+    /** `history` says that the typing was undone or redone. */
+    typed(history: boolean) { undone = history },
+    /** Call it when the field was emptied in another way. */
+    done() { undone = false },
+    /** Call it for each Ctrl+Z, with what is in the field. `redo` says that Shift was held. */
+    isTyping(text: string, redo: boolean): boolean {
+      const typing = text !== '' || (redo && undone)
+      // The design has the last undo now, so the next redo is for it too.
+      if (!typing) undone = false
+      return typing
+    },
+  }
+}
+
 /** Undoes or redoes what was typed in the field, and not a change to the design. WebKit on Linux has no keys for it. */
 export function undoTyping(e: KeyboardEvent) {
   e.preventDefault()
