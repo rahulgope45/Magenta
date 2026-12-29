@@ -5,7 +5,7 @@ import { resolve } from './token.ts'
 import type { Branch, Sides, Tree } from './tree.ts'
 import type { VectorNode } from './node.ts'
 
-/** Where each layer is in the one around it, and each line of text, for a file. It takes the turns out of the page for a moment, because only an upright box can be measured. */
+/** Where each layer is in the one around it, and each line of text, for a file or an agent. It takes the turns out of the page for a moment, because only an upright box can be measured. */
 export function place(tree: Tree, world: HTMLElement): Record<string, Placed> {
   const elements = new Map(Array.from(world.querySelectorAll<HTMLElement>('[data-id]'), (el) => [el.dataset.id!, el]))
   const turns = new Map(Array.from(elements.values(), (el) => [el, el.style.rotate]))
@@ -48,13 +48,9 @@ function drawn(path: SVGPathElement, [left, top, wide, high]: readonly number[],
   context.lineCap = cap
   if (cap === 'round') context.lineJoin = 'round'
   context.stroke(new Path2D(path.getAttribute('d')!))
-  const { data } = context.getImageData(0, 0, width, height)
-  let [x1, y1, x2, y2] = [width, height, 0, 0]
-  for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) {
-    if (data[(row * width + column) * 4 + 3]! <= FAINT) continue
-    x1 = Math.min(x1, column); x2 = Math.max(x2, column + 1); y1 = Math.min(y1, row); y2 = Math.max(y2, row + 1)
-  }
-  if (x2 <= x1) return [0, 0, 0, 0]
+  const box = inked(context.getImageData(0, 0, width, height))
+  if (!box) return [0, 0, 0, 0]
+  const [x1, y1, x2, y2] = box
   return outside(left! + (x1 + x) / fine, top! + (y1 + y) / fine, left! + (x2 + x) / fine, top! + (y2 + y) / fine)
 }
 
@@ -83,13 +79,56 @@ function baselines(world: HTMLElement): (letters: Element) => number {
 /** Only to measure letters. */
 const pen = document.createElement('canvas').getContext('2d')!
 
-function written(el: Element, box: DOMRect, looks: Run['look'][], base: (letters: Element) => number): Pick<Placed, 'runs' | 'letters' | 'ink'> {
+/** From this size on, a letter is drawn to see where it is: WebKit only says so roughly, and nothing of the empty strips beside it. */
+const LARGE = 40
+/** How large a letter is drawn for that. */
+const SAMPLE = 256
+/** Where the ink of a letter is, by the letter and its font: from its start, above its line, behind its end and below its line. In parts of its size. */
+const known = new Map<string, Sides | null>()
+
+function inkOf(letter: string, font: (size: string) => string): Sides | null {
+  const key = letter + font('')
+  if (!known.has(key)) {
+    const canvas = document.createElement('canvas'), context = canvas.getContext('2d', { willReadFrequently: true })!
+    context.font = font(`${SAMPLE}px`)
+    // With room for what sticks out, such as the tail of an italic f.
+    const wide = context.measureText(letter).width, room = SAMPLE / 2, width = Math.ceil(Math.min(wide, 4 * SAMPLE)) + 2 * room, line = Math.round(1.5 * SAMPLE), height = line + SAMPLE
+    Object.assign(canvas, { width, height })
+    context.font = font(`${SAMPLE}px`)
+    context.fillText(letter, room, line)
+    const box = inked(context.getImageData(0, 0, width, height))
+    known.set(key, box && [(box[0] - room) / SAMPLE, (line - box[1]) / SAMPLE, (box[2] - room - wide) / SAMPLE, (box[3] - line) / SAMPLE])
+  }
+  return known.get(key)!
+}
+
+/** The left, top, right and bottom of what is drawn on a canvas. */
+function inked({ data, width, height }: ImageData): Sides | null {
+  let [x1, y1, x2, y2] = [width, height, 0, 0]
+  for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) {
+    if (data[(row * width + column) * 4 + 3]! <= FAINT) continue
+    x1 = Math.min(x1, column); x2 = Math.max(x2, column + 1); y1 = Math.min(y1, row); y2 = Math.max(y2, row + 1)
+  }
+  return x2 > x1 ? [x1, y1, x2, y2] : null
+}
+
+/** Where the ink of a line of large text is: from its start, above its line, behind its end and below its line. Not known for letters that go from right to left. */
+function inkOfLine(words: string, font: (size: string) => string, size: number): Sides | null {
+  if (size < LARGE || /[\p{Script=Hebrew}\p{Script=Arabic}]/u.test(words)) return null
+  const letters = [...words].filter((letter) => /\S/.test(letter)), all = [...new Set(letters)].flatMap((letter) => inkOf(letter, font) ?? [])
+  const first = inkOf(letters[0]!, font), last = inkOf(letters.at(-1)!, font), side = (at: number) => Math.max(...all.filter((_, i) => i % 4 === at))
+  return first && last && [first[0] * size, side(1) * size, last[2] * size, side(3) * size]
+}
+
+function written(el: Element, box: DOMRect, looks: Run['look'][], base: (letters: Element) => number): Pick<Placed, 'runs' | 'letters' | 'ink' | 'seen'> {
   // With a gradient there can be a second copy, and the first one is larger than the text by the size of a letter.
   const cut = el.querySelector(':scope > .letters'), walk = document.createTreeWalker(cut ?? el, NodeFilter.SHOW_TEXT), range = document.createRange(), runs: Run[] = [], ink: Sides = [0, 0, 0, 0]
+  let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity]
   for (let i = 0; walk.nextNode(); i++) {
     const text = walk.currentNode as Text, look = looks[i], down = base(text.parentElement!) - box.top
     const { fontStyle, fontWeight, fontSize, fontFamily, letterSpacing } = getComputedStyle(text.parentElement!)
-    pen.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`
+    const font = (size: string) => `${fontStyle} ${fontWeight} ${size} ${fontFamily}`
+    pen.font = font(fontSize)
     type Line = { words: string; start: number; top: number; high: number }
     let from = 0, run: Line | null = null
     const end = (to: number) => {
@@ -104,8 +143,10 @@ function written(el: Element, box: DOMRect, looks: Run['look'][], base: (letters
       const { left, right } = range.getBoundingClientRect(), x = left - box.left, y = line.top + down
       runs.push({ x, y, words: line.words, ...(look && { look }) })
       const { width, actualBoundingBoxLeft, actualBoundingBoxRight, actualBoundingBoxAscent, actualBoundingBoxDescent } = pen.measureText(seen)
-      const outside = [actualBoundingBoxLeft - x, actualBoundingBoxAscent - y, right - box.right - (parseFloat(letterSpacing) || 0) + actualBoundingBoxRight - width, y + actualBoundingBoxDescent - box.height]
+      const end = right - box.left - (parseFloat(letterSpacing) || 0), outside = [actualBoundingBoxLeft - x, actualBoundingBoxAscent - y, end - box.width + actualBoundingBoxRight - width, y + actualBoundingBoxDescent - box.height]
       outside.forEach((side, at) => { ink[at] = Math.max(ink[at]!, side) })
+      const [before, up, after, low] = inkOfLine(seen, font, parseFloat(fontSize)) ?? [-actualBoundingBoxLeft, actualBoundingBoxAscent, actualBoundingBoxRight - width, actualBoundingBoxDescent]
+      x1 = Math.min(x1, x + before); y1 = Math.min(y1, y - up); x2 = Math.max(x2, end + after); y2 = Math.max(y2, y + low)
     }
     for (const letter of text.data) {
       const start = from
@@ -123,7 +164,8 @@ function written(el: Element, box: DOMRect, looks: Run['look'][], base: (letters
     }
     end(from)
   }
-  if (!cut) return { runs, ink }
+  const seen = runs[0] && { x: x1, y: y1, w: x2 - x1, h: y2 - y1, baseline: runs[0].y }
+  if (!cut) return { runs, ink, seen }
   const { x, y, w, h } = within(cut.getBoundingClientRect(), box), more = parseFloat(getComputedStyle(cut).fontSize)
-  return { runs, ink, letters: { x: x + more, y: y + more, w: w - 2 * more, h: h - 2 * more } }
+  return { runs, ink, seen, letters: { x: x + more, y: y + more, w: w - 2 * more, h: h - 2 * more } }
 }

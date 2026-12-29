@@ -4,6 +4,7 @@
 
 ## Works now
 - `look`: a picture of the design, or of one node in its place, and the likely mistakes in it. The picture is up to 2x and at most 1,568 px on its long side.
+- `layers` in the answer: the x, y, width and height that each layer ended up with, in the frame it is in and before it is turned, so that they fit in an operation. `letters` is around the visible letters of a text, with the baseline of its first line ([issue 25](https://github.com/rahulgope45/Magenta/issues/25)). About 12,000 characters at most; then the deepest layers are left out and counted, and `id` gives those of one part.
 - It works while the user edits, and when Magenta is minimised. The user sees nothing of it.
 - Tried with Claude Code: it found and fixed three planted mistakes without help ([results](../decisions.md#stage-6-results-2026-12-23)).
 
@@ -45,4 +46,5 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 - The picture has to be tried at a display scale of 200% too: `GDK_SCALE=2 GDK_BACKEND=x11`. WebKit captures in the pixels of the screen, so the page divides by `devicePixelRatio`.
 - Sizes and line breaks are not in the document; only WebKit knows them. So a hidden second window (decisions 13 and 21) draws and measures everything, also for a look at one node, and `crates/core` applies the rules above. The app must be running.
 - **Glass:** WebKit leaves `backdrop-filter` out of pictures. So the page first takes a small picture without the glass and what is over it (`look_behind`), blurs it itself, and puts it under each glass frame, in a box around it. `glass.ts` decides which frames can share one. Not with a CSS blur on each frame: with about 40 of them WebKit never finished the picture.
+- **Letters:** WebKit only says roughly where the ink of a letter is, and nothing of the empty strip beside it. So from 40 px on, `place.ts` draws each letter once and looks for its edges. Within 2 px of the picture at 300 px, tried with three fonts. In lines that go from right to left it is WebKit's own answer.
 - `src-tauri/src/look.rs` opens the window, `src/web/look.tsx` is its page. It draws with the same `NodeView` as the canvas.

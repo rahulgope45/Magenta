@@ -11,7 +11,7 @@ use crate::{
 use cairo::{Context, Extend, Format, ImageSurface};
 use gdk_pixbuf::{Colorspace, Pixbuf};
 use magenta_agent::{Answer, Reply};
-use magenta_core::{Area, Beyond, Crop, Doc, Drawing, Findings, Id};
+use magenta_core::{Area, Beyond, Crop, Doc, Drawing, Findings, Id, Places};
 use magenta_store::Pictures;
 use serde::Serialize;
 use std::{
@@ -39,6 +39,9 @@ const BUSY: &str = "Magenta is busy with other pictures. Wait a moment before yo
 const NOTHING_TO_SEE: &str = "There is nothing to see in this, so there is nothing to export.";
 
 const TOO_SLOW: &str = "Magenta could not draw this in time. Try again, or ask the user to look at its window.";
+
+/// How many characters of an answer say where layers are. That is about 300 layers, and as much for an agent as two pictures.
+const MAX_PLACES: usize = 12_000;
 
 /// What every hidden window is called, with a number behind it. A window that is late can only reach its own job.
 const LABEL: &str = "look-";
@@ -150,6 +153,8 @@ pub struct Task {
     file: bool,
     /// Whether to write it as an SVG, for `look_vector`, and not to show it for a picture.
     vector: bool,
+    /// Whether to measure where each layer is in the frame around it, and where the letters are.
+    places: bool,
 }
 
 struct Measured {
@@ -160,6 +165,7 @@ struct Measured {
 
 struct Checked {
     findings: Findings,
+    places: Places,
     /// Kept for the texts that need a picture to be checked.
     drawing: Drawing,
 }
@@ -180,6 +186,8 @@ struct Seen<'a> {
     shown: Crop,
     #[serde(flatten)]
     findings: Findings,
+    #[serde(flatten)]
+    places: Places,
 }
 
 impl Job {
@@ -198,6 +206,7 @@ impl Look {
             design: sight.design.as_str(),
             shown: measured.crop,
             findings: checked.findings,
+            places: checked.places,
         };
         Ok(Answer {
             text: serde_json::to_string(&seen).map_err(|e| e.to_string())?,
@@ -343,6 +352,7 @@ pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Tas
             background: job.view.background(),
             file: matches!(job.view, View::File(..)),
             vector: matches!(job.view, View::File(_, Export::Svg)),
+            places: matches!(job.view, View::Agent(_)),
         })
     })
 }
@@ -361,7 +371,14 @@ pub fn look_measured(
         View::Agent(id) => {
             let crop = doc.crop(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
             let findings = doc.check(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
-            (crop, Some(Checked { findings, drawing }))
+            let places = doc.places(id.as_deref(), &drawing, MAX_PLACES);
+            let places = places.map_err(|e| e.to_string())?;
+            let checked = Checked {
+                findings,
+                places,
+                drawing,
+            };
+            (crop, Some(checked))
         }
         View::Card => (doc.card(&drawing).map_err(|e| e.to_string())?, None),
         View::File(id, export) => {

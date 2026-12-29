@@ -18,8 +18,8 @@ import { alone, beyond, blends, grow, softness, type Tree } from './tree.ts'
 /** How far a layer paints outside its box, also with the blur of it and of the frames around it. */
 const spread = (tree: Tree, id: string): number => Math.max(...beyond(tree, id)) + 2 * softness(tree, id)
 
-/** What to draw: only one layer if it is exported alone, what is behind the design, whether it becomes a file, which has no room around it, and whether that is an SVG. */
-type Task = { doc: Doc; alone: string | null; background: string; file: boolean; vector: boolean }
+/** What to draw: only one layer if it is exported alone, what is behind the design, whether it becomes a file, which has no room around it, whether that is an SVG, and whether an agent wants to know where everything is. */
+type Task = { doc: Doc; alone: string | null; background: string; file: boolean; vector: boolean; places: boolean }
 
 /** How many times smaller the picture is that shows what is behind words. */
 const SMALLER = 2
@@ -130,7 +130,12 @@ async function look() {
     draw(tree)
   }
   await loaded(world)
-  const drawing = measure(), placed = task.file ? place(tree, world) : {}
+  const drawing = measure(), placed = task.file || task.places ? place(tree, world) : {}
+  if (task.places) for (const [id, { x, y, w, h, seen }] of Object.entries(placed)) {
+    const drawn = drawing[id]!
+    drawn.place = [x, y, w, h]
+    if (drawn.text && seen) drawn.text.letters = seen
+  }
   const { crop, unclear } = await invoke<{ crop: Crop; unclear: string[] }>('look_measured', { drawing, beyond: Object.fromEntries([...tree.branches.keys()].map((id) => [id, beyond(tree, id, { ink: placed[id]?.ink })])) })
   if (task.vector) {
     await invoke('look_vector', { text: svg(tree, crop, placed, await photos(tree, world)) })

@@ -7,6 +7,7 @@ import { even, line } from './gradient.ts'
 import { bounds } from './group.ts'
 import { letters, resolve } from './token.ts'
 import { beyond, type Branch, type Sides, type Tree } from './tree.ts'
+import type { Letters } from './generated/Letters.ts'
 import type { Node } from './node.ts'
 
 // Writes a design as an SVG that other programs can edit: a rectangle is a rectangle, and a text is a text. Only the window
@@ -14,8 +15,8 @@ import type { Node } from './node.ts'
 
 /** Words of a text that are next to each other and look the same. `y` is the line they stand on. */
 export type Run = { x: number; y: number; words: string; look?: Look }
-/** Where a layer is in the one around it, before it is turned. `letters` is what a gradient of a text belongs to, and `ink` is how far letters or lines reach outside the box. */
-export type Placed = Box & { runs?: Run[]; letters?: Box; ink?: Sides }
+/** Where a layer is in the one around it, before it is turned. `letters` is what a gradient of a text belongs to, `ink` is how far letters or lines reach outside the box, and `seen` is around the letters themselves. */
+export type Placed = Box & { runs?: Run[]; letters?: Box; ink?: Sides; seen?: Letters }
 /** A picture as a `data:` address, and how large it is. */
 export type Photo = { data: string; w: number; h: number }
 

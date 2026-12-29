@@ -8,4 +8,8 @@ export type Drawn = { x: number, y: number, w: number, h: number,
 /**
  * Only for a text.
  */
-text: Written | null, };
+text: Written | null, 
+/**
+ * Where it is in the one around it before it is turned, as x, y, width and height. Only measured for an agent.
+ */
+place?: [number, number, number, number], };
