@@ -62,7 +62,7 @@ fn check(doc: &Doc, node: Option<&str>, drawing: &Drawing) -> Findings {
 
 /// Every finding as "check id: message".
 fn found(findings: &Findings) -> Vec<String> {
-    let json = serde_json::to_value(findings).expect("serializes");
+    let json = serde_json::to_value(findings.clone().settled()).expect("serializes");
     let text = |value: &Value| value.as_str().expect("is text").to_owned();
     let list = json["findings"].as_array().expect("is a list").iter();
     list.map(|f| format!("{} {}: {}", text(&f["check"]), text(&f["id"]), text(&f["message"])))
@@ -1407,7 +1407,8 @@ fn words_over_the_edge_of_a_photo_are_only_found_where_they_are_hard_to_read() {
         let doc = build(&json!({}), ops(more));
         let mut findings = check(&doc, node, &drawing);
         let before = found(&findings);
-        doc.check_on_picture(&mut findings, &drawing, None, |area| {
+        let hidden = findings.unclear();
+        doc.check_on_picture(&mut findings, &drawing, &hidden, |area| {
             let on_photo = |x: f64| if x < 500.0 { [255; 3] } else { photo };
             (0..100)
                 .map(|i| on_photo(area.x + area.w * f64::from(i) / 100.0))
@@ -1529,8 +1530,89 @@ fn several_parts_are_checked_together_and_each_in_its_own_picture() {
     let of_b = doc.only_in(Some("b"), &findings.contrast_not_checked);
     assert_eq!(of_b.iter().map(|id| id.as_str()).collect::<Vec<_>>(), ["in-b"]);
     assert_eq!(doc.only_in(None, &findings.contrast_not_checked).len(), 2);
-    doc.check_on_picture(&mut findings, &drawing, Some("b"), |_| vec![[255; 3]; 4]);
+    doc.check_on_picture(&mut findings, &drawing, &of_b, |_| vec![[255; 3]; 4]);
     assert_eq!((not_checked(&findings), found(&findings).len()), (json!(["in-a"]), 0));
-    doc.check_on_picture(&mut findings, &drawing, Some("a"), |_| vec![[0; 3]; 4]);
+    let of_a = doc.only_in(Some("a"), &findings.unclear());
+    doc.check_on_picture(&mut findings, &drawing, &of_a, |_| vec![[0; 3]; 4]);
     assert_eq!((not_checked(&findings), found(&findings).len()), (json!([]), 1));
+}
+
+/// One end of a gradient can be read and the other cannot, so it stays unclear. It is not hidden in a second picture.
+#[test]
+fn only_texts_that_are_hidden_in_a_picture_are_checked_in_it() {
+    let doc = build(
+        &json!({}),
+        vec![
+            frame("photo", None, json!({ "picture": { "file": "0123456789abcdef.png" } })),
+            text("a", Some("photo"), json!({ "color": "#111111" })),
+            text("b", Some("photo"), json!({ "color": "#111111" })),
+        ],
+    );
+    let boxes = json!({ "photo": [0, 0, 200, 200], "a": [10, 10, 80, 24], "b": [10, 100, 80, 24] });
+    let drawing = drawn(boxes, json!({ "a": [10, 80, 1, false], "b": [10, 80, 1, false] }));
+    let mut findings = check(&doc, None, &drawing);
+    let only_b = doc.only_in(Some("b"), &findings.unclear());
+    doc.check_on_picture(&mut findings, &drawing, &only_b, |_| vec![[17; 3]; 4]);
+    assert_eq!(not_checked(&findings), json!(["a"]));
+    assert_eq!(found(&findings).len(), 1);
+}
+
+/// A page, a photo on its right half and texts that go on over it by 50 px.
+fn captions(count: usize, more: &Value) -> (Vec<Value>, Drawing) {
+    let mut ops = vec![
+        frame("page", None, json!({ "fill": "#FFFFFF" })),
+        frame(
+            "photo",
+            Some("page"),
+            json!({ "picture": { "file": "0123456789abcdef.png" } }),
+        ),
+    ];
+    let mut boxes = json!({ "page": [0, 0, 1000, 6000], "photo": [500, 0, 500, 6000] });
+    let mut lines = json!({});
+    for i in 0..count {
+        let id = format!("caption-{i}");
+        ops.push(text(&id, Some("page"), more.clone()));
+        boxes[&id] = json!([50, 100 * i, 500, 24]);
+        lines[&id] = json!([50, 500, 1, false]);
+    }
+    (ops, drawn(boxes, lines))
+}
+
+#[test]
+fn words_over_a_photo_are_checked_there_also_when_their_contrast_is_intended() {
+    let (ops, drawing) = captions(1, &json!({ "color": "#111111", "intended": ["contrast"] }));
+    let doc = build(&json!({}), ops);
+    let mut findings = check(&doc, None, &drawing);
+    assert_eq!(not_checked(&findings), json!([]));
+    let hidden = findings.unclear();
+    assert_eq!(hidden.len(), 1, "the picture still has to leave it out");
+    let mut dark = findings.clone();
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |_| vec![[255; 3]; 4]);
+    assert_eq!(found(&findings), NOTHING);
+    doc.check_on_picture(&mut dark, &drawing, &hidden, |_| vec![[17; 3]; 4]);
+    assert_eq!(found(&dark).len(), 1);
+}
+
+#[test]
+fn words_that_can_be_read_on_a_photo_leave_room_for_the_real_findings() {
+    let (mut ops, mut drawing) = captions(55, &json!({ "color": "#111111" }));
+    ops.push(text("pale", Some("page"), json!({ "color": "#EEEEEE" })));
+    let more = drawn(
+        json!({ "pale": [50, 5900, 100, 24] }),
+        json!({ "pale": [50, 100, 1, false] }),
+    );
+    drawing.extend(more);
+    let doc = build(&json!({}), ops);
+    let mut findings = check(&doc, None, &drawing);
+    let all = found(&findings);
+    assert_eq!(
+        (all.len(), all[0].starts_with("overlap")),
+        (50, true),
+        "without a picture they count"
+    );
+    let hidden = findings.unclear();
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |_| vec![[255; 3]; 4]);
+    let left = found(&findings);
+    assert!(left.len() == 1 && left[0].starts_with("contrast pale"), "{left:?}");
+    assert_eq!(findings.settled().not_shown, 0);
 }

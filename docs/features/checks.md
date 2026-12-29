@@ -6,6 +6,7 @@
 - `look`: a picture of the design, or of one node in its place, and the likely mistakes in it. The picture is up to 2x and at most 1,568 px on its long side.
 - `id` takes one node, or a list of up to six on the same page: a picture of each, and one list of findings for all ([issue 32](https://github.com/rahulgope45/Magenta/issues/32)). The design is drawn and measured once.
 - `layers` in the answer: the x, y, width and height that each layer ended up with, in the frame it is in and before it is turned, so that they fit in an operation. `letters` is around the visible letters of a text, with the baseline of its first line ([issue 25](https://github.com/rahulgope45/Magenta/issues/25)). About 12,000 characters at most; then the deepest layers are left out and counted, and `id` gives those of one part.
+- A group in `layers` reaches from its x and y to the far edge of what is in it. The size that is saved can be off, because an agent does not know how large a text is.
 - It works while the user edits, and when Magenta is minimised. The user sees nothing of it.
 - Tried with Claude Code: it found and fixed three planted mistakes without help ([results](../decisions.md#stage-6-results-2026-12-23)).
 
@@ -30,7 +31,7 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 
 **Letters:** whether words overlap something goes by the letters that can be seen, and not by the lines they are in, which are twice as high for a large word.
 
-**Words over the edge of a photo** are no mistake if the part on the photo is easy to read, which the picture says. So a look at the photo alone does not report them, because the words are not checked then.
+**Words over the edge of a photo** are no mistake if the part on the photo is easy to read, which the picture says. So a look at the photo alone does not report them, because the words are not checked then. Until the picture has answered they are kept apart, so that they take no room from other findings (`pending` in `check.rs`).
 
 **A group** paints nothing, so the checks look at its layers as if the group was not there. Only one that is blurred, blended or tilted counts as a layer, because it is artwork as a whole.
 

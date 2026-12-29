@@ -140,7 +140,8 @@ fn on_pixels(doc: &Doc, words: [f64; 4], share: usize, [first, second]: [[u8; 3]
     }))
     .expect("a drawing");
     let mut findings = doc.check(&[], &drawing).expect("checks");
-    doc.check_on_picture(&mut findings, &drawing, None, |area| {
+    let hidden = findings.unclear();
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |area| {
         assert_eq!((area.x, area.y, area.w), (x, y, w), "only what is behind the words");
         (0..100).map(|i| if i < share { first } else { second }).collect()
     });
@@ -211,6 +212,7 @@ fn a_picture_does_not_help_with_words_that_mix_or_are_not_in_it() {
     .expect("a drawing");
     let mut findings = doc.check(&[], &drawing).expect("checks");
     let before = findings.clone();
-    doc.check_on_picture(&mut findings, &drawing, None, |_| Vec::new());
+    let hidden = findings.unclear();
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |_| Vec::new());
     assert_eq!(findings, before);
 }

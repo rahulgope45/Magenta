@@ -177,7 +177,7 @@ pub struct Task {
 
 struct Measured {
     /// One for each picture, and at least one.
-    crops: Vec<Crop>,
+    parts: Vec<Part>,
     /// Not for the list of designs.
     checked: Option<Checked>,
 }
@@ -197,7 +197,7 @@ pub struct Next {
 }
 
 /// One picture to show.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Part {
     /// The part of the design.
     crop: Crop,
@@ -235,23 +235,15 @@ impl Job {
     /// Of the picture that the page works on.
     fn crop(&self) -> Result<Crop, String> {
         let measured = self.measured.as_ref().ok_or("Send the measurements first")?;
-        let crop = measured.crops.get(self.ready.len());
-        crop.copied()
+        let part = measured.parts.get(self.ready.len());
+        part.map(|part| part.crop)
             .ok_or_else(|| "There are no more pictures to take".to_owned())
-    }
-
-    /// The node that this picture is of.
-    fn part(&self) -> Option<&str> {
-        match &self.view {
-            View::Agent(ids) => ids.get(self.ready.len()).map(String::as_str),
-            View::Card | View::File(..) => None,
-        }
     }
 
     fn is_last(&self) -> bool {
         self.measured
             .as_ref()
-            .is_none_or(|measured| self.ready.len() + 1 >= measured.crops.len())
+            .is_none_or(|measured| self.ready.len() + 1 >= measured.parts.len())
     }
 }
 
@@ -264,16 +256,16 @@ impl Look {
         let checked = measured.checked.ok_or_else(|| failed("it was not checked"))?;
         let seen = Seen {
             design: sight.design.as_str(),
-            shown: match (&sight.ids[..], &measured.crops[..]) {
-                ([] | [_], [crop, ..]) => Shown::One(*crop),
-                (ids, crops) => Shown::Each(
+            shown: match (&sight.ids[..], &measured.parts[..]) {
+                ([] | [_], [part, ..]) => Shown::One(part.crop),
+                (ids, parts) => Shown::Each(
                     ids.iter()
-                        .zip(crops)
-                        .map(|(id, crop)| Named { id, crop: *crop })
+                        .zip(parts)
+                        .map(|(id, part)| Named { id, crop: part.crop })
                         .collect(),
                 ),
             },
-            findings: checked.findings,
+            findings: checked.findings.settled(),
             places: checked.places,
         };
         Ok(Answer {
@@ -470,7 +462,7 @@ pub fn look_measured(
     // Each text is looked at in the first picture that has it.
     let mut unclear = checked
         .as_ref()
-        .map(|checked| checked.findings.contrast_not_checked.clone())
+        .map(|checked| checked.findings.unclear())
         .unwrap_or_default();
     let pictures = parts.iter().zip(&crops).map(|(id, crop)| {
         let own = doc.only_in(id.as_deref(), &unclear);
@@ -480,11 +472,12 @@ pub fn look_measured(
             unclear: own,
         }
     });
+    let parts: Vec<Part> = pictures.collect();
     let next = Next {
-        pictures: pictures.collect(),
+        pictures: parts.clone(),
     };
     look.job(&window, |job| {
-        job.measured = Some(Measured { crops, checked });
+        job.measured = Some(Measured { parts, checked });
         Ok(next)
     })
 }
@@ -495,12 +488,13 @@ pub fn look_measured(
 pub fn look_words(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) -> Result<(), String> {
     let pixels = small_picture(&window, &look, shrink)?;
     look.job(&window, |job| {
-        let (crop, part) = (job.crop()?, job.part().map(str::to_owned));
+        let (crop, at) = (job.crop()?, job.ready.len());
         let measured = job.measured.as_mut().ok_or("Send the measurements first")?;
+        let hidden = &measured.parts[at].unclear;
         let Checked { findings, drawing, .. } =
             measured.checked.as_mut().ok_or("Nothing is checked in this picture")?;
         job.doc
-            .check_on_picture(findings, drawing, part.as_deref(), |area| pixels.of(area, crop));
+            .check_on_picture(findings, drawing, hidden, |area| pixels.of(area, crop));
         Ok(())
     })
 }

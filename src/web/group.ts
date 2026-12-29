@@ -31,12 +31,18 @@ export function bounds(parts: Part[]): Box | null {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
 }
 
+/** How large a group is, from its own corner to the far edge of what is in it, or null when it is empty. */
+export function reach(parts: Part[]): { w: number; h: number } | null {
+  const box = bounds(parts)
+  return box && { w: Math.max(0, box.x + box.w), h: Math.max(0, box.y + box.h) }
+}
+
 /** Where a layer is on the canvas, as if it was upright, and how far it is turned with all that is around it. */
 export type Where = (id: string) => Box & { angle: number }
 
 const ZERO = { x: 0, y: 0 }
 const hundredth = (n: number) => Math.round(n * 100) / 100 + 0
-const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
+export const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
 /** Rounded, because what is measured has a few thousandths too much. */
 const rounded = ({ x, y, w, h }: Box): Box => ({ x: hundredth(x), y: hundredth(y), w: hundredth(w), h: hundredth(h) })
 /** What a layer needs in another frame, or on the canvas, to stay where it is. */

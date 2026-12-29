@@ -132,9 +132,9 @@ async function look() {
   }
   await loaded(world)
   const drawing = measure(), placed = task.file || task.places ? place(tree, world) : {}
-  if (task.places) for (const [id, { x, y, w, h, seen }] of Object.entries(placed)) {
+  if (task.places) for (const [id, { x, y, w, h, seen, reach }] of Object.entries(placed)) {
     const drawn = drawing[id]!
-    drawn.place = [x, y, w, h]
+    drawn.place = [x, y, reach?.w ?? w, reach?.h ?? h]
     if (drawn.text && seen) drawn.text.letters = seen
   }
   const { pictures } = await invoke<{ pictures: { crop: Crop; unclear: string[] }[] }>('look_measured', { drawing, beyond: Object.fromEntries([...tree.branches.keys()].map((id) => [id, beyond(tree, id, { ink: placed[id]?.ink })])) })

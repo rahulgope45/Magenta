@@ -4,7 +4,7 @@ import type { Doc } from './generated/Doc.ts'
 import type { Box } from './drag.ts'
 import { around as turned } from './drag.ts'
 import type { Op } from './generated/Op.ts'
-import { affects, bounds, fitted, grouped, meant, sameLayers, snug, stretched, unbound, ungrouped, type Where } from './group.ts'
+import { affects, bounds, fitted, grouped, meant, reach, sameLayers, snug, stretched, unbound, ungrouped, type Where } from './group.ts'
 import { applied, grow, type Tree } from './tree.ts'
 import type { Node } from './node.ts'
 
@@ -44,6 +44,14 @@ test('the box of a group is around all that is in it, also when that is turned',
   // A group that is in it can have a box that is off, and turns around the middle of that one.
   close(bounds([{ ...at(0, 0, 10, 10, 180), middle: { x: 10, y: 10 } }]), { x: 10, y: 10, w: 10, h: 10 })
   assert.equal(bounds([]), null)
+})
+test('a group reaches to the far edge of what is in it, from the place that operations give it', () => {
+  const at = (x: number, y: number, w: number, h: number, rotation = 0) => ({ x, y, w, h, rotation, middle: { x: x + w / 2, y: y + h / 2 } })
+  close(reach([at(0, 0, 240, 34)]), { w: 240, h: 34 })
+  close(reach([at(30, -10, 100, 20), at(0, 0, 50, 5)]), { w: 130, h: 10 })
+  close(reach([at(0, 0, 100, 20, 90)]), { w: 60, h: 60 })
+  close(reach([at(-50, -50, 20, 20)]), { w: 0, h: 0 })
+  assert.equal(reach([]), null)
 })
 
 const box = (id: string, type: string, [x, y, w, h]: number[], more: object = {}) => ({ id, name: id, type, x, y, w, h, opacity: 1, rotation: 0, ...more })

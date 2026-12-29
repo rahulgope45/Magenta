@@ -1,5 +1,6 @@
 import { pieces } from './accents.ts'
 import type { Box } from './drag.ts'
+import { middle, reach } from './group.ts'
 import type { Placed, Run } from './svg.ts'
 import { resolve } from './token.ts'
 import type { Branch, Sides, Tree } from './tree.ts'
@@ -19,6 +20,10 @@ export function place(tree: Tree, world: HTMLElement): Record<string, Placed> {
       placed[node.id] = node.type === 'text' ? { ...box, ...written(el, own, pieces(node.text, node.accents).map(({ look }) => look), base) }
         : node.type === 'vector' ? { ...box, ink: drawn(el.querySelector('path')!, node.viewBox, box, node.stroke === undefined ? 0 : resolve(tree.tokens, node.strokeWidth) as number, node.strokeCap) } : box
       all(children, own)
+      if (node.type === 'group') placed[node.id]!.reach = reach(children.flatMap(({ node: child }) => {
+        const at = placed[child.id]
+        return at ? [{ ...at, ...at.reach, rotation: child.rotation, middle: middle(at) }] : []
+      }))
     }
   }
   all(tree.roots, world.getBoundingClientRect())

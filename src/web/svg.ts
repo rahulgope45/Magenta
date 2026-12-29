@@ -15,8 +15,8 @@ import type { Node } from './node.ts'
 
 /** Words of a text that are next to each other and look the same. `y` is the line they stand on. */
 export type Run = { x: number; y: number; words: string; look?: Look }
-/** Where a layer is in the one around it, before it is turned. `letters` is what a gradient of a text belongs to, `ink` is how far letters or lines reach outside the box, and `seen` is around the letters themselves. */
-export type Placed = Box & { runs?: Run[]; letters?: Box; ink?: Sides; seen?: Letters }
+/** Where a layer is in the one around it, before it is turned. `letters` is what a gradient of a text belongs to, `ink` is how far letters or lines reach outside the box, `seen` is around the letters themselves, and `reach` is how large a group is with what is in it, because its own size can be off. */
+export type Placed = Box & { runs?: Run[]; letters?: Box; ink?: Sides; seen?: Letters; reach?: { w: number; h: number } | null }
 /** A picture as a `data:` address, and how large it is. */
 export type Photo = { data: string; w: number; h: number }
 

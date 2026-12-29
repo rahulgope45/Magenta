@@ -19,6 +19,9 @@ use std::{
 const MAX_FINDINGS: usize = 50;
 const MAX_NOT_CHECKED: usize = 20;
 
+/// How many findings wait for a picture at most.
+const MAX_PENDING: usize = 500;
+
 /// What lies behind a fainter fill can still be seen through it, such as the edge of a button behind a label.
 const CARD_ALPHA: f64 = 0.5;
 
@@ -36,6 +39,17 @@ pub struct Findings {
     /// Texts whose background is not one known color. Only the first ones are written.
     #[serde(serialize_with = "first_ids")]
     pub contrast_not_checked: Vec<Id>,
+    /// Those that a picture can still show to be none. They take no place in the list until then: see [`Self::settled`].
+    #[serde(skip)]
+    pending: Vec<Pending>,
+}
+
+/// Words over the edge of a photo. When all of them are easy to read there, it is no mistake.
+#[derive(Debug, Clone, PartialEq)]
+struct Pending {
+    finding: Finding,
+    /// Each text, with its part that is on the photo.
+    words: Vec<(Id, Rect)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -43,9 +57,6 @@ pub struct Finding {
     pub check: Check,
     pub id: Id,
     pub message: String,
-    /// Texts over the edge of a photo, with their part that is on it. When all of those are easy to read, it is no mistake.
-    #[serde(skip)]
-    on_photo: Vec<(Id, Rect)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -59,31 +70,64 @@ pub enum Check {
     FixedValue,
 }
 
+impl Finding {
+    fn new(check: Check, node: &Node, message: String) -> Self {
+        Self {
+            check,
+            id: node.id().clone(),
+            message,
+        }
+    }
+}
+
 impl Findings {
     /// The message is only written when it is shown: two thousand nodes can overlap in two million ways.
     fn add(&mut self, check: Check, node: &Node, message: impl FnOnce() -> String) {
-        self.add_unless_easy_to_read(check, node, Vec::new(), message);
-    }
-
-    fn add_unless_easy_to_read(
-        &mut self,
-        check: Check,
-        node: &Node,
-        on_photo: Vec<(Id, Rect)>,
-        message: impl FnOnce() -> String,
-    ) {
         if node.intends(check) {
             self.intended += 1;
         } else if self.findings.len() < MAX_FINDINGS {
-            self.findings.push(Finding {
-                check,
-                id: node.id().clone(),
-                message: message(),
-                on_photo,
-            });
+            self.findings.push(Finding::new(check, node, message()));
         } else {
             self.not_shown += 1;
         }
+    }
+
+    /// Only counts if some of these words are hard to read on the photo that they are on.
+    fn add_pending(&mut self, check: Check, node: &Node, words: Vec<(Id, Rect)>, message: impl FnOnce() -> String) {
+        if node.intends(check) {
+            self.intended += 1;
+        } else if self.pending.len() < MAX_PENDING {
+            let finding = Finding::new(check, node, message());
+            self.pending.push(Pending { finding, words });
+        } else {
+            self.not_shown += 1;
+        }
+    }
+
+    /// The texts that a picture has to leave out for [`Doc::check_on_picture`].
+    #[must_use]
+    pub fn unclear(&self) -> Vec<Id> {
+        let mut seen = HashSet::new();
+        let on_photo = self.pending.iter().flat_map(|pending| &pending.words).map(|(id, _)| id);
+        let all = self.contrast_not_checked.iter().chain(on_photo);
+        all.filter(|id| seen.insert(*id)).cloned().collect()
+    }
+
+    /// What is found once there are no more pictures. What none of them showed to be fine counts.
+    #[must_use]
+    pub fn settled(mut self) -> Self {
+        let left = std::mem::take(&mut self.pending)
+            .into_iter()
+            .map(|pending| pending.finding);
+        let place = self.findings.partition_point(|finding| finding.check <= Check::Overlap);
+        self.findings.splice(place..place, left);
+        self.keep_the_worst();
+        self
+    }
+
+    fn keep_the_worst(&mut self) {
+        self.not_shown += self.findings.len().saturating_sub(MAX_FINDINGS);
+        self.findings.truncate(MAX_FINDINGS);
     }
 }
 
@@ -197,6 +241,7 @@ impl Doc {
             not_shown: 0,
             intended: 0,
             contrast_not_checked: Vec::new(),
+            pending: Vec::new(),
         };
         let seen = self.seen(&only);
         let layers = Layers::new(self, drawing);
@@ -225,36 +270,34 @@ impl Doc {
     }
 
     /// Checks the contrast of texts that [`Self::check`] could not, such as those on a photo. `pixels` gives the colors in
-    /// a part of a picture of the design that does not have these texts, or none for a part it does not show. With a node,
-    /// the picture is of that one, and only the texts in it are checked.
+    /// a part of a picture of the design, or none for a part it does not show. `hidden` are the texts that the picture leaves
+    /// out, of those in [`Findings::unclear`]. Only they are checked, because the others lie over what is behind them.
     pub fn check_on_picture(
         &self,
         findings: &mut Findings,
         drawing: &Drawing,
-        node: Option<&str>,
+        hidden: &[Id],
         pixels: impl Fn(Area) -> Vec<[u8; 3]>,
     ) {
-        let shown: HashSet<Id> = self.only_in(node, &findings.contrast_not_checked).into_iter().collect();
+        let hidden: HashSet<&Id> = hidden.iter().collect();
         let layers = Layers::new(self, drawing);
         let is_easy = |(id, area): &(Id, Rect)| {
             let Node::Text(text) = &*self.nodes[id] else {
                 return false;
             };
-            // The others are still in the picture themselves, or not in this one.
-            shown.contains(id)
+            hidden.contains(id)
                 && matches!(
                     contrast_on_picture(self, text, &layers, &pixels((*area).into())),
                     OnPicture::Fine
                 )
         };
-        findings.findings.retain_mut(|finding| {
-            let had_some = !finding.on_photo.is_empty();
-            finding.on_photo.retain(|words| !is_easy(words));
-            !had_some || !finding.on_photo.is_empty()
+        findings.pending.retain_mut(|pending| {
+            pending.words.retain(|words| !is_easy(words));
+            !pending.words.is_empty()
         });
         let mut found = Vec::new();
         findings.contrast_not_checked.retain(|id| {
-            if !shown.contains(id) {
+            if !hidden.contains(id) {
                 return true;
             }
             let node = &*self.nodes[id];
@@ -270,7 +313,6 @@ impl Doc {
                         check: Check::Contrast,
                         id: id.clone(),
                         message: format!("{name} is hard to read: {percent}% of what is behind it has a contrast below {needs} with {color}, such as {such_as}."),
-                        on_photo: Vec::new(),
                     });
                     false
                 }
@@ -284,8 +326,7 @@ impl Doc {
             .position(less)
             .unwrap_or(findings.findings.len());
         findings.findings.splice(place..place, found);
-        findings.not_shown += findings.findings.len().saturating_sub(MAX_FINDINGS);
-        findings.findings.truncate(MAX_FINDINGS);
+        findings.keep_the_worst();
     }
 
     /// Those that are the node or in it, or all without a node.
@@ -489,14 +530,19 @@ impl Doc {
                             }
                         }
                     }
-                    findings.add_unless_easy_to_read(Check::Overlap, above, on_photo, || {
+                    let message = || {
                         let (name, other, id) = (shown(above.name()), shown(below.name()), below.id());
                         if matches!(below, Node::Text(_)) && self.has_fill(above) && top.contains(bottom) {
                             format!("\"{name}\" lies over the text \"{other}\" ({id}).")
                         } else {
                             format!("\"{name}\" covers {} x {} px of \"{other}\" ({id}).", px(w), px(h))
                         }
-                    });
+                    };
+                    if on_photo.is_empty() {
+                        findings.add(Check::Overlap, above, message);
+                    } else {
+                        findings.add_pending(Check::Overlap, above, on_photo, message);
+                    }
                 }
             }
         }
