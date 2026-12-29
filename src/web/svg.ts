@@ -5,7 +5,7 @@ import { freeId } from './draw.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import { TILE } from './grain.ts'
-import { even, line } from './gradient.ts'
+import { axis, even } from './gradient.ts'
 import { bounds } from './group.ts'
 import { letters, resolve } from './token.ts'
 import { beyond, type Branch, type Sides, type Tree } from './tree.ts'
@@ -90,7 +90,7 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
       const place = `translate(${rounded(box.x + fill.x * box.w)} ${rounded(box.y + fill.y * box.h)}) ${scaled(fill.radius * box.w, fill.radius * box.h)}`
       return { [name]: refer('paint', make('radialGradient', { ...units, cx: 0, cy: 0, r: 1, gradientTransform: place }, stops)) }
     }
-    const [[x1, y1], [x2, y2]] = line(fill.angle, box.w, box.h)
+    const [[x1, y1], [x2, y2]] = axis(fill, box.w, box.h)
     return { [name]: refer('paint', make('linearGradient', { ...units, x1: box.x + x1, y1: box.y + y1, x2: box.x + x2, y2: box.y + y2 }, stops)) }
   }
   const soft = (blur: number, { x, y, w, h }: Box) => {

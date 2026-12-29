@@ -4,12 +4,13 @@ import type { Picture } from './generated/Picture.ts'
 import type { Shape } from './generated/Shape.ts'
 import { head, silhouette } from './arrow.ts'
 import { pieces, type Writing } from './accents.ts'
-import { css, even, line } from './gradient.ts'
+import { axis, css, even } from './gradient.ts'
 import type { New } from './draw.ts'
 import { TILE } from './grain.ts'
 import { adjusted } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
 import { letters, padded, resolve, type Styles, type Tokens } from './token.ts'
+import { needsSize, sized } from './sized.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
 import { isVeil, type Node, type TextNode } from './node.ts'
@@ -105,7 +106,7 @@ function VectorGradient({ id, fill, box: [left, top, w, h], tokens }: { id: stri
     const place = `translate(${left! + fill.x * w!} ${top! + fill.y * h!}) scale(${fill.radius * w!} ${fill.radius * h!})`
     return <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={0} cy={0} r={1} gradientTransform={place}>{stops}</radialGradient>
   }
-  const [[x1, y1], [x2, y2]] = line(fill.angle, w!, h!)
+  const [[x1, y1], [x2, y2]] = axis(fill, w!, h!)
   return <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={left! + x1} y1={top! + y1} x2={left! + x2} y2={top! + y2}>{stops}</linearGradient>
 }
 
@@ -134,6 +135,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const { node, children } = branch, blend = node.blend === 'normal' ? undefined : node.blend
   const place: CSSProperties = { ...size(node, parent, tokens), ...(parent === 'none' ? { position: 'absolute', left: node.x, top: node.y } : { position: 'relative' }) }
   const own = { 'data-id': node.id, 'data-turned': node.rotation ? '' : undefined }
+  const measured = needsSize(node) ? { ref: sized, 'data-sized': '' } : {}
   const style: CSSProperties = { ...(!blend && place), opacity: node.opacity, boxSizing: 'border-box', ...effects(node), ...(blend && { position: 'relative', minWidth: 0, minHeight: 0, pointerEvents: 'auto' }) }
   // A box around the layer that only blends. On the layer itself, WebKit forgets to blend over glass when it is also blurred or turned.
   // A press goes through it to what is seen there, because the layer can be turned or cut to a shape and the box is not.
@@ -159,7 +161,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       </>
     ) : wordsOf(tokens, node)
     // Drawn anew when only a color in it changes. WebKit would leave the ends of slanted letters, which stick out of their word.
-    return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} data-text="" style={style}>{words}</div>)
+    return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} {...measured} data-text="" style={style}>{words}</div>)
   }
   if (node.type === 'vector') {
     const [, , vw, vh] = node.viewBox
@@ -175,11 +177,11 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const stroke = (node.type === 'frame' || node.type === 'shape') && needsBox(node) && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>
   if (node.type === 'shape') {
     const radius = node.kind === 'ellipse' ? '50%' : resolve(tokens, node.radius)
-    return mixed(<div {...own} style={{ ...style, background: css(tokens, node.fill), borderRadius: radius, boxShadow: boxShadow(node, tokens) }}>{stroke}<Grain node={node} /></div>)
+    return mixed(<div {...own} {...measured} style={{ ...style, background: css(tokens, node.fill), borderRadius: radius, boxShadow: boxShadow(node, tokens) }}>{stroke}<Grain node={node} /></div>)
   }
   if (node.type === 'line') {
     const thick = resolve(tokens, node.strokeWidth) as number, cut = silhouette(thick, node.start === 'arrow', node.end === 'arrow'), high = cut ? head(thick).h : thick
-    return mixed(<div {...own} className="line" style={style}><b style={{ top: (thick - high) / 2, height: high, background: css(tokens, node.stroke), clipPath: cut }} /></div>)
+    return mixed(<div {...own} className="line" style={style}><b {...measured} style={{ top: (thick - high) / 2, height: high, background: css(tokens, node.stroke), clipPath: cut }} /></div>)
   }
   // Between the layers in it, a press goes to what is behind it.
   if (node.type === 'group') return mixed(<div {...own} data-group="" style={{ ...style, pointerEvents: 'none' }}>{children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} />)}</div>)
@@ -206,6 +208,6 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   // CSS blurs an element before it cuts it, which leaves hard edges. So what is cut is in a box that is blurred.
   // Grain over a whole screen would else catch every press that is meant for what is seen through it.
   const presses: CSSProperties = isVeil(node) ? { pointerEvents: 'none' } : {}
-  if (shape && node.blur && !node.glass) return mixed(<div {...own} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto', ...presses }}>{content}</div></div>)
-  return mixed(<div {...own} data-glass={node.glass || undefined} style={{ ...style, ...inside, ...presses }}>{content}</div>)
+  if (shape && node.blur && !node.glass) return mixed(<div {...own} {...measured} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto', ...presses }}>{content}</div></div>)
+  return mixed(<div {...own} {...measured} data-glass={node.glass || undefined} style={{ ...style, ...inside, ...presses }}>{content}</div>)
 })

@@ -3,6 +3,14 @@ import type { Stop } from "./Stop.ts";
 
 export type Linear = { 
 /**
- * Where it goes, in degrees as in CSS: 0 is up, 90 to the right, 180 down.
+ * Where it goes, in degrees as in CSS: 0 is up, 90 to the right, 180 down. Always there without the two points.
  */
-angle: number, stops: Array<Stop>, };
+angle?: number, 
+/**
+ * Where it starts, as parts of the width and the height. It can be outside the box.
+ */
+from?: [number, number], 
+/**
+ * Where it ends.
+ */
+to?: [number, number], stops: Array<Stop>, };

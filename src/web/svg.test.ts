@@ -12,13 +12,13 @@ const text = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type:
 /** The drawing without the first line, which has its size. Places are those of the layers, unless others are given. */
 const draw = (nodes: { id: string; x: number; y: number; w: unknown; h?: unknown; children?: string[]; [more: string]: unknown }[], places: Record<string, Partial<Placed>> = {}, photos = {}, tile = '') => {
   const inside = new Set(nodes.flatMap(({ children }) => children ?? []))
-  const tree = grow({ version: 13, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
+  const tree = grow({ version: 14, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
   const placed = Object.fromEntries(nodes.map(({ id, x, y, w, h }) => [id, { x, y, w: Number(w) || 0, h: Number(h) || 0, ...places[id] }]))
   return svg(tree, { x: -10, y: 5, w: 200, h: 100.5 }, placed, photos, tile).split('\n').slice(1, -2).map((line) => line.trim())
 }
 
 test('the file is as large as what is exported', () => {
-  const file = svg(grow({ version: 13, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
+  const file = svg(grow({ version: 14, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
   assert.equal(file, '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100.5" viewBox="-10 5 200 100.5">\n</svg>\n')
 })
 test('a shape is one element that can be edited, in its place', () => {
@@ -42,6 +42,8 @@ test('what is in a frame is in a group, and cut off if the frame cuts', () => {
 test('a gradient is as in the window, with its opacity', () => {
   const lines = draw([box('a', { fill: { type: 'linear', angle: 90, stops: [{ at: 0, color: '$brand' }, { at: 1, color: '#0044FF' }] } }), box('b', { fill: { type: 'radial', x: 0.5, y: 0.5, radius: 0.5, stops: [{ at: 0, color: '#FFFFFF' }, { at: 1, color: '#FFFFFF00' }] } })])
   assert.ok(lines.includes('<linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="0" y1="25" x2="100" y2="25">'), lines.join('\n'))
+  const points = draw([box('a', { fill: { type: 'linear', from: [0.1, 0], to: [0.5, 1.2], stops: [{ at: 0, color: '$brand' }, { at: 1, color: '#0044FF' }] } })])
+  assert.ok(points.includes('<linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="50" y2="60">'), points.join('\n'))
   assert.ok(lines.includes('<radialGradient id="paint-2" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(50 25) scale(50 25)">'))
   assert.ok(lines.includes('<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>'))
   assert.ok(lines.includes('<rect id="b" width="100" height="50" fill="url(#paint-2)"/>'))

@@ -10,6 +10,7 @@ import { beside, frame, freeId, isPen, next as another, toolFor, type New, type 
 import type { Accent } from './generated/Accent.ts'
 import type { Move } from './generated/Move.ts'
 import type { Op } from './generated/Op.ts'
+import { area } from './gradient.ts'
 import { affects, bounds, fitted, grouped, snug, stretched, unbound, ungrouped } from './group.ts'
 import { LOOKS, type Look, type Pen } from './pen.ts'
 import { PHOTOS, usePhotos } from './photos.ts'
@@ -146,6 +147,7 @@ export function Editor({ design, revision, run, left }: Props) {
     setPending((now) => (now === mine ? { ...mine, until } : now))
     return until > 0
   }, [send, fit])
+  const room = useCallback((id: string) => area(choice.current.tree.branches.get(id)!.node, view.current!.where(id)), [])
   const changeAll: ChangeAll = useCallback((changes) => {
     if (!changes.length) { setPending(null); return Promise.resolve(true) }
     return sent(changes, changes.map(({ id, props }) => ({ op: 'update', id, props })))
@@ -455,7 +457,7 @@ export function Editor({ design, revision, run, left }: Props) {
           // Emptied, so that the same file can be chosen again.
           onChange={(e) => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; if (files.length) addPhotos(files) }} />
       </Canvas>
-      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} group={group} ungroup={ungroup} pen={pen} look={pen && looks[pen]} setLook={setLook} scale={tool === 'scale' ? scale : null} />
+      <Panel tree={settled} selection={selection} change={change} setPreview={setPreview} setPainted={setPainted} mark={mark} writing={writing} save={save} fail={fail} run={run} room={room} group={group} ungroup={ungroup} pen={pen} look={pen && looks[pen]} setLook={setLook} scale={tool === 'scale' ? scale : null} />
     </div>
   )
 }

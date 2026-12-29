@@ -396,6 +396,13 @@ Agents had to clean the paper of drawings and make noise with scripts outside Ma
 
 Measured in the optimized app: a photo of 2,000 x 1,500 px shows 0.1 s after a change, and a picture for an agent takes 0.1 s longer with one. A page of 1440 x 4000 px with grain still scrolls at 60 frames a second, and a picture of it takes 0.3 s instead of 0.2. Photos are changed one at a time: with 20 changed photos on a page, the app itself takes 171 MB at most, where all at once took 604. The last of them shows after 1.7 s instead of 0.5. One run of each.
 
+## 46. Gradients between two points, and text that runs down (2026-12-29)
+A petal turned by 36 degrees needed a script to work out the angle and stops of its gradient (issue [41](https://github.com/rahulgope45/Magenta/issues/41)). A word from top to bottom needed a line break after every letter (issue [39](https://github.com/rahulgope45/Magenta/issues/39)).
+
+- **Version 14 of the format.** Older designs open and look the same.
+- **A straight gradient has an `angle`, or `from` and `to`:** two points as parts of the width and the height, inside the box or outside. Never both, so that nobody has to know which one counts.
+- **CSS only knows angles,** so the window writes the size of such a layer on it as `--w` and `--h`, and the angle and stops are worked out from that. One observer for all of them, and none for layers without such a gradient. Beside the same gradient with an angle, no pixel is off by more than 1 of 255.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 
