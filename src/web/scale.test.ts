@@ -130,3 +130,10 @@ test('a typed size', () => {
   assert.deepEqual(['2', '50%', ' 1.5x ', '0,5', '200 %'].map(times), [2, 0.5, 1.5, 0.5, 2])
   for (const wrong of ['', 'big', '0', '-2', '1000', '0.1%', '2 3']) assert.match(String(times(wrong)), /such as 2 or 50%/, wrong)
 })
+test('scaled from its corner, a layer keeps the tokens of its place', () => {
+  const node = { id: 'a', name: 'a', type: 'shape', kind: 'rectangle', x: '$m', y: '$m', w: 100, h: 50, rotation: 0, blur: 0, radius: 0, strokeWidth: 0, shadows: [] }
+  const tree = grow({ version: 11, name: 'T', tokens: { m: 48 }, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a'] }], nodes: { a: node } } as unknown as Doc), where = () => ({ x: 48, y: 48, w: 100, h: 50, angle: 0 })
+  const props = (at: { x: number; y: number }) => scaled(tree, ['a'], 2, at, where)[0]!.props
+  assert.deepEqual(props({ x: 48, y: 48 }), { w: 200, h: 100 })
+  assert.deepEqual(props({ x: 48, y: 98 }), { y: -2, w: 200, h: 100 })
+})

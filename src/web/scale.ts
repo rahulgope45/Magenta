@@ -3,7 +3,7 @@ import type { Where } from './group.ts'
 import { outermost } from './several.ts'
 import { letters, resolve } from './token.ts'
 import { layersIn, layoutAround, turn, type Branch, type Preview, type Tree } from './tree.ts'
-import type { Node } from './node.ts'
+import { kept, type Node } from './node.ts'
 
 const ZERO = { x: 0, y: 0 }
 /** The smallest and largest step at once. */
@@ -73,7 +73,7 @@ export function scaled(tree: Tree, ids: readonly string[], by: number, at: Point
   }))
   const inside = ({ node, children }: Branch): Preview[] => children.flatMap((child) => [{
     id: child.node.id,
-    props: { ...(layoutAround(tree, child.node.id) === 'none' && { x: hundredth(child.node.x * by), y: hundredth(child.node.y * by) }), ...sizeOf(child.node), ...lengths(tree, child.node, by) },
+    props: { ...(layoutAround(tree, child.node.id) === 'none' && kept(tree.tokens, child.saved, { x: hundredth(child.node.x * by), y: hundredth(child.node.y * by) })), ...sizeOf(child.node), ...lengths(tree, child.node, by) },
   }, ...inside(child)])
   return outermost(tree, ids).flatMap((id) => {
     const branch = tree.branches.get(id)!, { node } = branch, old = where(id), parent = tree.parents.get(id), size: Record<string, number> = sizeOf(node)
@@ -83,7 +83,7 @@ export function scaled(tree: Tree, ids: readonly string[], by: number, at: Point
     const middle = anchor(old, null), went = around({ x: (middle.x - at.x) * (by - 1), y: (middle.y - at.y) * (by - 1) }, ZERO, parent ? -turn(tree, parent) : 0)
     // It is placed by its corner, and grows around its middle.
     const place = { x: hundredth(node.x + went.x - old.w * (by - 1) / 2), y: hundredth(node.y + went.y - old.h * (by - 1) / 2) }
-    return [{ id, props: { ...(layoutAround(tree, id) === 'none' && place), ...size, ...lengths(tree, node, by) } }, ...inside(branch)]
+    return [{ id, props: { ...(layoutAround(tree, id) === 'none' && kept(tree.tokens, branch.saved, place)), ...size, ...lengths(tree, node, by) } }, ...inside(branch)]
   })
 }
 

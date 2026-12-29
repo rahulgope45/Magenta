@@ -101,3 +101,15 @@ test('what is drawn on a background goes into the frame that has it', () => {
   const tree = grow(doc(['hero', 'page'], frame('hero', ['photo', 'title', 'card'], { layout: 'column' }), photo('photo'), node('title'), frame('card', []), frame('page', [])))
   assert.deepEqual(['photo', 'title', 'card', 'hero', 'page', null].map((id) => holder(tree, id)), ['hero', 'hero', 'card', 'hero', 'page', null])
 })
+test('a frame that is as large as the one around it, but not in the same place, is no background', () => {
+  for (const more of [{ x: 200 }, { y: -5 }, { rotation: 10 }]) {
+    const tree = grow(doc(['page'], frame('page', ['panel', 'a']), frame('panel', [], { w: 'fill', h: 'fill', ...more }), node('a')))
+    assert.deepEqual([holder(tree, 'panel'), taker(tree, 'panel', ['a'], 'page', (id) => (id === 'a' ? 1 : 100))], ['panel', 'panel'], JSON.stringify(more))
+  }
+})
+test('a layer that is dropped keeps the token of a side that comes out the same', () => {
+  const tree = grow({ ...doc(['one', 'two'], frame('one', ['a']), node('a', { x: '$m', y: '$m' }), frame('two', [], { x: 200 })), tokens: { m: 20 } } as unknown as Doc)
+  const at: Where = (id) => { const { x, y } = tree.branches.get(id)!.node, parent = tree.parents.get(id), home = parent ? at(parent) : { x: 0, y: 0 }; return { x: home.x + x, y: home.y + y, w: 10, h: 10, angle: 0 } }
+  const [, update] = dropped(tree, ['a'], { parent: 'two' }, { x: 230, y: 0 }, at)
+  assert.deepEqual((update as { props: unknown }).props, { x: 50, rotation: 0 })
+})

@@ -209,15 +209,23 @@ test('a layer that leaves its row stays where it is and as large as it was', () 
   const tree = page({ card: { layout: 'row', rotation: 0 }, c: { x: 0, y: 0, w: 'fill' } }), where: Where = (id) => (id === 'c' ? { x: 412, y: 160, w: 96, h: 20, angle: 0 } : seen(tree)(id))
   assert.deepEqual(unbound(tree, 'c', where), { x: 12, y: 10, w: 96 })
 })
-test('a group in a row is free if its front layer is, and hands that on when it is taken apart', () => {
-  const tree = page({ page: { layout: 'row' }, a: { free: false }, b: { free: true } })
-  const free = (tree: Tree, id: string) => tree.branches.get(id)!.node.free
-  const over = applied(tree, grouped(tree, ['a', 'b'], 'group', seen(tree)))
-  assert.equal(free(over, 'group'), true)
-  const apart = still(over, ungrouped(over, ['group'], seen(over)).ops, ['a', 'b'])
-  assert.deepEqual([free(apart, 'a'), free(apart, 'b')], [true, true], 'so that nothing moves')
-  const low = page({ page: { layout: 'row' }, a: { free: false }, card: { free: true } }), under = applied(low, grouped(low, ['a', 'card'], 'group', seen(low)))
-  assert.equal(free(under, 'group'), true)
+test('a card that is grouped with its badge stays in the row, at its own place', () => {
+  const tree = page({ page: { layout: 'row' }, outer: { free: true } }), free = (tree: Tree, id: string) => tree.branches.get(id)!.node.free ?? false
+  // In front of the badge there is another card, which stays behind the group.
+  const after = applied(tree, grouped(tree, ['a', 'outer'], 'group', seen(tree)))
+  assert.deepEqual([free(after, 'group'), kids(after, 'page'), kids(after, 'group')], [false, ['group', 'card', 'b'], ['a', 'outer']])
+  const apart = applied(after, ungrouped(after, ['group'], seen(after)).ops)
+  assert.deepEqual([free(apart, 'a'), free(apart, 'outer')], [false, true], 'each is as it was')
+})
+test('only free layers make a free group, and what is in it stays free without it', () => {
+  const tree = page({ page: { layout: 'row' }, a: { free: true }, b: { free: true } }), free = (tree: Tree, id: string) => tree.branches.get(id)!.node.free
+  const after = still(tree, grouped(tree, ['a', 'b'], 'group', seen(tree)), ['a', 'b'])
+  assert.deepEqual([free(after, 'group'), kids(after, 'page')], [true, ['card', 'group', 'outer']])
+  const apart = still(after, ungrouped(after, ['group'], seen(after)).ops, ['a', 'b'])
+  assert.deepEqual([free(apart, 'a'), free(apart, 'b')], [true, true])
+  // An agent can free a group of layers that are not.
+  const made = page({ page: { layout: 'row' }, outer: { free: true, rotation: 0 } })
+  assert.equal(free(still(made, ungrouped(made, ['outer'], seen(made)).ops, ['d', 'inner']), 'd'), true)
 })
 test('a side that a group does not stretch keeps its token', () => {
   const tree = grow({ version: 11, name: 'T', tokens: { gap: 20 }, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['g'] }], nodes: { g: box('g', 'group', [5, 5, 100, 50], { children: ['a'] }), a: { ...box('a', 'shape', [10, 0, 40, 30]), y: '$gap', w: '$gap' } } } as unknown as Doc)
