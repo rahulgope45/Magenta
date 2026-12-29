@@ -174,11 +174,15 @@ export function aim(fill: Gradient, end: 0 | 1, to: readonly [number, number], w
   return start[0] === stop[0] && start[1] === stop[1] ? fill : { ...fill, from: start, to: stop }
 }
 
-/** The gradient along an angle, with its first and last color straight across from these two points. */
-function along(fill: Linear & { type: 'linear' }, from: readonly [number, number], until: readonly [number, number], w: number, h: number, angle = heading(from, until)): Gradient {
-  // A color is the same all along a line across the gradient. So on the new line, each end is straight across from its place.
+/** Where a point is along the line of an angle. A color is the same all along a line across the gradient, so this is straight across from it. */
+function beside(angle: number, w: number, h: number): (point: readonly [number, number]) => number {
   const [start, stop] = line(angle, w, h), way = [stop[0] - start[0], stop[1] - start[1]] as const, long = way[0] ** 2 + way[1] ** 2
-  const at = (point: readonly [number, number]) => place(((point[0] - start[0]) * way[0] + (point[1] - start[1]) * way[1]) / long)
+  return (point) => place(((point[0] - start[0]) * way[0] + (point[1] - start[1]) * way[1]) / long)
+}
+
+/** The gradient along an angle, with its first and last color straight across from these two points. Colors that are all in one place are spread, so that the ends can be pulled apart. */
+function along(fill: Linear & { type: 'linear' }, from: readonly [number, number], until: readonly [number, number], w: number, h: number): Gradient {
+  const angle = heading(from, until), at = beside(angle, w, h)
   const first = at(from), last = at(until), old = fill.stops[0]!.at, range = fill.stops.at(-1)!.at - old
   if (first >= last) return fill
   return { type: 'linear', angle, stops: fill.stops.map((s, i) => ({ ...s, at: place(first + (last - first) * (range ? (s.at - old) / range : i / (fill.stops.length - 1))) })) }
@@ -193,6 +197,6 @@ export function pointed(fill: Gradient, w: number, h: number): Gradient {
 /** The same gradient along an angle, as far as that can be: then it starts and ends within the box. */
 export function angled(fill: Gradient, w: number, h: number): Gradient {
   if (fill.type !== 'linear' || !fill.from) return fill
-  const [from, to] = ends(fill, w, h), angle = Math.round(slant(from, to) * 10) / 10 % 360, made = along(fill, from, to, w, h, angle)
-  return made === fill ? { type: 'linear', angle, stops: fill.stops } : made
+  const [from, to] = axis(fill, w, h), angle = Math.round(slant(from, to) * 10) / 10 % 360, at = beside(angle, w, h)
+  return { type: 'linear', angle, stops: fill.stops.map((s) => ({ ...s, at: at([from[0] + (to[0] - from[0]) * s.at, from[1] + (to[1] - from[1]) * s.at]) })) }
 }

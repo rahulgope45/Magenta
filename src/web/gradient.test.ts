@@ -166,6 +166,15 @@ test('changing to points and back keeps the angle, also one that is nearly strai
     assert.ok(Math.abs(back.angle - angle) <= 0.1, `${angle} became ${back.angle} in ${w} x ${h}`)
   }
 })
+test('changing to points and back keeps every color in its place, also a hard edge', () => {
+  const places = (...at: number[]): Gradient => ({ type: 'linear', angle: 60, stops: at.map((at) => ({ at, color: '#000000' })) })
+  for (const at of [[0.5, 0.5], [0, 0], [1, 1], [0.2, 0.2, 0.2], [0.1, 0.4, 0.4, 0.9]]) {
+    assert.deepEqual(angled(pointed(places(...at), 200, 100), 200, 100).stops.map(({ at }) => at), at)
+  }
+  // The part outside the box is cut off, and the colors within stay.
+  const long: Gradient = { type: 'linear', from: [-0.5, 0], to: [1.5, 0], stops: places(0, 0.5, 0.75, 1).stops }
+  assert.deepEqual(angled(long, 200, 100), { type: 'linear', angle: 90, stops: places(0, 0.5, 1, 1).stops })
+})
 test('ends are never saved in the same place', () => {
   const wide: Gradient = { ...across, from: [0.5, 0.5], to: [1, 0.5], stops: two(0).stops } as Gradient
   for (const far of [1, 1.5, 3, 40]) {
