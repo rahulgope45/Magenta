@@ -7,6 +7,7 @@ mod look;
 mod memory;
 mod pictures;
 mod state;
+mod watch;
 
 use agents::Agents;
 use export::LastFolder;
@@ -108,7 +109,11 @@ pub fn run() {
             app.manage(Closing::default());
             let mut state = State::new(folder);
             let handle = app.handle().clone();
-            state.when_held(move |folder| handle.state::<Agents>().start(&handle, folder));
+            state.when_held(move |folder| {
+                handle.state::<Agents>().start(&handle, folder);
+                // It can be another folder than the one watched before, at the same place.
+                watch::stop(&handle);
+            });
             app.manage(Mutex::new(state));
             Ok(())
         })

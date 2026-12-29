@@ -71,6 +71,14 @@ export function useClosing(fail: (error: unknown) => void) {
   }, [fail])
 }
 
+/** Runs something now, and each time a design comes, changes or goes while none is open. */
+export function onDesigns(run: () => void): () => void {
+  // Listens before it asks, so that no change falls in between.
+  const listening = listen('designs-changed', run)
+  listening.then(run, run)
+  return () => { listening.then((stop) => stop(), () => {}) }
+}
+
 /** What the app has open, or null until it first answers. `fail` hears why it could not be shown. */
 export function useDesign(fail: (error: unknown) => void) {
   const [shown, setShown] = useState<Shown | null>(null)

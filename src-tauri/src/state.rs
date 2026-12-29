@@ -128,6 +128,17 @@ impl State {
         self.when_held = Some(Box::new(run));
     }
 
+    /// The folder to watch while the list is shown. None when a design is open.
+    pub fn watched(&mut self) -> Result<Option<PathBuf>, String> {
+        self.folder()?;
+        Ok((!self.is_showing()).then(|| self.path.clone()))
+    }
+
+    /// Whether a design is open.
+    pub fn is_showing(&self) -> bool {
+        self.session.is_some()
+    }
+
     pub fn designs(&mut self) -> Result<Vec<DesignInfo>, String> {
         self.folder()?.list().map_err(message)
     }
@@ -611,6 +622,18 @@ mod tests {
             .collect();
         assert_eq!(left, ["New copy"]);
         assert!(state.rename("New copy", "a/b").expect_err("is refused").contains('/'));
+    }
+
+    /// A design that is open is watched when it is saved, and the list is not shown.
+    #[test]
+    fn the_folder_is_only_watched_when_no_design_is_open() {
+        let mut scratch = Scratch::new("watched");
+        assert_eq!(scratch.1.watched(), Ok(Some(scratch.0.clone())));
+        assert!(scratch.0.is_dir(), "it is there by then");
+        scratch.1.create("Brand").expect("creates");
+        assert_eq!(scratch.1.watched(), Ok(None));
+        scratch.1.close();
+        assert_eq!(scratch.1.watched(), Ok(Some(scratch.0.clone())));
     }
 
     #[test]

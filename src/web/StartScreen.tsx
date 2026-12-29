@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Card } from './Card.tsx'
-import { createDesign, deleteDesign, designs, drawPreview, duplicateDesign, openDesign, renameDesign, type DesignInfo } from './design.ts'
+import { createDesign, deleteDesign, designs, drawPreview, duplicateDesign, onDesigns, openDesign, renameDesign, type DesignInfo } from './design.ts'
 import { drawer } from './previews.ts'
+import { merged } from './queue.ts'
 
 export function StartScreen({ run }: { run: (action: Promise<void>) => Promise<boolean> }) {
   const [list, setList] = useState<DesignInfo[] | null>(null)
@@ -15,19 +16,21 @@ export function StartScreen({ run }: { run: (action: Promise<void>) => Promise<b
   }))
   /** Whether this page is still shown. A list can come after the user has opened a design. */
   const here = useRef(false)
-  const load = useCallback(() => designs().then((found) => {
+  // Many files can come at once.
+  const load = useMemo(() => merged(() => designs().then((found) => {
     if (!here.current) return
     setList(found)
     setProblem(null)
     pictures.draw(found)
-  }, (e) => setProblem(String(e))), [pictures])
+  }, (e) => setProblem(String(e)))), [pictures])
   useEffect(() => {
     here.current = true
-    void load()
-    // Files can come and go while the window is in the background.
+    const stop = onDesigns(() => void load())
+    // For a folder that cannot be watched, such as on some network disks.
     addEventListener('focus', load)
     return () => {
       here.current = false
+      stop()
       removeEventListener('focus', load)
       // Not while the user works in a design: it would only slow that down.
       pictures.draw([])
