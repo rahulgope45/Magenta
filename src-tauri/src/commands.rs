@@ -5,6 +5,7 @@ use crate::{
     look::Look,
     pictures,
     state::{Current, State},
+    watch,
 };
 use magenta_store::{DesignInfo, Pictures};
 use serde_json::Value;
@@ -12,6 +13,7 @@ use std::{
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::Duration,
 };
 use tauri::{
     AppHandle, Emitter, Manager, State as Managed, async_runtime,
@@ -21,6 +23,9 @@ use webkit2gtk::gio::{self, Cancellable, prelude::FileExt};
 
 /// Tells the window to ask for the design again. Carries no data: Tauri's events are for small messages.
 const CHANGED: &str = "design-changed";
+
+/// How long the list waits until its folder is watched. The main thread does that at once, unless it is busy.
+const WATCHED_WITHIN: Duration = Duration::from_secs(1);
 
 type Shared<'a> = Managed<'a, Mutex<State>>;
 
@@ -42,8 +47,11 @@ pub(crate) fn change<T>(
     run: impl FnOnce(&mut State) -> Result<T, String>,
 ) -> Result<T, String> {
     let (answer, changed) = with(state, |state| {
-        let before = state.revision();
+        let (before, was_showing) = (state.revision(), state.is_showing());
         let answer = run(state)?;
+        if state.is_showing() && !was_showing {
+            watch::stop(app);
+        }
         Ok((answer, (state.revision() != before).then(|| state.title())))
     })?;
     let Some(title) = changed else {
@@ -57,9 +65,28 @@ pub(crate) fn change<T>(
     Ok(answer)
 }
 
+/// The list of designs. From then on, the window hears when it changes, until a design is open. With `follow`, the window
+/// asks because it heard so, and gets nothing when the folder is gone. Otherwise a new one is made.
 #[tauri::command(async)]
-pub fn designs(state: Shared<'_>) -> Result<Vec<DesignInfo>, String> {
-    with(&state, State::designs)
+pub fn designs(app: AppHandle, state: Shared<'_>, follow: bool) -> Result<Option<Vec<DesignInfo>>, String> {
+    // Started while nothing else can open a design, or it could go on after that.
+    let watching = with(&state, |state| {
+        if !follow {
+            state.hold()?;
+        }
+        Ok(state.watched().map(|folder| watch::start(&app, folder)))
+    })?;
+    // Before the list is read, so that no change falls in between.
+    if let Some(started) = watching {
+        let _ = started.recv_timeout(WATCHED_WITHIN);
+    }
+    with(&state, |state| {
+        if follow {
+            state.followed()
+        } else {
+            state.designs().map(Some)
+        }
+    })
 }
 
 #[tauri::command(async)]

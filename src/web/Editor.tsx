@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { moved, typist, type Writing } from './accents.ts'
 import type { Mark } from './Accents.tsx'
@@ -55,7 +55,15 @@ const NO_RULERS = 'no-rulers'
 
 type Pending = { preview: Preview | Preview[]; until: number; saving: boolean }
 
-export function Editor({ design, revision, run }: { design: NonNullable<Shown['design']>; revision: number; run: Run }) {
+type Props = {
+  design: NonNullable<Shown['design']>
+  revision: number
+  run: Run
+  /** The field that the user was typing in when an agent opened this design. */
+  left: RefObject<Element | null>
+}
+
+export function Editor({ design, revision, run, left }: Props) {
   const { name } = design
   // New layers, each until the revision that has it is shown. Apart from `pending`, so that they stay when the user goes on at once.
   const [made, setMade] = useState<{ preview: Preview; until: number }[]>([])
@@ -346,9 +354,16 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
   const field = useRef<Element | null>(null)
   /** Whether the user goes through the window with Tab. `:focus-visible` is no help: any key turns it on, also after a click. */
   const tabbing = useRef(false)
+  /** Whether an agent opened this design while the user typed on the start screen, and nothing was pressed since. */
+  const interrupted = useRef(false)
+  useLayoutEffect(() => {
+    field.current = left.current
+    interrupted.current = left.current !== null
+    left.current = null
+  }, [left])
   useEffect(() => {
-    const focus = (e: FocusEvent) => { field.current = (e.target as Element).closest('aside :is(input, textarea, select), nav input') }
-    const press = () => { field.current = null; tabbing.current = false }
+    const focus = (e: FocusEvent) => { interrupted.current = false; field.current = (e.target as Element).closest('aside :is(input, textarea, select), nav input') }
+    const press = () => { interrupted.current = false; field.current = null; tabbing.current = false }
     addEventListener('focusin', focus)
     addEventListener('pointerdown', press, true)
     return () => { removeEventListener('focusin', focus); removeEventListener('pointerdown', press, true) }
@@ -404,6 +419,8 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
       }
       if (e.key.toLowerCase() !== 'z') return
       e.preventDefault()
+      // That was for the name being typed, not for what the agent draws. After a field in the panel went away it still works.
+      if (interrupted.current) return
       void run(e.shiftKey ? redo() : undo())
     }
     const lift = (e: KeyboardEvent) => { if (e.code === 'Space') view.current?.hand(false) }, away = () => view.current?.hand(false)

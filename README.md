@@ -89,26 +89,43 @@ Everything goes into your own `~/.local` folder, so it needs no administrator pa
 
 ## Let Claude Code draw
 
-Connect it once, after installing Magenta:
+Connect it once, with the command for the way you installed Magenta.
+
+**The package for Ubuntu, Mint or Arch:**
 
 ```sh
 claude mcp add --transport stdio --scope user magenta -- /usr/bin/magenta-mcp
 ```
 
-If you installed it from this folder, it is `"$HOME/.local/bin/magenta-mcp"` instead. For the Flatpak:
+**From this folder, with `npm run install-app`:**
+
+```sh
+claude mcp add --transport stdio --scope user magenta -- "$HOME/.local/bin/magenta-mcp"
+```
+
+**The Flatpak:**
 
 ```sh
 claude mcp add --transport stdio --scope user magenta -- flatpak run --command=magenta-mcp io.github.rahulgope45.Magenta
 ```
 
-For the AppImage, with the folder where you keep it:
+**The AppImage,** with the folder where you keep it:
 
 ```sh
 claude mcp add --transport stdio --scope user magenta -- "$HOME/Downloads/magenta_0.1.0_x86_64.AppImage" magenta-mcp
 ```
 
-Open a design in Magenta, then ask Claude Code for something, for example:
+Then start Claude Code again. `claude mcp add` also accepts a program that is not there, so check that this says "Connected":
 
+```sh
+claude mcp get magenta
+```
+
+If it does not, run `claude mcp remove --scope user magenta`, and add it again with the command for your way.
+
+Start Magenta, then ask Claude Code for something, for example:
+
+- "Make a new design in Magenta called Portfolio, and draw a home page for a photographer."
 - "Draw a pricing section with three plans in the design that is open in Magenta."
 - "Make this card wider and the title bolder." *This* is the layer you have selected.
 - "Look at the design and fix what is wrong."
@@ -117,7 +134,8 @@ Its changes appear at once. Ctrl+Z undoes them, one call at a time.
 
 | Tool | What it does |
 |---|---|
-| `read_design` | Reads the layers, tokens, text styles and what you have selected |
+| `read_design` | Reads the layers, tokens, text styles and what you have selected, or the list of designs when none is open |
+| `open_design` | Opens a design or makes a new one, when none is open. It never takes an open one away from you |
 | `edit_design` | Makes up to 500 changes together. All of them work, or none |
 | `look` | Takes a picture and lists likely mistakes: text that is cut off, overlaps, low contrast, a last line of one word, and values that a token or text style already holds |
 | `undo` | Undoes the latest change, whoever made it |

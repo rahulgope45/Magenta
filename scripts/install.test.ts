@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { type Places, install, menuEntry, places, programs, uninstall } from './install.ts'
+import { connecting, type Places, install, menuEntry, places, programs, uninstall } from './install.ts'
 
 /** A project that was built, and an empty home folder. */
 function setUp() {
@@ -153,6 +153,14 @@ test('runs as a command, also through a link to the project', () => {
   const said = execFileSync(process.execPath, [join(link, 'scripts/install.ts'), '--remove'], { env: { HOME: home }, encoding: 'utf8' })
   assert.match(said, /^Removed:/)
   assert.deepEqual(all(to).filter(existsSync), [])
+})
+
+test('says how to connect Claude Code, and how to see that it worked', () => {
+  const text = connecting({ agent: '/home/me/my programs/magenta-mcp' })
+  assert.match(text, /^ {2}claude mcp add --transport stdio --scope user magenta -- "\/home\/me\/my programs\/magenta-mcp"$/m)
+  // `claude mcp add` takes any path, also one that is not there.
+  assert.match(text, /^ {2}claude mcp get magenta$/m)
+  assert.match(text, /start Claude Code again/)
 })
 
 test('installs what cargo says it built, wherever that is', () => {

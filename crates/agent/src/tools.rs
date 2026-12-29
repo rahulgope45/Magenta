@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json, value::RawValue};
 /// Read by the agent before it uses any tool.
 pub(crate) const INSTRUCTIONS: &str = "\
 Magenta is a design app on this computer. The user watches while you draw in the design they have open.
-- Call read_design before the first edit, and again after the user has changed something.
+- Call read_design before the first edit, and again after the user has changed something. With none open, use open_design.
 - Before you draw a new screen, choose one idea that comes from its subject, name or picture and would fit no other one, \
 such as a train line that runs through a timetable. Draw it large and with care, and keep the rest quiet.
 - Draw with few calls: one edit_design can create a whole screen, with frames before what goes in them.
@@ -40,7 +40,7 @@ pub(crate) fn list() -> Value {
     json!([
         {
             "name": "read_design",
-            "description": "Read the open design: its name, the open page, the ids of the nodes the user selected there, \
+            "description": "Read the open design, or the names of all designs when none is open. It gives its name, the open page, the ids of the nodes the user selected there, \
                 its tokens, text styles and pages, and the nodes of the open page as a tree. A property that is left out has its default value. In a \
                 large design, nodes that do not fit are left out, the deepest first; notShown then counts them and gives the first ids. \
                 Read one of them with id, or go on after the last one shown with after.",
@@ -56,6 +56,21 @@ pub(crate) fn list() -> Value {
                 "additionalProperties": false,
             },
             "annotations": { "readOnlyHint": true },
+        },
+        {
+            "name": "open_design",
+            "description": "Open a design, or create one, when none is open in Magenta. The user sees it at once. When \
+                another design is open, this is refused, because the user may be working in it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "design": { "type": "string", "description": "Its name: one that read_design lists, or a new one of at most 60 characters." },
+                    "create": { "type": "boolean", "description": "True makes a new, empty design with this name." },
+                },
+                "required": ["design"],
+                "additionalProperties": false,
+            },
+            "annotations": { "readOnlyHint": false },
         },
         {
             "name": "edit_design",
@@ -113,6 +128,13 @@ pub(crate) fn read(tool: &str, arguments: Option<&RawValue>) -> Result<Request, 
                 (Some(_), Some(_)) => Err("Give read_design either \"id\" or \"after\", not both".to_owned()),
             }
         }),
+        "open_design" => Arguments::read(text, tool, &["design", "create"]).and_then(|mut given| {
+            let missing =
+                "\"design\" is missing; give a name that read_design lists, or a new one with \"create\": true";
+            let design = given.text("design")?.ok_or(missing)?;
+            let create = given.flag("create")?;
+            Ok(Request::Open { design, create })
+        }),
         "edit_design" => Arguments::read(text, tool, &["design", "ops"]).and_then(|mut given| {
             let design = given.design()?;
             let ops = given.0.remove("ops");
@@ -153,6 +175,15 @@ impl Arguments {
             None => Ok(None),
             Some(Value::String(text)) => Ok(Some(text)),
             Some(_) => Err(format!("\"{key}\" must be text in quotes")),
+        }
+    }
+
+    /// False when it is left out.
+    fn flag(&mut self, key: &str) -> Result<bool, String> {
+        match self.0.remove(key) {
+            None => Ok(false),
+            Some(Value::Bool(flag)) => Ok(flag),
+            Some(_) => Err(format!("\"{key}\" must be true or false")),
         }
     }
 

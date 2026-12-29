@@ -1,10 +1,11 @@
 # Agent tools
 
-**Goal:** Let an agent draw a whole screen in a few calls.
+**Goal:** Let an agent draw a whole screen in a few calls, without the user preparing anything but the open app.
 
 ## Works now
 - `magenta-mcp`, started by Claude Code, passes calls to the open app (decisions 9, 19 and 20). The README says how to connect it.
 - `read_design`: the tree, tokens, text styles and selection, or one node with what is in it. Large designs are cut by level, and say what is left out; `after` goes on from there.
+- `open_design`: opens a design, or makes one with `create`, when none is open. `read_design` lists them then. An open design is never taken away from the user (decision 41).
 - Pages: `read_design` names them all and gives the nodes of the open one. The id of a page works in `read_design` and `look`, and as `parent`. New nodes without a parent go on the open page, and the answer names it. `set_page` adds, renames, moves and deletes them. An agent does not change which page the user sees, also not with `undo`, unless it takes that page away.
 - `edit_design`: up to 500 operations, all or none, as one undo step. It appears in the window at once.
 - A photo in a frame: `picture.file` takes the whole path of a file, and the app keeps a copy and writes its short name.
@@ -14,7 +15,7 @@
 - Words that look different: `accents` on a text names them by their words, because agents count letters badly.
 - `look`: a picture and the likely mistakes in it, see [checks](checks.md).
 - `undo`: the latest step, whoever made it.
-- Clear answers when Magenta is closed, no design is open, or the user opened another one.
+- Clear answers when Magenta is closed, no design is open, another one is, or a name is wrong.
 
 ## To do
 - Nothing planned

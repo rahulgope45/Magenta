@@ -1,13 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Card } from './Card.tsx'
-import { createDesign, deleteDesign, designs, drawPreview, duplicateDesign, openDesign, renameDesign, type DesignInfo } from './design.ts'
+import { createDesign, deleteDesign, designs, drawPreview, duplicateDesign, onDesigns, openDesign, renameDesign, type DesignInfo } from './design.ts'
 import { drawer } from './previews.ts'
+import { merged } from './queue.ts'
 
-export function StartScreen({ run }: { run: (action: Promise<void>) => Promise<boolean> }) {
+type Props = {
+  run: (action: Promise<void>) => Promise<boolean>
+  /** The name of a new design. Kept outside, because an agent can open a design while the user types it. */
+  name: string
+  setName: (name: string) => void
+  /** Gets the field that the user was typing in, when this page goes away under it. */
+  left: RefObject<Element | null>
+}
+
+export function StartScreen({ run, name, setName, left }: Props) {
   const [list, setList] = useState<DesignInfo[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [name, setName] = useState('')
   const [creating, setCreating] = useState(false)
+  /** Whether the user asked for the design that opens next. */
+  const asked = useRef(false)
   /** The design that the user is asked about before it is deleted. */
   const [leaving, setLeaving] = useState<string | null>(null)
   const [pictures] = useState(() => drawer(drawPreview, (drawn, preview) => {
@@ -15,24 +26,42 @@ export function StartScreen({ run }: { run: (action: Promise<void>) => Promise<b
   }))
   /** Whether this page is still shown. A list can come after the user has opened a design. */
   const here = useRef(false)
-  const load = useCallback(() => designs().then((found) => {
-    if (!here.current) return
-    setList(found)
-    setProblem(null)
-    pictures.draw(found)
-  }, (e) => setProblem(String(e))), [pictures])
+  /** Loads the list, also when that makes a new folder. `follow` only takes over what others changed. */
+  const { load, follow } = useMemo(() => {
+    let wanted = false
+    // Many files can come at once.
+    const next = merged(() => {
+      const all = wanted
+      wanted = false
+      return designs(!all).then((found) => {
+        if (!here.current) return
+        // The folder is gone, and so are the designs that were still to be drawn.
+        if (!found) return pictures.draw([])
+        setList(found)
+        setProblem(null)
+        // Each picture takes a hidden window. When nobody looks, that waits until the user comes back.
+        if (all || document.hasFocus()) pictures.draw(found)
+      }, (e) => setProblem(String(e)))
+    })
+    return { load: () => { wanted = true; return next() }, follow: next }
+  }, [pictures])
+  useLayoutEffect(() => () => {
+    const field = document.activeElement
+    if (field instanceof HTMLInputElement && field.value && !asked.current) left.current = field
+  }, [left])
   useEffect(() => {
     here.current = true
-    void load()
-    // Files can come and go while the window is in the background.
+    const stop = onDesigns(() => void load(), () => void follow())
+    // For a folder that cannot be watched, such as on some network disks.
     addEventListener('focus', load)
     return () => {
       here.current = false
+      stop()
       removeEventListener('focus', load)
       // Not while the user works in a design: it would only slow that down.
       pictures.draw([])
     }
-  }, [load, pictures])
+  }, [load, follow, pictures])
   /** A number for each card, which stays when the design gets another name. Otherwise a press would end on a new card. */
   const cards = useRef({ last: 0, of: new Map<string, number>() })
   const card = (name: string) => {
@@ -46,7 +75,10 @@ export function StartScreen({ run }: { run: (action: Promise<void>) => Promise<b
   const create = async () => {
     if (blocked) return
     setCreating(true)
+    asked.current = true
+    // It stays asked for when it worked: this page can still be here for a moment, with the name in the field.
     if (await run(createDesign(name))) setName('')
+    else asked.current = false
     setCreating(false)
   }
   /** Does something with a design in the list, and shows the list as it is after that. */

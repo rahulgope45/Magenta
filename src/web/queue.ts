@@ -7,3 +7,14 @@ export function queue() {
     return result
   }
 }
+
+/** Makes a function that runs an action. When it is asked for again while that runs, it runs once more after it, and all who asked wait for that. */
+export function merged<T>(action: () => Promise<T>): () => Promise<T> {
+  let running: Promise<T> | null = null, next: Promise<T> | null = null
+  const run = () => running = action().finally(() => { running = null })
+  return () => {
+    if (next) return next
+    if (!running) return run()
+    return next = running.then(() => {}, () => {}).then(() => { next = null; return run() })
+  }
+}

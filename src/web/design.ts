@@ -31,7 +31,8 @@ const leaveWith = (command: string, args?: Record<string, unknown>) => {
 }
 
 // One function for each command in src-tauri/src/commands.rs. A failed one rejects with a message for the user.
-export const designs = () => invoke<DesignInfo[]>('designs')
+/** With `follow`, because something changed in the folder: null when it is gone now, and otherwise a new one is made. */
+export const designs = (follow: boolean) => invoke<DesignInfo[] | null>('designs', { follow })
 export const createDesign = (name: string) => change('create_design', { name })
 export const openDesign = (name: string) => change('open_design', { name })
 export const renameDesign = (name: string, to: string) => change('rename_design', { name, to })
@@ -69,6 +70,14 @@ export function useClosing(fail: (error: unknown) => void) {
     const listening = listen('closing', () => leaveWith('leave').catch((e) => { fail(e); return invoke('stay') }))
     return () => { listening.then((stop) => stop(), () => {}) }
   }, [fail])
+}
+
+/** Runs `load` now, and `follow` each time a design comes, changes or goes while none is open. */
+export function onDesigns(load: () => void, follow: () => void): () => void {
+  // Listens before it asks, so that no change falls in between.
+  const listening = listen('designs-changed', follow)
+  listening.then(load, load)
+  return () => { listening.then((stop) => stop(), () => {}) }
 }
 
 /** What the app has open, or null until it first answers. `fail` hears why it could not be shown. */

@@ -67,8 +67,8 @@ During each save, when the new text is on the disk and only the swap is left, th
 ## 19. We speak MCP ourselves, without a library (2026-12-23)
 A server with only tools needs five methods, on stdin and stdout. The official Rust library brings an async runtime, and drops a property that is written twice before we can refuse it. We answer both `2026-07-28` and `2025-11-25`; when Claude Code moves on, `crates/agent/src/mcp.rs` has to follow.
 
-## 20. Agents name the design they mean (2026-12-23)
-Agents cannot create, open or close designs: the user decides what is on screen. Each change names its design, and is refused when the user has opened another one since. Reading leaves out default values and cuts large designs by level, because Claude Code limits how much a tool may answer.
+## 20. Agents name the design they mean (2026-12-23, changed 2026-12-29)
+Agents can create or open a design only from the start screen: see 41. Each change names its design, and is refused when the user has opened another one since. Reading leaves out default values and cuts large designs by level, because Claude Code limits how much a tool may answer.
 
 ## 21. One tool to look, with the rules in Rust (2026-12-23)
 `look` gives the picture and the likely mistakes together, so an agent cannot skip the checks. The hidden window only draws and measures, because only WebKit knows sizes and line breaks. The rules are in `crates/core`, tested without a window. Findings are hints: nothing is refused because of them.
@@ -334,6 +334,15 @@ See [install](features/install.md) and the [plan](plans/10j-flatpak.md).
 | `.deb` | 3.8 MB | 373 MB |
 | Flatpak | 3.7 MB, and 1.1 GB of GNOME that apps share | 360 MB |
 | AppImage | 83 MB | Not measured |
+
+## 41. Agents create and open designs (2026-12-29)
+Until now only the user could, to decide what is on screen (decision 20). In use, the user had to prepare a file each time before an agent could draw ([issue 36](https://github.com/rahulgope45/Magenta/issues/36)).
+
+- **One tool, `open_design`,** which makes a new design with `create`. A wrong name never makes one by accident.
+- **Only when none is open.** The user may be working in the open one, and leaving it forgets what can be undone. So the agent has to ask.
+- **Nothing to allow in the window.** A new design takes nothing away, and the user sees it at once.
+- **An agent can open a design while the user types a name.** The name of a new design is kept, a name being changed on a card is not. The next keys, Ctrl+Z too, do nothing in the editor until the user presses something there.
+- **`read_design` lists the designs when none is open,** at most 150, the last changed first. Agents call it first anyway, so this needs no tool of its own.
 
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
