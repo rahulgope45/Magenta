@@ -35,7 +35,7 @@ fn json_of(doc: &Doc) -> Value {
 
 /// Fills in the ids that are missing, and gives those.
 fn named(doc: &Doc, mut ops: Value) -> (Vec<String>, Value) {
-    let made = name_layers(doc, &mut ops);
+    let made = name_layers(doc, &mut ops).expect("is clear");
     (made.iter().map(ToString::to_string).collect(), ops)
 }
 
@@ -148,10 +148,10 @@ fn an_id_that_is_made_is_never_one_that_is_taken() {
     let new = |name: &str| json!({ "op": "create", "parent": "help", "node": { "name": name, "type": "frame" } });
     let mut with_id = new("Other");
     with_id["node"]["id"] = json!("card-2");
-    let ops = json!([new("Card"), new("card"), new("Help"), new("Later"), with_id,
+    let ops = json!([new("Card"), new("card"), new("Later"), with_id, new("Help"),
         { "op": "set_page", "id": "later", "page": { "name": "Later" } }]);
     let (made, ops) = named(&doc, ops);
-    assert_eq!(made, ["card-3", "card-4", "help-2", "later-2"]);
+    assert_eq!(made, ["card-3", "card-4", "later-2", "help-2"]);
     run(&doc, ops).expect("applies");
     let long = "a".repeat(100);
     let (made, ops) = named(&doc, json!([new(&long), new(&long)]));
@@ -200,4 +200,41 @@ fn an_operation_finds_a_layer_of_the_same_call_by_the_id_that_its_name_gives() {
     let doc = json_of(&run(&empty(), ops).expect("applies"));
     assert_eq!(doc["nodes"]["side"]["children"], json!(["title"]));
     assert_eq!(doc["nodes"]["title"]["text"], "New");
+}
+
+#[test]
+fn an_id_that_can_mean_an_old_layer_or_a_new_one_is_refused() {
+    let doc = run(&empty(), create(frame("card", json!([])))).expect("creates");
+    let new = |name: &str| json!({ "op": "create", "node": { "name": name, "type": "frame" } });
+    let fill = json!({ "op": "update", "id": "card", "props": { "fill": "#FF0000" } });
+    let into = json!({ "op": "create", "parent": "card", "node": text("label") });
+    let refused = |doc: &Doc, mut ops: Value| name_layers(doc, &mut ops).expect_err("is unclear").to_string();
+    for later in [
+        fill.clone(),
+        into.clone(),
+        json!({ "op": "delete", "id": "card" }),
+        json!({ "op": "move", "id": "card", "parent": null }),
+    ] {
+        let error = refused(&doc, json!([new("Other"), new("Card"), later]));
+        assert!(
+            error.starts_with("Operation 2: ") && error.contains("\"card\"") && error.contains("card-2"),
+            "{error}"
+        );
+        assert!(error.contains("Give the new one an id"), "{error}");
+    }
+    let error = refused(&empty(), json!([new("Card"), new("Card"), into.clone()]));
+    assert!(error.contains("card-2"), "two new ones: {error}");
+
+    // These can only mean the old one, or the one that has this id in the same call.
+    let itself = json!({ "op": "create", "parent": "card", "node": { "name": "Card", "type": "frame" } });
+    let with_id = json!({ "op": "create", "node": frame("card", json!([])) });
+    for (doc, ops) in [
+        (&doc, json!([fill.clone(), into.clone(), new("Card")])),
+        (&doc, json!([itself])),
+        (&empty(), json!([with_id, new("Card"), into, fill])),
+    ] {
+        let (made, ops) = named(doc, ops);
+        assert_eq!(made, ["card-2"]);
+        run(doc, ops).expect("applies");
+    }
 }

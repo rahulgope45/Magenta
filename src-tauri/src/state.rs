@@ -462,7 +462,7 @@ impl State {
                         "Send at most {MAX_OPS} operations per batch, counting each new node; got {count}"
                     ));
                 }
-                let made = new_ids(&name_layers(session.doc(), &mut ops));
+                let made = new_ids(&name_layers(session.doc(), &mut ops).map_err(|e| e.to_string())?);
                 self.edit(ops)?;
                 let doc = self.session.as_ref().ok_or(NO_DESIGN)?.doc();
                 let count = doc.node_count();

@@ -1,8 +1,8 @@
 //! New layers that are given together with what is in them, as JSON that has not been checked yet.
 
-use crate::{doc::Doc, value::Id};
+use crate::{doc::Doc, error::EditError, value::Id};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// How much of a name an id that is made of it can have. There is room for a number behind it.
 const MAX_BASE: usize = 40;
@@ -57,29 +57,50 @@ pub fn count_ops(ops: &Value) -> usize {
 
 /// Gives every new layer without an id one that is made from its name, and returns those in the order of the layers.
 /// They are different from all others in the design and in these operations.
-pub fn name_layers(doc: &Doc, ops: &mut Value) -> Vec<Id> {
+///
+/// # Errors
+/// When a later operation names the id that a new layer would have had, if it was not that of another one.
+pub fn name_layers(doc: &Doc, ops: &mut Value) -> Result<Vec<Id>, EditError> {
     let id_of = |json: &Map<String, Value>| json.get("id").and_then(Value::as_str).map(str::to_owned);
     // Only a page is new by its id. In an update, a move or a delete, it can mean a layer that gets its id here.
     let new_pages = ops.as_array().into_iter().flatten().filter_map(Value::as_object);
     let new_pages = new_pages.filter(|op| op.get("op").and_then(Value::as_str) == Some("set_page"));
-    let mut taken: HashSet<String> = new_pages.filter_map(id_of).collect();
-    let mut made = Vec::new();
+    let mut given: HashSet<String> = new_pages.filter_map(id_of).collect();
     let Ok(()) = new_layers(ops, |_, _, layer| {
-        taken.extend(id_of(layer));
+        given.extend(id_of(layer));
         Ok::<_, std::convert::Infallible>(())
     });
-    let Ok(()) = new_layers(ops, |_, _, layer| {
+    let mut made = Vec::new();
+    let mut taken = given.clone();
+    // The first operation that wanted an id which another layer has, and the id that it got.
+    let mut unclear: HashMap<String, (usize, Id)> = HashMap::new();
+    let Ok(()) = new_layers(ops, |index, _, layer| {
         if !layer.contains_key("id") {
-            let id = free_id(&base_of(layer), |id| {
+            let base = base_of(layer);
+            let id = free_id(&base, |id| {
                 taken.contains(id) || doc.contains(id) || doc.page(id).is_some()
             });
+            // One that is given in these operations is meant by them.
+            if id.as_str() != base && !given.contains(&base) {
+                unclear.entry(base).or_insert_with(|| (index, id.clone()));
+            }
             taken.insert(id.to_string());
             layer.insert("id".to_owned(), id.as_str().into());
             made.push(id);
         }
         Ok::<_, std::convert::Infallible>(())
     });
-    made
+    for (index, op) in ops.as_array().into_iter().flatten().enumerate() {
+        for named in ["id", "parent"].iter().filter_map(|key| op.get(key)?.as_str()) {
+            if let Some((_, id)) = unclear.get(named).filter(|(created, _)| *created < index) {
+                return Err(EditError::Batch(format!(
+                    "Operation {index}: \"{named}\" can be a layer that has this id already, or a new one with that \
+                     name, which would be \"{id}\". Give the new one an id of its own, and use the id that you mean."
+                )));
+            }
+        }
+    }
+    Ok(made)
 }
 
 /// "Heart rate card" is heart-rate-card. A name without any letter that an id can have gives way to the type.
