@@ -23,6 +23,15 @@ pub struct Picture {
     /// 1 is as small as fills the frame.
     #[serde(default = "whole", deserialize_with = "zoom")]
     pub(crate) zoom: Number,
+    /// How many times as light. The contrast is changed after that, and then the gray.
+    #[serde(default = "whole", deserialize_with = "times")]
+    pub(crate) brightness: Number,
+    /// How many times as far from the middle gray.
+    #[serde(default = "whole", deserialize_with = "times")]
+    pub(crate) contrast: Number,
+    /// 1 has no color left.
+    #[serde(default, deserialize_with = "part")]
+    pub(crate) grayscale: Number,
 }
 
 fn middle() -> Number {
@@ -36,6 +45,9 @@ fn part<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> 
 }
 fn zoom<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "from 1 to 10", |n| (1.0..=10.0).contains(&n))
+}
+fn times<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
+    number_where(deserializer, "from 0 to 4", |n| (0.0..=4.0).contains(&n))
 }
 
 fn file<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {

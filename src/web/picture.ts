@@ -6,6 +6,18 @@ import type { Tree } from './tree.ts'
 /** Where the window gets a picture from, at most 2,000 px large. src-tauri/src/pictures.rs answers it. */
 export const address = (file: string) => `picture://localhost/${encodeURIComponent(file)}`
 
+/** The same with the light, contrast and gray that a frame gives it, in this order. A `filter` in CSS would make it less sharp when it is zoomed. */
+export function adjusted(picture: Picture): string {
+  // What is typed is drawn before Rust has checked it, and a photo that Rust refuses would be gone.
+  const asked = USUAL.filter(([name, usual, most]) => picture[name] !== usual && picture[name] >= 0 && picture[name] <= most)
+  return address(picture.file) + (asked.length ? `?${asked.map(([name]) => `${name}=${picture[name]}`).join('&')}` : '')
+}
+/** What each of these is when the photo stays as it is, and the most it can be. */
+const USUAL = [['brightness', 1, 4], ['contrast', 1, 4], ['grayscale', 0, 1]] as const
+
+/** The picture that is saved after cropping it: only the part that shows is new. */
+export const cut = (saved: Picture, { x, y, zoom }: Picture): Picture => ({ ...saved, x, y, zoom })
+
 type Size = { w: number; h: number }
 /** A picture that is kept, and how large it is. */
 export type Photo = Size & { file: string; /** What it was called before, when it is kept under another name. */ name?: string }

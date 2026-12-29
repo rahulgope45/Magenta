@@ -1,7 +1,7 @@
 import type { Point } from './drag.ts'
 import type { Op } from './generated/Op.ts'
 import { changed, moved, type Where } from './group.ts'
-import { kept } from './node.ts'
+import { isVeil, kept } from './node.ts'
 import { inOrder, layoutAround, type Tree } from './tree.ts'
 
 /** Where dragged layers go: a frame, the canvas for null, or another page. In a row or column there is also a place in the order, not counting them. */
@@ -13,10 +13,10 @@ export function under(tree: Tree, id: string): string | null {
   return parent && tree.branches.get(parent)?.node.type === 'group' ? under(tree, parent) : parent
 }
 
-/** An empty frame that covers all of the one it is in, such as a photo behind a title. */
+/** An empty frame that covers all of the one it is in, such as a photo behind a title, or one that only lays grain over something. */
 const isBackground = (tree: Tree, id: string): boolean => {
   const { node, children } = tree.branches.get(id)!, inPlace = !node.x && !node.y && !node.rotation
-  return node.type === 'frame' && node.w === 'fill' && node.h === 'fill' && inPlace && !children.length && !!tree.parents.get(id) && layoutAround(tree, id) === 'none'
+  return isVeil(node) || node.type === 'frame' && node.w === 'fill' && node.h === 'fill' && inPlace && !children.length && !!tree.parents.get(id) && layoutAround(tree, id) === 'none'
 }
 
 /** The frame for what is drawn over this layer. Not a background, which would hold something then and be none any more. */

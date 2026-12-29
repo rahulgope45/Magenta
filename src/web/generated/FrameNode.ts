@@ -42,6 +42,14 @@ picture?: Picture, stroke?: Fill, strokeWidth: number | string, radius: number |
  */
 glass: number, 
 /**
+ * How strong the film grain over it is. It lies over the fill, the picture and the stroke, and under what is in it.
+ */
+grain: number, 
+/**
+ * How large one grain is, in pixels.
+ */
+grainSize: number, 
+/**
  * Drawn first to last, the first on top.
  */
 shadows: Array<Shadow>, children: Array<string>, };

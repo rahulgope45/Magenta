@@ -9,7 +9,7 @@ import { applied, grow, inOrder } from './tree.ts'
 const EVERY = { x: 0, y: 0, w: 10, h: 10, rotation: 0, opacity: 1 }
 const node = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type: 'shape', kind: 'rectangle', ...more })
 const frame = (id: string, children: string[], more: object = {}) => node(id, { type: 'frame', layout: 'none', w: 100, h: 200, children, ...more })
-const doc = (roots: string[], ...nodes: { id: string }[]) => ({ version: 12, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots }], nodes: Object.fromEntries(nodes.map((one) => [one.id, one])) }) as unknown as Doc
+const doc = (roots: string[], ...nodes: { id: string }[]) => ({ version: 13, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots }], nodes: Object.fromEntries(nodes.map((one) => [one.id, one])) }) as unknown as Doc
 /** Two pages, with a group and a row in them. */
 const tree = grow(doc(['one', 'two', 'loose'],
   frame('one', ['a', 'g', 'b'], { x: 0 }), node('a', { x: 5, y: 6 }), node('b', { x: 50, y: 60, w: 'fill' }),
@@ -100,6 +100,13 @@ test('what is drawn on a background goes into the frame that has it', () => {
   const photo = (id: string) => frame(id, [], { w: 'fill', h: 'fill', free: true })
   const tree = grow(doc(['hero', 'page'], frame('hero', ['photo', 'title', 'card'], { layout: 'column' }), photo('photo'), node('title'), frame('card', []), frame('page', [])))
   assert.deepEqual(['photo', 'title', 'card', 'hero', 'page', null].map((id) => holder(tree, id)), ['hero', 'hero', 'card', 'hero', 'page', null])
+})
+test('an empty frame with only grain takes nothing, whatever its size and place', () => {
+  const veil = { w: 1440, h: 4000, x: 3, grain: 0.15, glass: 0, shadows: [] }
+  const on = (more: object) => grow(doc(['page', 'top'], frame('page', ['card', 'veil']), node('card'), frame('veil', [], { ...veil, ...more }), frame('top', [], { ...veil, ...more })))
+  const goes = (tree: ReturnType<typeof on>) => ['veil', 'top'].flatMap((id) => [holder(tree, id), taker(tree, id, ['card'], 'page', (id) => (id === 'card' ? 1 : 100))])
+  assert.deepEqual(goes(on({})), ['page', 'page', null, null])
+  assert.deepEqual(goes(on({ grain: 0 })), ['veil', 'veil', 'top', 'top'], 'an empty box')
 })
 test('a frame that is as large as the one around it, but not in the same place, is no background', () => {
   for (const more of [{ x: 200 }, { y: -5 }, { rotation: 10 }]) {

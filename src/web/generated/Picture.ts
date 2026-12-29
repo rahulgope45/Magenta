@@ -19,4 +19,16 @@ y: number,
 /**
  * 1 is as small as fills the frame.
  */
-zoom: number, };
+zoom: number, 
+/**
+ * How many times as light. The contrast is changed after that, and then the gray.
+ */
+brightness: number, 
+/**
+ * How many times as far from the middle gray.
+ */
+contrast: number, 
+/**
+ * 1 has no color left.
+ */
+grayscale: number, };

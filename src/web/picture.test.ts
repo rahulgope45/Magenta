@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { address, fit, panned, photoOps, zoomed, type Spot } from './picture.ts'
+import { address, adjusted, cut, fit, panned, photoOps, zoomed, type Spot } from './picture.ts'
 import { grow } from './tree.ts'
 import type { Node } from './node.ts'
 
@@ -11,9 +11,22 @@ test('the address of a picture holds any name it can have', () => {
 })
 
 const node = (id: string, children: string[] = []) => ({ id, name: id, type: 'frame', children }) as unknown as Node
-const tree = (...nodes: Node[]) => grow({ version: 12, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [nodes[0]!.id] }], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
+const tree = (...nodes: Node[]) => grow({ version: 13, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [nodes[0]!.id] }], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
 const page = tree(node('page', ['photo', 'photo-3']), node('photo'), node('photo-3'))
 const beach = { file: 'My beach.jpg', w: 2000, h: 1000 }
+
+test('an address asks for nothing that Rust would refuse, such as what is being typed', () => {
+  const whole = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1, brightness: 1, contrast: 1, grayscale: 0 }
+  // A new photo has only a name until Rust has filled in the rest.
+  assert.equal(adjusted({ file: 'a.jpg' } as typeof whole), 'picture://localhost/a.jpg')
+  assert.equal(adjusted({ ...whole, brightness: 5, contrast: -1, grayscale: 2 }), 'picture://localhost/a.jpg')
+  assert.equal(adjusted({ ...whole, brightness: 'bright' as unknown as number, contrast: NaN, grayscale: 1 }), 'picture://localhost/a.jpg?grayscale=1')
+  assert.equal(adjusted({ ...whole, brightness: 4, contrast: 0 }), 'picture://localhost/a.jpg?brightness=4&contrast=0')
+})
+test('cropping changes the part that shows, and keeps what someone else changed meanwhile', () => {
+  const saved = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1, brightness: 1.2, contrast: 1, grayscale: 1 }
+  assert.deepEqual(cut(saved, { ...saved, x: 0, y: 1, zoom: 2, brightness: 1, grayscale: 0 }), { ...saved, x: 0, y: 1, zoom: 2 })
+})
 
 test('a photo keeps its shape and is no larger than there is room for', () => {
   assert.deepEqual(fit({ w: 2000, h: 1000 }, { w: 800, h: 800 }), { w: 800, h: 400 })
@@ -59,7 +72,7 @@ test('photos that are dropped together do not hide each other', () => {
   assert.equal(id, 'photo-4')
 })
 
-const wide = { w: 2000, h: 1000 }, square = { w: 400, h: 400 }, whole = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1 }
+const wide = { w: 2000, h: 1000 }, square = { w: 400, h: 400 }, whole = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1, brightness: 1, contrast: 1, grayscale: 0 }
 test('a photo follows the pointer, up to its own edges', () => {
   // At 800 x 400, there are 400 px that do not fit.
   assert.deepEqual(panned(whole, wide, square, { x: 100, y: 50 }), { ...whole, x: 0.25 })
@@ -87,4 +100,9 @@ test('a photo that was chosen is called what its file was, though it is kept und
   assert.deepEqual(ops.map((op) => op.op === 'create' && op.node.name), ['Our dog'])
   const hidden = photoOps(page, { parent: null, x: 0, y: 0, room: null }, [{ ...beach, file: 'image-3.jpg', name: '.png' }])
   assert.deepEqual(hidden.ops.map((op) => op.op === 'create' && op.node.name), ['image-3'])
+})
+test('the address of a changed photo has only what is changed', () => {
+  assert.equal(adjusted(whole), 'picture://localhost/a.jpg')
+  assert.equal(adjusted({ ...whole, grayscale: 1 }), 'picture://localhost/a.jpg?grayscale=1')
+  assert.equal(adjusted({ ...whole, brightness: 0, contrast: 1.2, grayscale: 0.5 }), 'picture://localhost/a.jpg?brightness=0&contrast=1.2&grayscale=0.5')
 })

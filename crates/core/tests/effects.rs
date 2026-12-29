@@ -108,7 +108,7 @@ fn a_file_of_version_3_opens_and_is_saved_as_the_newest() {
         "a": { "id": "a", "name": "A", "type": "frame", "children": [] },
     } });
     let doc = Doc::from_json(&old.to_string()).expect("opens");
-    assert!(doc.to_json().contains("\"version\": 12"));
+    assert!(doc.to_json().contains("\"version\": 13"));
 }
 
 const LEFT: [f64; 4] = [0.0, 0.0, 100.0, 100.0];
@@ -312,6 +312,35 @@ fn a_frame_can_be_glass_and_have_a_shape() {
 }
 
 #[test]
+fn frames_and_shapes_can_have_grain() {
+    for kind in ["frame", "shape"] {
+        let doc = design(&[(kind, "a", None, json!({ "grain": 0.25, "grainSize": 1.5 }))]).expect("applies");
+        let saved: Value = serde_json::from_str(&doc.to_json()).expect("is JSON");
+        let node = &saved["nodes"]["a"];
+        assert_eq!(
+            (&node["grain"], &node["grainSize"]),
+            (&json!(0.25), &json!(1.5)),
+            "{kind}"
+        );
+        for (props, message) in [
+            (
+                json!({ "grain": 1.1 }),
+                "grain: 1.1 is not allowed; use a number from 0 to 1",
+            ),
+            (
+                json!({ "grainSize": 0 }),
+                "grainSize: 0 is not allowed; use a number from 0.5 to 20",
+            ),
+        ] {
+            let error = design(&[(kind, "a", None, props)]).expect_err("is wrong");
+            assert!(error.contains(message), "{error}");
+        }
+    }
+    let error = design(&[("text", "a", None, json!({ "grain": 0.2 }))]).expect_err("a text has none");
+    assert!(error.contains("grain"), "{error}");
+}
+
+#[test]
 fn wrong_glass_and_shapes_are_refused_with_what_is_allowed() {
     for (kind, props, message) in [
         (
@@ -408,6 +437,105 @@ fn contrast_on_glass_and_shapes() {
         (false, true),
         "a shape says too little about where it is"
     );
+}
+
+/// Grain on white only makes it darker, so the color of the fill alone says too little.
+#[test]
+fn contrast_under_and_over_grain() {
+    let on = |page: Value, card: Value, veil: Option<(usize, f64)>, color: &str| {
+        let mut nodes = vec![
+            ("frame", "page", None, page),
+            ("frame", "card", Some("page"), card),
+            ("text", "t", Some("card"), json!({ "color": color })),
+        ];
+        if let Some((place, grain)) = veil {
+            nodes.insert(place, ("frame", "veil", Some("page"), json!({ "grain": grain })));
+        }
+        let doc = design(&nodes).expect("applies");
+        let mut boxes = vec![
+            ("page", [0.0, 0.0, 800.0, 300.0]),
+            ("card", [200.0, 50.0, 200.0, 200.0]),
+            ("t", [250.0, 100.0, 80.0, 22.4]),
+        ];
+        if veil.is_some() {
+            boxes.push(("veil", [0.0, 0.0, 800.0, 300.0]));
+        }
+        let (list, unclear) = found(&doc, &drawn(&doc, &boxes, false));
+        (list, unclear == json!(["t"]))
+    };
+    let white = |grain: f64| json!({ "fill": "#FFFFFF", "grain": grain });
+    let (nothing, gray) = (Vec::<String>::new(), "#767676");
+    assert_eq!(on(white(0.0), json!({}), None, gray), (nothing.clone(), false), "none");
+    assert_eq!(
+        on(white(0.5), json!({}), None, gray),
+        (nothing.clone(), true),
+        "on the page"
+    );
+    assert_eq!(
+        on(white(0.0), white(0.5), None, gray),
+        (nothing.clone(), true),
+        "on the card"
+    );
+    assert_eq!(
+        on(white(0.5), white(0.0), None, gray),
+        (nothing.clone(), false),
+        "under a card without"
+    );
+    // An empty frame with nothing but grain, over everything or between the page and the words.
+    assert_eq!(
+        on(white(0.0), white(0.0), Some((3, 0.5)), gray),
+        (nothing.clone(), true),
+        "on top"
+    );
+    assert_eq!(
+        on(white(0.0), json!({}), Some((1, 0.5)), gray),
+        (nothing.clone(), true),
+        "behind"
+    );
+    assert_eq!(
+        on(white(0.0), white(0.0), Some((1, 0.5)), gray),
+        (nothing, false),
+        "behind the card"
+    );
+    let low = vec!["contrast t".to_owned()];
+    assert_eq!(
+        on(white(0.5), json!({}), None, "#DDDDDD"),
+        (low, false),
+        "too little even without"
+    );
+}
+
+#[test]
+fn grain_inside_another_layer_counts_as_far_as_it_reaches() {
+    let everywhere = [0.0, 0.0, 800.0, 300.0];
+    let card = || ("frame", json!({ "fill": "#FFFFFF" }));
+    let on = |holder: (&'static str, Value), veil: Value, area: [f64; 4], is_over: bool| {
+        let text = ("text", "t", Some("page"), json!({ "color": "#767676" }));
+        let mut nodes = vec![
+            ("frame", "page", None, json!({ "fill": "#FFFFFF" })),
+            (holder.0, "holder", Some("page"), holder.1),
+            ("frame", "veil", Some("holder"), veil),
+        ];
+        nodes.insert(if is_over { 1 } else { 3 }, text);
+        let doc = design(&nodes).expect("applies");
+        let boxes = [
+            ("page", everywhere),
+            ("holder", everywhere),
+            ("veil", area),
+            ("t", [250.0, 100.0, 80.0, 22.4]),
+        ];
+        found(&doc, &drawn(&doc, &boxes, false)).1 == json!(["t"])
+    };
+    let grain = || json!({ "grain": 0.5 });
+    let group = || ("group", json!({ "w": 800, "h": 300 }));
+    assert!(on(group(), grain(), everywhere, true), "in a group over the words");
+    assert!(on(group(), grain(), everywhere, false), "in a group behind them");
+    assert!(on(card(), grain(), everywhere, false), "in a card behind them");
+    let beside = [600.0, 0.0, 200.0, 300.0];
+    assert!(!on(card(), grain(), beside, false), "beside the words");
+    let gone = json!({ "grain": 0.5, "opacity": 0 });
+    assert!(!on(group(), gone, everywhere, true), "nobody sees it");
+    assert!(!on(group(), json!({}), everywhere, true), "without grain");
 }
 
 #[test]

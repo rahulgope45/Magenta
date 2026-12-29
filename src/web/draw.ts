@@ -87,7 +87,7 @@ export const EVERY = { opacity: 1, blur: 0, blend: 'normal', rotation: 0, free: 
 
 export const frame = (id: string, name: string, box: Box): Node => ({
   ...EVERY, id, name, type: 'frame', ...box, fill: '#FFFFFF', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0,
-  align: 'start', justify: 'start', clip: false, glass: 0, shadows: [], children: [],
+  align: 'start', justify: 'start', clip: false, glass: 0, grain: 0, grainSize: 1, shadows: [], children: [],
 })
 
 /** A text without words, with its first line around the point. */
@@ -112,7 +112,7 @@ export function draw(tool: Drawable, id: string, from: Point, to: Point | null, 
   const box = rect(from, to ?? { x: from.x + USUAL, y: from.y + USUAL }, even)
   if (tool === 'frame') return frame(id, name, box)
   // Can be seen on white and on the canvas.
-  return { ...EVERY, id, name, type: 'shape', ...box, kind: tool, fill: '#C9C9C4', strokeWidth: 1, radius: 0, shadows: [] }
+  return { ...EVERY, id, name, type: 'shape', ...box, kind: tool, fill: '#C9C9C4', strokeWidth: 1, radius: 0, grain: 0, grainSize: 1, shadows: [] }
 }
 
 /** Where a new frame goes on the canvas: to the right of all others, level with the last one. */

@@ -38,3 +38,7 @@ export function kept<P extends object>(tokens: Tokens, node: Saved, props: P): P
   const own = node as Some
   return Object.fromEntries(Object.entries(props).filter(([key, value]) => { const old = PLACE.some((one) => one === key) ? own[key as 'x'] : null; return !isToken(old) || resolve(tokens, old) !== value })) as Partial<P>
 }
+
+/** An empty frame that only lays grain over what is behind it. Clicks go through it, and nothing is put in it. */
+export const isVeil = (node: Node | undefined): boolean =>
+  node?.type === 'frame' && node.grain > 0 && !node.children.length && !node.fill && !node.stroke && !node.picture && !node.glass && !node.shadows.length

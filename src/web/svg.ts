@@ -3,6 +3,8 @@ import { points } from './arrow.ts'
 import type { Box } from './drag.ts'
 import { freeId } from './draw.ts'
 import type { Fill } from './generated/Fill.ts'
+import type { Picture } from './generated/Picture.ts'
+import { TILE } from './grain.ts'
 import { even, line } from './gradient.ts'
 import { bounds } from './group.ts'
 import { letters, resolve } from './token.ts'
@@ -62,8 +64,8 @@ function outline(x: number, y: number, w: number, h: number, rx: number, ry: num
 const SOFT = 3
 const family = (font: string) => `'${font}', '${font} Variable', system-ui, sans-serif`
 
-/** The part of a design in `area`, as the text of a file. `photos` has the pictures by their names. */
-export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photos: Record<string, Photo>): string {
+/** The part of a design in `area`, as the text of a file. `photos` has the pictures by their names, and `tile` is grain.png as a `data:` address. */
+export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photos: Record<string, Photo>, tile = ''): string {
   const { tokens, styles } = tree, taken = new Set(tree.branches.keys()), shared = new Map<string, string>(), defs: Element[] = []
   /** Puts something in the file that others refer to, once. */
   const define = (name: string, element: Element): string => {
@@ -114,16 +116,31 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
   }
   const painted = (element: Element, attributes: Attributes) => ({ ...element, attributes: { ...element.attributes, ...attributes } })
 
+  /** The same as src-tauri/src/pictures.rs does to the photo on the canvas. The file has the whole photo, so another program can take it back. */
+  const adjust = ({ brightness, contrast, grayscale }: Picture): string | undefined => {
+    const linear = (slope: number, intercept?: number) => make('feComponentTransfer', {}, ['R', 'G', 'B'].map((part) => make(`feFunc${part}`, { type: 'linear', slope, intercept })))
+    const steps = [
+      ...(brightness !== 1 ? [linear(brightness)] : []), ...(contrast !== 1 ? [linear(contrast, 0.5 - contrast / 2)] : []),
+      ...(grayscale ? [make('feColorMatrix', { type: 'saturate', values: 1 - grayscale })] : []),
+    ]
+    return steps.length ? refer('photo', make('filter', { x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' }, steps)) : undefined
+  }
+  /** Film grain as a small picture that repeats. */
+  const grainy = (size: number): Attributes => {
+    const side = TILE * size
+    return { fill: refer('grain', make('pattern', { patternUnits: 'userSpaceOnUse', width: side, height: side }, [make('image', { width: side, height: side, href: tile, preserveAspectRatio: 'none' })])) }
+  }
+
   /** The part of a photo that a frame shows, as CSS has it: see `Photo` in NodeView.tsx. */
-  const photo = ({ file, x, y, zoom }: NonNullable<Of<'frame'>['picture']>, w: number, h: number, radius: number): Element[] => {
-    const found = photos[file], frame = shape(false, w, h, radius)
+  const photo = (picture: Picture, w: number, h: number, radius: number): Element[] => {
+    const { file, x, y, zoom } = picture, found = photos[file], frame = shape(false, w, h, radius)
     if (!found) return [painted(frame, { fill: '#D4D4D4' })]
     const scale = Math.max(w / found.w, h / found.h), wide = found.w * scale, high = found.h * scale
     const left = x * w + ((w - wide) * x - x * w) * zoom, top = y * h + ((h - high) * y - y * h) * zoom
-    const place = { x: left, y: top, width: wide * zoom, height: high * zoom }, source = { href: found.data, preserveAspectRatio: 'none' }
+    const place = { x: left, y: top, width: wide * zoom, height: high * zoom }, source = { href: found.data, preserveAspectRatio: 'none' }, filter = adjust(picture)
     const image = many.has(file)
-      ? make('use', { href: `#${define('photo', make('image', { width: found.w, height: found.h, ...source }))}`, transform: listed([...translate(left, top), scaled(scale * zoom)]) })
-      : make('image', { ...place, ...source })
+      ? make('use', { href: `#${define('photo', make('image', { width: found.w, height: found.h, ...source }))}`, transform: listed([...translate(left, top), scaled(scale * zoom)]), filter })
+      : make('image', { ...place, ...source, filter })
     const fits = !radius && Math.abs(place.width - w) < 0.01 && Math.abs(place.height - h) < 0.01
     return fits ? [image] : [make('g', { 'clip-path': refer('clip', make('clipPath', {}, [frame])) }, [image])]
   }
@@ -154,7 +171,7 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
       if (!round && radius && radius < thick / 2) return [make('path', { d: outline(0, 0, w, h, radius, radius) + outline(thick, thick, w - 2 * thick, h - 2 * thick, inner, inner), ...paint('fill', node.stroke, box), 'fill-rule': 'evenodd' })]
       return [painted(shape(round, w, h, radius, thick / 2), { fill: 'none', ...paint('stroke', node.stroke, box), 'stroke-width': thick })]
     }
-    return { under, own: [...fill, ...(picture ? photo(picture, w, h, radius) : []), ...stroke()] }
+    return { under, own: [...fill, ...(picture ? photo(picture, w, h, radius) : []), ...stroke(), ...(node.grain ? [painted(shape(round, w, h, radius), { ...grainy(node.grainSize), opacity: node.grain })] : [])] }
   }
 
   const written = (node: Of<'text'>, { w, h, runs = [], letters: at }: Placed): Element[] => {

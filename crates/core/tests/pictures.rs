@@ -35,10 +35,10 @@ fn a_frame_shows_the_middle_of_its_picture_unless_it_is_told_otherwise() {
     let doc = design(&json!({ "picture": { "file": "beach.jpg" } })).expect("applies");
     assert_eq!(
         photo(&doc),
-        json!({ "file": "beach.jpg", "x": 0.5, "y": 0.5, "zoom": 1 })
+        json!({ "file": "beach.jpg", "x": 0.5, "y": 0.5, "zoom": 1, "brightness": 1, "contrast": 1, "grayscale": 0 })
     );
 
-    let all = json!({ "file": "Beach at 6 (2).webp", "x": 0, "y": 1, "zoom": 2.5 });
+    let all = json!({ "file": "Beach at 6 (2).webp", "x": 0, "y": 1, "zoom": 2.5, "brightness": 1.1, "contrast": 1.3, "grayscale": 1 });
     let doc = apply(
         &doc,
         json!([{ "op": "update", "id": "photo", "props": { "picture": all } }]),
@@ -65,6 +65,18 @@ fn wrong_pictures_are_refused_with_what_is_allowed() {
         (
             json!({ "file": "beach.jpg", "x": 1.5 }),
             "picture.x: 1.5 is not allowed; use a number from 0 to 1",
+        ),
+        (
+            json!({ "file": "beach.jpg", "brightness": -0.1 }),
+            "picture.brightness: -0.1 is not allowed; use a number from 0 to 4",
+        ),
+        (
+            json!({ "file": "beach.jpg", "contrast": 4.5 }),
+            "picture.contrast: 4.5 is not allowed; use a number from 0 to 4",
+        ),
+        (
+            json!({ "file": "beach.jpg", "grayscale": 2 }),
+            "picture.grayscale: 2 is not allowed; use a number from 0 to 1",
         ),
         (json!({ "file": "beach.jpg", "fit": "cover" }), "unknown field `fit`"),
         (

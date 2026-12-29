@@ -6,12 +6,13 @@ import { head, silhouette } from './arrow.ts'
 import { pieces, type Writing } from './accents.ts'
 import { css, even, line } from './gradient.ts'
 import type { New } from './draw.ts'
-import { address } from './picture.ts'
+import { TILE } from './grain.ts'
+import { adjusted } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
 import { letters, padded, resolve, type Styles, type Tokens } from './token.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
-import type { Node, TextNode } from './node.ts'
+import { isVeil, type Node, type TextNode } from './node.ts'
 
 type Layout = 'none' | 'row' | 'column'
 type Size = number | 'hug' | 'fill'
@@ -114,15 +115,19 @@ const ClipShape = ({ id, shape: { path, viewBox: [left, top, w, h] } }: { id: st
 )
 
 /** Fills the frame. Zooming is around the same point as the part that is shown, so that 0 and 1 stay the edges. */
-function Photo({ picture: { file, x, y, zoom } }: { picture: Picture }) {
+function Photo({ picture }: { picture: Picture }) {
+  const { x, y, zoom } = picture
   const part = `${x * 100}% ${y * 100}%`
   return (
     <div className="photo">
-      <img src={address(file)} alt="" draggable={false} style={{ objectPosition: part, transformOrigin: part, ...(zoom !== 1 && { scale: String(zoom) }) }}
-        onError={(e) => { e.currentTarget.parentElement!.dataset.missing = '' }} />
+      <img src={adjusted(picture)} alt="" draggable={false} style={{ objectPosition: part, transformOrigin: part, ...(zoom !== 1 && { scale: String(zoom) }) }}
+        onError={(e) => { e.currentTarget.parentElement!.dataset.missing = '' }} onLoad={(e) => { delete e.currentTarget.parentElement!.dataset.missing }} />
     </div>
   )
 }
+
+/** Over all that a frame or shape is itself, and under what is in the frame. */
+const Grain = ({ node: { grain, grainSize } }: { node: { grain: number; grainSize: number } }) => (grain ? <div className="grain" style={{ opacity: grain, backgroundSize: `${TILE * grainSize}px` }} /> : null)
 
 /** Draws a node and what is inside it. Skipped when none of that changed: see tree.ts. */
 export const NodeView = memo(function NodeView({ branch, tokens, styles, parent = 'none' }: { branch: Branch; tokens: Tokens; styles: Styles; parent?: Layout }) {
@@ -170,7 +175,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const stroke = (node.type === 'frame' || node.type === 'shape') && needsBox(node) && <div className="stroke"><div style={{ background: css(tokens, node.stroke), padding: resolve(tokens, node.strokeWidth) }} /></div>
   if (node.type === 'shape') {
     const radius = node.kind === 'ellipse' ? '50%' : resolve(tokens, node.radius)
-    return mixed(<div {...own} style={{ ...style, background: css(tokens, node.fill), borderRadius: radius, boxShadow: boxShadow(node, tokens) }}>{stroke}</div>)
+    return mixed(<div {...own} style={{ ...style, background: css(tokens, node.fill), borderRadius: radius, boxShadow: boxShadow(node, tokens) }}>{stroke}<Grain node={node} /></div>)
   }
   if (node.type === 'line') {
     const thick = resolve(tokens, node.strokeWidth) as number, cut = silhouette(thick, node.start === 'arrow', node.end === 'arrow'), high = cut ? head(thick).h : thick
@@ -194,10 +199,13 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
       {node.picture && <Photo key={node.picture.file} picture={node.picture} />}
       {stroke}
+      <Grain node={node} />
       {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={c.node.free ? 'none' : node.layout} />)}
     </>
   )
   // CSS blurs an element before it cuts it, which leaves hard edges. So what is cut is in a box that is blurred.
-  if (shape && node.blur && !node.glass) return mixed(<div {...own} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto' }}>{content}</div></div>)
-  return mixed(<div {...own} data-glass={node.glass || undefined} style={{ ...style, ...inside }}>{content}</div>)
+  // Grain over a whole screen would else catch every press that is meant for what is seen through it.
+  const presses: CSSProperties = isVeil(node) ? { pointerEvents: 'none' } : {}
+  if (shape && node.blur && !node.glass) return mixed(<div {...own} style={{ ...style, display: 'grid', pointerEvents: 'none' }}><div style={{ ...inside, position: 'relative', boxSizing: 'border-box', minWidth: 0, minHeight: 0, pointerEvents: 'auto', ...presses }}>{content}</div></div>)
+  return mixed(<div {...own} data-glass={node.glass || undefined} style={{ ...style, ...inside, ...presses }}>{content}</div>)
 })

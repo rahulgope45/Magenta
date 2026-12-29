@@ -3,7 +3,7 @@
 //! The canvas never gets an original. Four photos of 24 megapixels took 370 MB there, and small ones take 50.
 
 use crate::{commands::with, export::in_flatpak, state::State};
-use gdk_pixbuf::Pixbuf;
+use gdk_pixbuf::{Pixbuf, PixbufLoader, prelude::PixbufLoaderExt};
 use magenta_core::{is_picture_name, new_layers};
 use magenta_store::{Pictures, read_picture};
 use serde_json::Value;
@@ -11,7 +11,7 @@ use std::{
     collections::HashMap,
     mem,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     thread,
 };
 use tauri::{
@@ -116,10 +116,103 @@ fn unreadable(path: &Path, error: String, in_flatpak: bool) -> String {
     )
 }
 
+/// What a frame changes about its picture. It is done here, because `WebKit` applies a `filter` at the size of the layout and
+/// enlarges what comes out, so that a photo is no longer sharp when it is zoomed or exported.
+#[derive(Debug, PartialEq)]
+struct Adjust {
+    brightness: f32,
+    contrast: f32,
+    grayscale: f32,
+}
+
+/// How much of the light of a color is in its red, green and blue, as `grayscale()` in CSS has it.
+const LIGHT: [f32; 3] = [0.2126, 0.7152, 0.0722];
+
+impl Adjust {
+    /// What an address such as `beach.jpg?brightness=1.2&grayscale=1` asks for. Nothing if that leaves the picture as it is.
+    fn asked(query: Option<&str>) -> Result<Option<Self>, String> {
+        let same = Self {
+            brightness: 1.0,
+            contrast: 1.0,
+            grayscale: 0.0,
+        };
+        let mut asked = Self { ..same };
+        for part in query.unwrap_or_default().split('&').filter(|part| !part.is_empty()) {
+            let (name, value) = part.split_once('=').unwrap_or((part, ""));
+            let (place, most) = match name {
+                "brightness" => (&mut asked.brightness, 4.0),
+                "contrast" => (&mut asked.contrast, 4.0),
+                "grayscale" => (&mut asked.grayscale, 1.0),
+                _ => return Err(format!("A picture has no \"{name}\".")),
+            };
+            let number = value.parse().ok().filter(|number| (0.0..=most).contains(number));
+            *place = number.ok_or_else(|| format!("{part} is not from 0 to {most}."))?;
+        }
+        Ok((asked != same).then_some(asked))
+    }
+
+    /// The picture with other colors, in the same kind of file. In the order of `adjusted` in picture.ts and of the filter in an SVG.
+    fn apply(&self, bytes: &[u8]) -> Result<Vec<u8>, String> {
+        let picture = open(bytes)?;
+        let (channels, row) = (picture.n_channels() as usize, picture.rowstride() as usize);
+        let wide = picture.width() as usize * channels;
+        let light: Vec<f32> = (0..=u8::MAX)
+            .map(|value| {
+                let lighter = (f32::from(value) * self.brightness).min(255.0);
+                ((lighter - 127.5) * self.contrast + 127.5).clamp(0.0, 255.0)
+            })
+            .collect();
+        let mut pixels = picture.read_pixel_bytes().to_vec();
+        for line in pixels.chunks_mut(row) {
+            let end = wide.min(line.len());
+            for pixel in line[..end].chunks_exact_mut(channels) {
+                let color = [0, 1, 2].map(|part| light[usize::from(pixel[part])]);
+                let gray: f32 = color.iter().zip(LIGHT).map(|(part, light)| part * light).sum();
+                for (part, value) in color.into_iter().enumerate() {
+                    pixel[part] = (value + (gray - value) * self.grayscale).round() as u8;
+                }
+            }
+        }
+        let changed = Pixbuf::from_bytes(
+            &glib::Bytes::from_owned(pixels),
+            picture.colorspace(),
+            picture.has_alpha(),
+            picture.bits_per_sample(),
+            picture.width(),
+            picture.height(),
+            picture.rowstride(),
+        );
+        let written = if kind(bytes) == "image/jpeg" {
+            changed.save_to_bufferv("jpeg", &[("quality", "95")])
+        } else {
+            // It is not kept, so quick is better than small.
+            changed.save_to_bufferv("png", &[("compression", "1")])
+        };
+        written.map_err(|error| error.message().to_owned())
+    }
+}
+
+fn open(bytes: &[u8]) -> Result<Pixbuf, String> {
+    let loader = PixbufLoader::new();
+    let read = loader.write(bytes).and_then(|()| loader.close());
+    read.map_err(|error| error.message().to_owned())?;
+    loader.pixbuf().ok_or_else(|| "It is not a picture.".to_owned())
+}
+
+/// One changed photo at a time. The window asks for all of a page at once, and 20 of them took 460 MB together.
+static TURN: Mutex<()> = Mutex::new(());
+
 /// Answers the window's request for a picture, away from the main thread.
 pub fn answer(pictures: Arc<Pictures>, request: &Request<Vec<u8>>, responder: UriSchemeResponder) {
     let name = name_in(request.uri().path());
-    thread::spawn(move || responder.respond(response(pictures.small(&name, shrink).map_err(|e| e.to_string()))));
+    let adjust = Adjust::asked(request.uri().query());
+    let picture = move || {
+        let small = pictures.small(&name, shrink).map_err(|e| e.to_string())?;
+        let Some(adjust) = adjust? else { return Ok(small) };
+        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+        adjust.apply(&small)
+    };
+    thread::spawn(move || responder.respond(response(picture())));
 }
 
 /// The same for the small picture of a design in the list, at `preview://localhost/<name>`.
@@ -218,6 +311,59 @@ mod tests {
             ("png".to_owned(), 500, 2_000)
         );
         assert_eq!(shrunk("small", &of("jpeg", (30, 20))), ("jpeg".to_owned(), 30, 20));
+    }
+
+    /// The first pixel of a picture in one color, after the change that an address asks for.
+    fn changed(kind: &str, color: u32, asked: &str) -> Vec<u8> {
+        let picture = Pixbuf::new(Colorspace::Rgb, kind == "png", 8, 16, 16).expect("has room");
+        picture.fill(color);
+        let bytes = picture.save_to_bufferv(kind, &[]).expect("writes");
+        let adjust = Adjust::asked(Some(asked))
+            .expect("makes sense")
+            .expect("changes something");
+        let changed = open(&adjust.apply(&bytes).expect("reads")).expect("is a picture");
+        changed.read_pixel_bytes()[..changed.n_channels() as usize].to_vec()
+    }
+
+    /// The numbers are those of `filter` in CSS, which an SVG has too.
+    #[test]
+    fn a_picture_is_made_lighter_then_harder_then_gray() {
+        let _turn = turns::starts_programs();
+        assert_eq!(changed("png", 0x4080_c0ff, "brightness=1.5"), [96, 192, 255, 255]);
+        assert_eq!(changed("png", 0x4080_c0ff, "contrast=2"), [1, 129, 255, 255]);
+        assert_eq!(changed("png", 0x4080_c0ff, "contrast=0.5"), [96, 128, 160, 255]);
+        assert_eq!(changed("png", 0x4080_c0ff, "grayscale=1"), [119, 119, 119, 255]);
+        assert_eq!(
+            changed("png", 0x4080_c080, "grayscale=0.5"),
+            [92, 124, 156, 128],
+            "can still be seen through"
+        );
+        // Light gray paper gets white, also when it is a photo.
+        assert_eq!(
+            changed("jpeg", 0xe4e4_e4ff, "brightness=1.1&contrast=1.1"),
+            [255, 255, 255]
+        );
+        assert_eq!(
+            changed("png", 0x4080_c0ff, "brightness=2&contrast=0.5&grayscale=1"),
+            [178, 178, 178, 255]
+        );
+    }
+
+    #[test]
+    fn an_address_asks_for_a_change_or_for_none() {
+        for nothing in [None, Some(""), Some("brightness=1&contrast=1&grayscale=0")] {
+            assert_eq!(Adjust::asked(nothing), Ok(None));
+        }
+        for wrong in [
+            "brightness=9",
+            "contrast=-1",
+            "grayscale=2",
+            "grayscale=NaN",
+            "blur=2",
+            "brightness",
+        ] {
+            assert!(Adjust::asked(Some(wrong)).is_err(), "{wrong}");
+        }
     }
 
     #[test]

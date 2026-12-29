@@ -12,7 +12,7 @@ const own = { font: 'Inter', size: 16, weight: 400, lineHeight: 1.5, letterSpaci
 const text = { ...look, type: 'text', w: 'hug', h: 'hug', text: 'Hi', color: '$ink', textAlign: 'left', accents: [] }
 const shape = { ...look, type: 'shape', kind: 'rectangle', w: 10, h: 10, strokeWidth: 0, radius: 0, shadows: [] }
 const design = (roots: string[], nodes: Record<string, object>): Tree => grow({
-  version: 12, name: 'T', tokens: { gap: 8, ink: '#111111' }, textStyles: { title: { ...own, size: '$gap' } }, pages: [{ id: 'canvas', name: 'Page 1', roots }],
+  version: 13, name: 'T', tokens: { gap: 8, ink: '#111111' }, textStyles: { title: { ...own, size: '$gap' } }, pages: [{ id: 'canvas', name: 'Page 1', roots }],
   nodes: Object.fromEntries(Object.entries(nodes).map(([id, node]) => [id, { id, name: id, x: 0, y: 0, ...node }])),
 } as unknown as Doc)
 /** Where layers are, worked out from numbers alone. Those without are 40 by 20. */
@@ -34,6 +34,11 @@ test('everything in a frame grows with it', () => {
     // Its place is for the column to decide, and it still fills it.
     title: { size: 32 }, line: { strokeWidth: 4 },
   })
+})
+test('grain grows as far as it can', () => {
+  const tree = design(['a', 'b', 'c'], { a: { ...shape, grain: 0.2, grainSize: 3 }, b: { ...shape, grain: 0.2, grainSize: 15 }, c: { ...shape, grain: 0, grainSize: 1 } })
+  assert.deepEqual(['a', 'b', 'c'].map((id) => run(tree, ['a', 'b', 'c'], 2)[id]!.grainSize), [6, 20, undefined])
+  assert.equal(run(tree, ['a'], 0.1).a!.grainSize, 0.5)
 })
 test('padding grows on each side', () => {
   const tree = design(['a', 'b', 'c'], { a: { ...frame, w: 10, h: 10, padding: [8, '$gap'] }, b: { ...frame, w: 10, h: 10, padding: { top: 1, right: 0, bottom: 2, left: '$gap' } }, c: { ...frame, w: 10, h: 10, padding: [0, 0] } })
@@ -113,6 +118,13 @@ test('scaling goes on while an agent changes something else, and not when it wou
   const wider = { ...tree, tokens: { ...tree.tokens, gap: 12 } }
   assert.ok(!alike(tree, wider, ['a'], where), 'a token that it uses')
 })
+test('another grain size is noticed, also where both stop at the smallest', () => {
+  const tree = (grainSize: number, grain = 0.2) => design(['a'], { a: { ...shape, grain, grainSize } }), where = whereIn(tree(1)), same = (one: Tree, other: Tree) => alike(one, other, ['a'], where)
+  assert.ok(same(tree(1), tree(1)))
+  assert.ok(!same(tree(1), tree(0.5)))
+  assert.ok(!same(tree(20), tree(19)))
+  assert.ok(same(tree(1, 0), tree(0.5, 0)), 'without grain')
+})
 test('scaling goes on when the one before it is saved, also for a text that had a style', () => {
   const tree = design(['a'], { a: { ...text, style: 'title' } }), where = whereIn(tree), [first] = scaled(tree, ['a'], 2, { x: 0, y: 0 }, where)
   // Null takes the style away, so the saved text has none.
@@ -132,7 +144,7 @@ test('a typed size', () => {
 })
 test('scaled from its corner, a layer keeps the tokens of its place', () => {
   const node = { id: 'a', name: 'a', type: 'shape', kind: 'rectangle', x: '$m', y: '$m', w: 100, h: 50, rotation: 0, blur: 0, radius: 0, strokeWidth: 0, shadows: [] }
-  const tree = grow({ version: 12, name: 'T', tokens: { m: 48 }, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a'] }], nodes: { a: node } } as unknown as Doc), where = () => ({ x: 48, y: 48, w: 100, h: 50, angle: 0 })
+  const tree = grow({ version: 13, name: 'T', tokens: { m: 48 }, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a'] }], nodes: { a: node } } as unknown as Doc), where = () => ({ x: 48, y: 48, w: 100, h: 50, angle: 0 })
   const props = (at: { x: number; y: number }) => scaled(tree, ['a'], 2, at, where)[0]!.props
   assert.deepEqual(props({ x: 48, y: 48 }), { w: 200, h: 100 })
   assert.deepEqual(props({ x: 48, y: 98 }), { y: -2, w: 200, h: 100 })

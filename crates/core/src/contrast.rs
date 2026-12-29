@@ -255,9 +255,17 @@ fn contrast_of<'doc>(
         })
         .collect();
     let mut id = &text.id;
+    let mut grainy = false;
     loop {
         let (parent, place) = layers.places[id];
-        if !are_opaque(&pairs) {
+        // Grain behind the words counts as far as it can be seen, and grain over them always.
+        let hidden = are_opaque(&pairs);
+        grainy = grainy
+            || layers.touching(parent.map(Node::id), usize::MAX, words).any(|near| {
+                let at = layers.places[near].1;
+                (at > place || at < place && !hidden) && lays_grain(doc, near, words, layers, drawing)
+            });
+        if !hidden {
             // The boxes in a tilted frame are larger than what is in them, so one can have words in it that are beside it.
             let tilted = layers.around(id).any(Node::is_tilted);
             for sibling in layers.touching(parent.map(Node::id), place, words) {
@@ -278,6 +286,7 @@ fn contrast_of<'doc>(
             return Contrast::Unclear;
         }
         let Some(holder) = parent else { break };
+        grainy = grainy || holder.has_grain() && !are_opaque(&pairs);
         if holder.has_picture() && !are_opaque(&pairs) {
             return Contrast::Unclear;
         }
@@ -317,9 +326,23 @@ fn contrast_of<'doc>(
             text: best.front,
             background: best.behind,
         },
-        _ if fine == pairs.len() && (lighter == 0 || lighter == pairs.len()) => Contrast::Fine,
+        // The colors would do without the grain. With it, only the picture can say.
+        _ if fine == pairs.len() && !grainy && (lighter == 0 || lighter == pairs.len()) => Contrast::Fine,
         _ => Contrast::Unclear,
     }
+}
+
+/// Whether a node or something in it has grain where the words are.
+fn lays_grain<'doc>(doc: &'doc Doc, id: &'doc Id, words: Rect, layers: &Layers<'doc>, drawing: &Drawing) -> bool {
+    let node = &*doc.nodes[id];
+    // What is in a soft frame is soft too, and reaches further.
+    let near = words.blurred(node.blur());
+    let own = || {
+        doc.painted(node, drawing)
+            .is_some_and(|area| area.overlap(near).is_some())
+    };
+    let mut inside = layers.touching(Some(id), usize::MAX, near);
+    node.has_grain() && own() || inside.any(|child| lays_grain(doc, child, near, layers, drawing))
 }
 
 /// Large words need less, as WCAG 2 says.

@@ -3,6 +3,7 @@ import type { GroupNode } from './generated/GroupNode.ts'
 import type { LineNode } from './generated/LineNode.ts'
 import type { Layout } from './generated/Layout.ts'
 import type { Node } from './generated/Node.ts'
+import type { Picture } from './generated/Picture.ts'
 import type { Shadow } from './generated/Shadow.ts'
 import type { ShapeNode } from './generated/ShapeNode.ts'
 import type { TextNode } from './generated/TextNode.ts'
@@ -39,6 +40,10 @@ const PAINT = {
   stroke: { kind: 'fill', label: 'Stroke' },
   strokeWidth: { kind: 'measure', label: 'Stroke width' },
 } as const satisfies Record<string, Field>
+const GRAIN = {
+  grain: { kind: 'number', label: 'Grain' },
+  grainSize: { kind: 'number', label: 'Grain size' },
+} as const satisfies Record<string, Field>
 
 const FRAME: Table<FrameNode> = {
   ...ALL,
@@ -54,6 +59,7 @@ const FRAME: Table<FrameNode> = {
   justify: { kind: 'choice', label: 'Justify', options: ['start', 'center', 'end', 'between'] },
   clip: { kind: 'clip', label: 'Clip' },
   glass: { kind: 'number', label: 'Glass' },
+  ...GRAIN,
   shadows: { kind: 'shadows', label: 'Shadows' },
 }
 /** The fonts that come with the app: see fonts.css. Others have to be installed. */
@@ -91,6 +97,7 @@ const SHAPE: Table<ShapeNode> = {
   kind: { kind: 'choice', label: 'Kind', options: ['rectangle', 'ellipse'] },
   ...PAINT,
   radius: { kind: 'measure', label: 'Radius' },
+  ...GRAIN,
   shadows: { kind: 'shadows', label: 'Shadows' },
 }
 const { h: _, ...FLAT } = ALL
@@ -113,6 +120,13 @@ export const SHADOW: Record<keyof Shadow, Field> = {
   color: { kind: 'color', label: 'Color' },
 }
 
+/** What can be changed about a photo besides the part that shows. */
+export const ADJUST: Record<Exclude<keyof Picture, 'file' | 'x' | 'y' | 'zoom'>, Field & { usual: number }> = {
+  brightness: { kind: 'number', label: 'Brightness', usual: 1 },
+  contrast: { kind: 'number', label: 'Contrast', usual: 1 },
+  grayscale: { kind: 'number', label: 'Grayscale', usual: 0 },
+}
+
 /** The kinds of size in a group, which nothing can fill: it is as large as what is in it. */
 const HELD: { [kind in Field['kind']]?: 'content' | 'number' } = { size: 'content', side: 'number' }
 
@@ -122,6 +136,7 @@ export function fields(node: Node, parent: Layout | 'group'): [string, Field][] 
   if (node.type === 'frame' && node.layout === 'none') idle.push('gap', 'padding', 'align', 'justify')
   if (node.type === 'frame' && !node.picture) idle.push('picture')
   if (node.type === 'shape' && node.kind === 'ellipse') idle.push('radius')
+  if ('grain' in node && !node.grain) idle.push('grainSize')
   if (node.type === 'vector' && node.stroke === undefined) idle.push('strokeCap')
   if (node.type === 'text' && node.style !== undefined) idle.push(...Object.keys(LETTERS))
   const shown = Object.entries<Field>(TABLES[node.type]).filter(([key]) => !idle.includes(key))
