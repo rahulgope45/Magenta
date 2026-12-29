@@ -81,7 +81,7 @@ fn a_design_of_version_6_still_opens() {
     let old = r##"{ "version": 6, "name": "T", "tokens": {}, "textStyles": {}, "roots": ["a"], "nodes": { "a": { "type": "frame", "id": "a", "name": "A" } } }"##;
     let doc = Doc::from_json(old).expect("opens");
     assert!(doc.contains("a"));
-    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 11);
+    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 12);
 }
 
 #[test]

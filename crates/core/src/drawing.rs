@@ -368,6 +368,18 @@ impl Doc {
         }
     }
 
+    /// Where a node paints something that can be seen: only the letters of a text, when they were measured.
+    pub(crate) fn inked(&self, node: &Node, drawing: &Drawing) -> Option<Rect> {
+        let painted = self.painted(node, drawing)?;
+        let letters = || {
+            let drawn = drawing.get(node.id().as_str())?;
+            let written = drawn.text.as_ref().filter(|written| !written.turned)?;
+            let Letters { x, y, w, h, .. } = written.letters?;
+            Some(Rect::new(drawn.x + x, drawn.y + y, w, h))
+        };
+        Some(letters().unwrap_or(painted))
+    }
+
     /// What to show of the design on a small card: everything, but only the top of what is high.
     ///
     /// # Errors

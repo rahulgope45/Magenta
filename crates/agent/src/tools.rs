@@ -90,7 +90,8 @@ pub(crate) fn list() -> Value {
             "name": "look",
             "description": "See the open page as it is drawn: a picture, and a list of likely mistakes in it. They \
                 are overflow, overlap, contrast that is too low, a last line of one word, and fixed values that a \
-                token or text style already holds. With id, the picture is cut to that node, with what is around and behind it. \
+                token or text style already holds. Put the check of one that is on purpose in intended of its node, and it does \
+                not come back. With id, the picture is cut to that node, with what is around and behind it. \
                 Look at one part when the text in a picture is too small to read. \
                 layers gives the x, y, w and h that each layer ended up with, in the frame it is in, as operations have them. \
                 letters does so for the visible letters of a text, whose box is higher, with the baseline of its first line.",

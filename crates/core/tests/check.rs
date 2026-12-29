@@ -1341,3 +1341,138 @@ fn only_a_chosen_color_of_a_line_should_be_a_token() {
     let fixed = found(&check(&line(json!({ "stroke": "#D6006C" })), None, &drawing));
     assert!(matches!(&fixed[..], [one] if one.contains("$brand")), "{fixed:?}");
 }
+
+/// As the window measures it: the letters of a text, from the top left of its box, as `[x, y, w, h]`.
+fn with_letters(mut drawing: Drawing, letters: &[(&str, [f64; 4])]) -> Drawing {
+    for (id, [x, y, w, h]) in letters {
+        let written = drawing.get_mut(*id).and_then(|drawn| drawn.text.as_mut());
+        let seen = json!({ "x": x, "y": y, "w": w, "h": h, "baseline": y + h });
+        written.expect("is a text").letters = Some(serde_json::from_value(seen).expect("letters"));
+    }
+    drawing
+}
+
+/// The box of a large word is twice as high as its letters.
+#[test]
+fn words_only_overlap_where_their_letters_are() {
+    let ops = vec![
+        frame("page", None, json!({ "fill": "#FFFFFF" })),
+        text("word", Some("page"), json!({ "size": 500, "lineHeight": 1 })),
+        text("heading", Some("page"), json!({ "size": 50, "lineHeight": 1 })),
+    ];
+    let doc = build(&json!({}), ops);
+    let boxes = json!({ "page": [0, 0, 1000, 1000], "word": [0, 200, 900, 500], "heading": [20, 180, 500, 50] });
+    let lines = json!({ "word": [0, 900, 1, false], "heading": [20, 500, 1, false] });
+    let drawing = drawn(boxes, lines);
+    assert_eq!(found(&check(&doc, None, &drawing)).len(), 1, "without its letters");
+    let below = [
+        ("word", [0.0, 130.0, 900.0, 260.0]),
+        ("heading", [0.0, 10.0, 500.0, 36.0]),
+    ];
+    assert_eq!(
+        found(&check(&doc, None, &with_letters(drawing.clone(), &below))),
+        NOTHING
+    );
+    let higher = [
+        ("word", [0.0, 5.0, 900.0, 385.0]),
+        ("heading", [0.0, 10.0, 500.0, 36.0]),
+    ];
+    assert_eq!(found(&check(&doc, None, &with_letters(drawing, &higher))).len(), 1);
+}
+
+/// A heading that starts beside a photo and goes on over it.
+#[test]
+fn words_over_the_edge_of_a_photo_are_only_found_where_they_are_hard_to_read() {
+    let ops = |more: Value| {
+        let mut heading = json!({ "size": 40, "lineHeight": 1, "color": "#111111" });
+        heading
+            .as_object_mut()
+            .expect("is an object")
+            .extend(more.as_object().cloned().unwrap_or_default());
+        vec![
+            frame("page", None, json!({ "fill": "#FFFFFF" })),
+            frame(
+                "photo",
+                Some("page"),
+                json!({ "picture": { "file": "0123456789abcdef.png" } }),
+            ),
+            text("heading", Some("page"), heading),
+        ]
+    };
+    let boxes = json!({ "page": [0, 0, 1000, 600], "photo": [500, 0, 500, 600], "heading": [50, 100, 500, 40] });
+    let drawing = drawn(boxes, json!({ "heading": [50, 500, 1, false] }));
+    // The page is white, and the photo has one color.
+    let seen = |more: Value, node: Option<&str>, photo: [u8; 3]| {
+        let doc = build(&json!({}), ops(more));
+        let mut findings = check(&doc, node, &drawing);
+        let before = found(&findings);
+        doc.check_on_picture(&mut findings, &drawing, |area| {
+            let on_photo = |x: f64| if x < 500.0 { [255; 3] } else { photo };
+            (0..100)
+                .map(|i| on_photo(area.x + area.w * f64::from(i) / 100.0))
+                .collect()
+        });
+        (before, found(&findings))
+    };
+    let (before, after) = seen(json!({}), None, [230, 230, 230]);
+    assert_eq!((before.len(), after), (1, vec![]), "easy to read all along");
+    // Only the last tenth of it, which is too little to make the whole text hard to read.
+    let (_, after) = seen(json!({}), None, [20, 20, 20]);
+    assert_eq!(
+        after,
+        ["overlap heading: \"heading\" covers 50 x 40 px of \"photo\" (photo)."]
+    );
+    let (_, after) = seen(json!({ "opacity": 0.9, "blur": 3 }), None, [230, 230, 230]);
+    assert_eq!(after, NOTHING, "a soft text is a drawing");
+    // Only the picture says how well it can be read, and that has no room for a text that was not asked for.
+    assert_eq!(seen(json!({}), Some("photo"), [20, 20, 20]).0, NOTHING);
+    assert_eq!(seen(json!({}), Some("heading"), [20, 20, 20]).1.len(), 1);
+}
+
+/// A word behind a person: over the photo, and under a cut-out copy of it.
+#[test]
+fn what_is_intended_is_only_counted() {
+    let ops = |intended: Value| {
+        vec![
+            frame("page", None, json!({ "fill": "#FFFFFF" })),
+            text("word", Some("page"), json!({ "color": "#CCCCCC" })),
+            frame(
+                "person",
+                Some("page"),
+                json!({ "fill": "#112233", "intended": intended }),
+            ),
+        ]
+    };
+    let boxes = json!({ "page": [0, 0, 100, 100], "word": [10, 10, 80, 24], "person": [20, 0, 50, 90] });
+    let drawing = drawn(boxes, json!({ "word": [10, 80, 1, false] }));
+    let of = |intended: Value| {
+        let findings = check(&build(&json!({}), ops(intended)), None, &drawing);
+        let json = serde_json::to_value(&findings).expect("serializes");
+        (found(&findings).len(), json.get("intended").cloned())
+    };
+    let (all, count) = of(json!([]));
+    assert_eq!(count, None);
+    assert_eq!(of(json!(["overlap"])), (all - 1, Some(json!(1))));
+    assert_eq!(
+        of(json!(["contrast", "lastLine"])),
+        (all, None),
+        "another kind of finding"
+    );
+}
+
+/// Its color on a photo is as it should be, so nobody has to look at it again.
+#[test]
+fn contrast_that_is_intended_is_not_looked_for_in_the_picture() {
+    let ops = |intended: Value| {
+        vec![
+            frame("photo", None, json!({ "picture": { "file": "0123456789abcdef.png" } })),
+            text("word", Some("photo"), json!({ "intended": intended })),
+        ]
+    };
+    let drawing = drawn(
+        json!({ "photo": [0, 0, 100, 100], "word": [10, 10, 80, 24] }),
+        json!({ "word": [10, 80, 1, false] }),
+    );
+    let of = |intended: Value| not_checked(&check(&build(&json!({}), ops(intended)), None, &drawing));
+    assert_eq!((of(json!([])), of(json!(["contrast"]))), (json!(["word"]), json!([])));
+}

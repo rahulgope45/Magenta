@@ -20,10 +20,16 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 | Check | Reported when | Not reported |
 |---|---|---|
 | `overflow` | A node sticks out of the frame it is in, or is cut off by it (`clip`). Text needs more room than its own box has | Artwork without words in it. A layer without words that was placed freely, in a frame without a row or column, and is partly cut off |
-| `overlap` | Two nodes in the same frame, or at the top level, partly cover each other. A later node paints a fill or words over the words of an earlier one, also when either is deeper inside | Unless words are hidden: one fully inside the other, two layers without words, anything on a drawing, and a card with words over a box without any. Two vectors, which are often one icon. Frames without fill, stroke, shadow or children. What is in a tilted frame |
+| `overlap` | Two nodes in the same frame, or at the top level, partly cover each other. A later node paints a fill or words over the words of an earlier one, also when either is deeper inside | Unless words are hidden: words over the edge of a photo that are easy to read, one fully inside the other, two layers without words, anything on a drawing, and a card with words over a box without any. Two vectors, which are often one icon. Frames without fill, stroke, shadow or children. What is in a tilted frame |
 | `contrast` | Text is below 4.5:1, or below 3:1 from 24 px, or from 18.66 px at weight 700 | Text that is blurred, blended or tilted: see below |
 | `fixedValue` | A color or measure is exactly the value of a token. A text has exactly the letters of a text style | A token that is only used for other kinds of measure, such as a radius for a gap. 0, and a default nobody chose: text size 16, text color `#1A1A1A`, stroke width 1 |
 | `lastLine` | A paragraph that wraps ends in a line of one word | A line the author ended with a line break |
+
+**On purpose:** a layer names the checks that should not report it again, as `"intended": ["overlap"]`, in the layer that the finding has as `id`. Then `look` only counts them, as `intended` ([issue 33](https://github.com/rahulgope45/Magenta/issues/33)). It is for all findings of that kind for the layer, also later ones. The side panel does not show it, because only agents get findings.
+
+**Letters:** whether words overlap something goes by the letters that can be seen, and not by the lines they are in, which are twice as high for a large word.
+
+**Words over the edge of a photo** are no mistake if the part on the photo is easy to read, which the picture says. So a look at the photo alone does not report them, because the words are not checked then.
 
 **A group** paints nothing, so the checks look at its layers as if the group was not there. Only one that is blurred, blended or tilted counts as a layer, because it is artwork as a whole.
 

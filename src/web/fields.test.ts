@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { fields, fitting, FONTS, inShort, typed, type Field } from './fields.ts'
+import type { Check } from './generated/Check.ts'
 import type { FrameNode, Node } from './node.ts'
 
-const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0, free: false } as const
+const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0, free: false, intended: [] as Check[] } as const
 const frame = (more: Partial<FrameNode> = {}): Node => ({
   ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, glass: 0, shadows: [], children: [], ...more,
 })

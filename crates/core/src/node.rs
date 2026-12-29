@@ -2,14 +2,19 @@
 //! serde's `flatten` would drop the list of valid names from its errors.
 
 use crate::accent::{self, Accent, accents, lines};
+use crate::check::Check;
 use crate::clip::Clip;
 use crate::fill::Fill;
 use crate::json::{Object, located, word};
 use crate::padding::Padding;
 use crate::picture::Picture;
 use crate::value::{Color, HexColor, Id, Measure, Number, Size, SizeWord, StyleName, shown};
-use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{Error, SeqAccess, Visitor},
+};
 use serde_json::{Map, Value};
+use std::{collections::BTreeSet, fmt};
 
 const MAX_SHADOWS: usize = 8;
 
@@ -42,6 +47,9 @@ pub struct FrameNode {
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
+    /// The checks that should not report it again, because it is so on purpose.
+    #[serde(default, deserialize_with = "checks")]
+    pub(crate) intended: BTreeSet<Check>,
     #[serde(default)]
     pub(crate) w: Size,
     #[serde(default)]
@@ -129,6 +137,9 @@ pub struct TextNode {
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
+    /// The checks that should not report it again, because it is so on purpose.
+    #[serde(default, deserialize_with = "checks")]
+    pub(crate) intended: BTreeSet<Check>,
     #[serde(default)]
     pub(crate) w: Size,
     #[serde(default)]
@@ -266,6 +277,9 @@ pub struct VectorNode {
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
+    /// The checks that should not report it again, because it is so on purpose.
+    #[serde(default, deserialize_with = "checks")]
+    pub(crate) intended: BTreeSet<Check>,
     #[serde(default)]
     pub(crate) w: Size,
     #[serde(default)]
@@ -315,6 +329,9 @@ pub struct ShapeNode {
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
+    /// The checks that should not report it again, because it is so on purpose.
+    #[serde(default, deserialize_with = "checks")]
+    pub(crate) intended: BTreeSet<Check>,
     #[serde(default = "hundred", deserialize_with = "side")]
     pub(crate) w: Size,
     #[serde(default = "hundred", deserialize_with = "side")]
@@ -362,6 +379,9 @@ pub struct LineNode {
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
+    /// The checks that should not report it again, because it is so on purpose.
+    #[serde(default, deserialize_with = "checks")]
+    pub(crate) intended: BTreeSet<Check>,
     /// How long it is.
     #[serde(default = "hundred", deserialize_with = "side")]
     pub(crate) w: Size,
@@ -401,6 +421,9 @@ pub struct GroupNode {
     /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
     #[serde(default, deserialize_with = "yes_or_no")]
     pub(crate) free: bool,
+    /// The checks that should not report it again, because it is so on purpose.
+    #[serde(default, deserialize_with = "checks")]
+    pub(crate) intended: BTreeSet<Check>,
     /// The box around what is in it. Only the window can measure that, so it is given.
     #[serde(deserialize_with = "length")]
     pub(crate) w: Number,
@@ -631,6 +654,19 @@ impl Node {
         }
     }
 
+    /// Whether a finding of this kind is on purpose.
+    pub(crate) fn intends(&self, check: Check) -> bool {
+        let intended = match self {
+            Self::Frame(node) => &node.intended,
+            Self::Text(node) => &node.intended,
+            Self::Vector(node) => &node.intended,
+            Self::Shape(node) => &node.intended,
+            Self::Line(node) => &node.intended,
+            Self::Group(node) => &node.intended,
+        };
+        intended.contains(&check)
+    }
+
     pub(crate) fn rotation(&self) -> f64 {
         match self {
             Self::Frame(node) => node.rotation.get(),
@@ -719,26 +755,26 @@ impl Node {
     pub fn property_names(&self) -> &'static [&'static str] {
         match self {
             Self::Frame(_) => &[
-                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "picture", "stroke", "strokeWidth", "radius", "layout",
+                "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "picture", "stroke", "strokeWidth", "radius", "layout",
                 "gap", "padding", "align", "justify", "clip", "glass", "shadows", "children",
             ],
             Self::Text(_) => &[
-                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "text", "color", "style", "font", "size",
+                "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "text", "color", "style", "font", "size",
                 "weight", "lineHeight", "letterSpacing", "italic", "textAlign", "accents",
             ],
             Self::Vector(_) => &[
-                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "strokeCap", "viewBox", "path",
+                "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "strokeCap", "viewBox", "path",
                 "fillRule",
             ],
             Self::Shape(_) => &[
-                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "kind", "fill", "stroke", "strokeWidth", "radius",
+                "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "kind", "fill", "stroke", "strokeWidth", "radius",
                 "shadows",
             ],
             Self::Line(_) => &[
-                "id", "name", "type", "x", "y", "free", "w", "opacity", "blur", "blend", "rotation", "stroke", "strokeWidth", "start", "end",
+                "id", "name", "type", "x", "y", "free", "intended", "w", "opacity", "blur", "blend", "rotation", "stroke", "strokeWidth", "start", "end",
             ],
             Self::Group(_) => &[
-                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "children",
+                "id", "name", "type", "x", "y", "free", "intended", "w", "h", "opacity", "blur", "blend", "rotation", "children",
             ],
         }
     }
@@ -915,6 +951,38 @@ pub(crate) fn own_italic<'de, D: Deserializer<'de>>(deserializer: D) -> Result<O
     yes_or_no(deserializer).map(Some)
 }
 
+/// Names of checks, in any order.
+fn checks<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BTreeSet<Check>, D::Error> {
+    /// Only from a word, as everywhere.
+    struct One(Check);
+
+    impl<'de> Deserialize<'de> for One {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            word(deserializer).map(Self)
+        }
+    }
+
+    struct ChecksVisitor;
+
+    impl<'de> Visitor<'de> for ChecksVisitor {
+        type Value = BTreeSet<Check>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a list of checks, such as [\"overlap\"]")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut checks = BTreeSet::new();
+            while let Some(One(check)) = seq.next_element()? {
+                checks.insert(check);
+            }
+            Ok(checks)
+        }
+    }
+
+    deserializer.deserialize_seq(ChecksVisitor)
+}
+
 fn yes_or_no<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     let value = Value::deserialize(deserializer)?;
     value
@@ -1001,7 +1069,7 @@ mod tests {
     }
 
     fn full_nodes() -> [Value; 5] {
-        let shape = json!({ "x": 1.5, "y": -2, "free": true, "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
+        let shape = json!({ "x": 1.5, "y": -2, "free": true, "intended": ["overlap", "contrast"], "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
         let frame = json!({
             "radius": "$radius", "layout": "row", "gap": 8, "padding": [12, "$space"], "align": "center", "justify": "between", "glass": 12,
             "picture": { "file": "beach.jpg", "x": 0.25, "y": 1, "zoom": 1.5 },
@@ -1009,7 +1077,7 @@ mod tests {
             "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }], "children": ["a", "b"],
         });
         let text = json!({
-            "x": 1, "y": 2, "free": true, "w": "fill", "h": "hug", "opacity": 1, "blur": 0.5, "blend": "plus-lighter", "rotation": 90, "text": "Hello", "color": "$ink", "font": "Noto Sans",
+            "x": 1, "y": 2, "free": true, "intended": ["overlap", "contrast"], "w": "fill", "h": "hug", "opacity": 1, "blur": 0.5, "blend": "plus-lighter", "rotation": 90, "text": "Hello", "color": "$ink", "font": "Noto Sans",
             "size": "$body", "weight": 700, "lineHeight": 1.25, "letterSpacing": -0.02, "italic": true, "textAlign": "right",
             "accents": [{ "words": "llo", "nth": 1, "font": "Lora", "weight": 300, "italic": false, "color": "$brand" }],
         });
@@ -1021,11 +1089,11 @@ mod tests {
         vector["fillRule"] = json!("evenodd");
         vector["strokeCap"] = json!("round");
         let ellipse = json!({
-            "x": 1, "y": 2, "free": true, "w": "fill", "h": 80, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": 12.5, "kind": "ellipse", "fill": "$brand", "stroke": "#112233",
+            "x": 1, "y": 2, "free": true, "intended": ["overlap", "contrast"], "w": "fill", "h": 80, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": 12.5, "kind": "ellipse", "fill": "$brand", "stroke": "#112233",
             "strokeWidth": 2, "radius": "$radius", "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }],
         });
         let line = json!({
-            "x": 1, "y": 2, "free": true, "w": 240.5, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30.25, "stroke": "$brand", "strokeWidth": "$thin", "start": "arrow", "end": "arrow",
+            "x": 1, "y": 2, "free": true, "intended": ["overlap", "contrast"], "w": 240.5, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30.25, "stroke": "$brand", "strokeWidth": "$thin", "start": "arrow", "end": "arrow",
         });
         [
             full_frame,
@@ -1042,7 +1110,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(node).expect("serializes"),
             json!({
-                "id": "n", "name": "N", "type": "text", "x": 0, "y": 0, "free": false, "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
+                "id": "n", "name": "N", "type": "text", "x": 0, "y": 0, "free": false, "intended": [], "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "text": "Hello",
                 "color": "#1A1A1A", "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "letterSpacing": 0, "italic": false, "textAlign": "left", "accents": [],
             })
@@ -1055,7 +1123,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(node).expect("serializes"),
             json!({
-                "id": "n", "name": "N", "type": "frame", "x": 0, "y": 0, "free": false, "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
+                "id": "n", "name": "N", "type": "frame", "x": 0, "y": 0, "free": false, "intended": [], "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "strokeWidth": 1,
                 "radius": 0, "layout": "none", "gap": 0, "padding": 0, "align": "start", "justify": "start", "clip": false, "glass": 0,
                 "shadows": [{ "x": 0, "y": 0, "blur": 0, "spread": 0, "color": "$brand" }], "children": [],
@@ -1072,14 +1140,14 @@ mod tests {
         assert_eq!(
             written("shape"),
             json!({
-                "id": "n", "name": "N", "type": "shape", "x": 0, "y": 0, "free": false, "w": 100, "h": 100, "opacity": 1, "blur": 0, "blend": "normal",
+                "id": "n", "name": "N", "type": "shape", "x": 0, "y": 0, "free": false, "intended": [], "w": 100, "h": 100, "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "kind": "rectangle", "strokeWidth": 1, "radius": 0, "shadows": [],
             })
         );
         assert_eq!(
             written("line"),
             json!({
-                "id": "n", "name": "N", "type": "line", "x": 0, "y": 0, "free": false, "w": 100, "opacity": 1, "blur": 0, "blend": "normal",
+                "id": "n", "name": "N", "type": "line", "x": 0, "y": 0, "free": false, "intended": [], "w": 100, "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "stroke": "#1A1A1A", "strokeWidth": 1, "start": "none", "end": "none",
             })
         );
@@ -1154,6 +1222,12 @@ mod tests {
             ),
             ("text", json!({ "italic": "yes" }), vec!["italic", "true or false"]),
             ("shape", json!({ "free": 1 }), vec!["free", "true or false"]),
+            (
+                "shape",
+                json!({ "intended": ["overlaps"] }),
+                vec!["intended[0]", "overlaps", "`overlap`"],
+            ),
+            ("shape", json!({ "intended": "overlap" }), vec!["intended", "a list"]),
             ("text", json!({ "font": "Inter; color: red" }), vec!["font"]),
             ("frame", json!({ "fill": null }), vec!["fill", "null is not a color"]),
             (

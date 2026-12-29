@@ -74,7 +74,7 @@ export function grouped(tree: Tree, ids: readonly string[], id: string, where: W
   const parent = tree.parents.get(front) ?? null, list = parent ? tree.branches.get(parent)!.children : tree.roots
   const inLine = order.findLast((one) => (tree.parents.get(one) ?? null) === parent && layoutAround(tree, one) !== 'none'), free = !inLine && layoutOf(tree, front) !== 'none'
   const at = order.map((one) => ({ id: one, ...moved(where, one, parent) })), { x, y, w, h } = rounded(bounds(at.map((one) => ({ ...one, middle: middle(one) })))!)
-  const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, free, children: [] }
+  const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, free, intended: [], children: [] }
   return [
     { op: 'create', parent, index: list.findIndex((branch) => branch.node.id === (inLine ?? front)) + 1, node },
     ...at.flatMap((one, index): Op[] => [{ op: 'move', id: one.id, parent: id, index }, changed(tree.branches.get(one.id)!.node, { ...one, x: one.x - x, y: one.y - y })]),
