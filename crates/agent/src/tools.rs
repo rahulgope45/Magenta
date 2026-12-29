@@ -13,7 +13,7 @@ Magenta is a design app on this computer. The user watches while you draw in the
 - Call read_design before the first edit, and again after the user has changed something. With none open, use open_design.
 - Before you draw a new screen, choose one idea that comes from its subject, name or picture and would fit no other one, \
 such as a train line that runs through a timetable. Draw it large and with care, and keep the rest quiet.
-- Draw with few calls: one edit_design can create a whole screen, with frames before what goes in them.
+- Draw with few calls: one create can hold a whole screen, with each layer in the children of its frame.
 - Set colors, spacing and radius as tokens first; use them as $name.
 - Set text styles such as heading and body next, and give texts a style instead of their own size and weight.
 - Pages are separate canvases. Put related screens side by side on the open page.

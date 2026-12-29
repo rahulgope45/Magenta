@@ -5,6 +5,7 @@ use crate::{
     doc::Doc,
     error::EditError,
     json::located,
+    nested::child_of,
     node::{LETTERS, Node, TextStyle, comes_from},
     page::{Page, page_name},
     value::{Id, StyleName, TokenName, TokenValue, shown},
@@ -31,7 +32,7 @@ pub enum Op {
     SetPage(SetPage),
 }
 
-/// Adds a node. Its children come after it, in operations of their own.
+/// Adds a node, with what is in it. More can come after it, in operations of their own.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
@@ -45,6 +46,17 @@ pub struct Create {
     #[cfg_attr(test, ts(optional))]
     pub(crate) index: Option<usize>,
     pub(crate) node: Arc<Node>,
+    /// Those that were given in the node itself, which has a list of ids instead. The window never does that.
+    #[serde(skip)]
+    #[cfg_attr(test, ts(skip))]
+    pub(crate) children: Vec<Child>,
+}
+
+/// A new node in another new one.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Child {
+    node: Arc<Node>,
+    children: Vec<Child>,
 }
 
 /// Changes properties. Null clears an optional one and resets the others.
@@ -200,7 +212,16 @@ fn parse_op(index: usize, json: Value) -> Result<Op, EditError> {
     };
     let kind = rest.remove("op").unwrap_or(Value::Null);
     match kind.as_str() {
-        Some("create") => read(index, "create", rest).map(Op::Create),
+        Some("create") => {
+            let inside = rest.get_mut("node").map(take_children).unwrap_or_default();
+            let mut op: Create = read(index, "create", rest)?;
+            op.children = children("node", inside).map_err(|message| EditError::Operation {
+                index,
+                op: "create",
+                message,
+            })?;
+            Ok(Op::Create(op))
+        }
         Some("update") => read(index, "update", rest).map(Op::Update),
         Some("move") => read(index, "move", rest).map(Op::Move),
         Some("delete") => read(index, "delete", rest).map(Op::Delete),
@@ -209,6 +230,35 @@ fn parse_op(index: usize, json: Value) -> Result<Op, EditError> {
         Some("set_page") => read(index, "set_page", rest).map(Op::SetPage),
         _ => Err(unknown_op(index, &kind)),
     }
+}
+
+/// Only a frame or a group can have them. In another node they stay, and are refused with it.
+fn take_children(node: &mut Value) -> Vec<Value> {
+    let holds = matches!(node.get("type").and_then(Value::as_str), Some("frame" | "group"));
+    match node.get_mut("children") {
+        Some(Value::Array(children)) if holds => std::mem::take(children),
+        _ => Vec::new(),
+    }
+}
+
+/// Reads the nodes in the node at this place, with what is in them.
+fn children(place: &str, list: Vec<Value>) -> Result<Vec<Child>, String> {
+    let read = |(index, mut json): (usize, Value)| {
+        let place = child_of(place, index);
+        if !json.is_object() {
+            return Err(format!(
+                "{place}: {} is not a node; write the whole node here, or put one that exists in it with move",
+                shown(&json)
+            ));
+        }
+        let inside = take_children(&mut json);
+        let node: Node = located(json).map_err(|e: serde_json::Error| format!("{place}: {e}"))?;
+        Ok(Child {
+            node: Arc::new(node),
+            children: children(&place, inside)?,
+        })
+    };
+    list.into_iter().enumerate().map(read).collect()
 }
 
 fn unknown_op(index: usize, got: &Value) -> EditError {
@@ -272,15 +322,25 @@ fn apply(doc: &mut Doc, op: &Op) -> Result<(), String> {
 }
 
 fn create(doc: &mut Doc, op: &Create) -> Result<(), String> {
-    let id = op.node.id();
+    add(doc, &op.node, op.parent.as_ref(), op.index)?;
+    create_inside(doc, op.node.id(), &op.children)
+}
+
+fn create_inside(doc: &mut Doc, parent: &Id, children: &[Child]) -> Result<(), String> {
+    for Child { node, children } in children {
+        add(doc, node, Some(parent), None)?;
+        create_inside(doc, node.id(), children)?;
+    }
+    Ok(())
+}
+
+fn add(doc: &mut Doc, node: &Arc<Node>, parent: Option<&Id>, index: Option<usize>) -> Result<(), String> {
+    let id = node.id();
     if doc.nodes.contains_key(id) || doc.page(id.as_str()).is_some() {
         return Err(format!("\"{id}\" already exists"));
     }
-    if !op.node.children().is_empty() {
-        return Err("Create children separately, using parent".to_owned());
-    }
-    insert(siblings(doc, op.parent.as_ref())?, op.index, id);
-    doc.nodes.insert(id.clone(), Arc::clone(&op.node));
+    insert(siblings(doc, parent)?, index, id);
+    doc.nodes.insert(id.clone(), Arc::clone(node));
     Ok(())
 }
 

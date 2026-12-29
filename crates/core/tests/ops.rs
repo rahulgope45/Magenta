@@ -159,7 +159,7 @@ fn create_refuses_bad_ids_and_parents() {
     assert!(refused(&card(), create(json!("nope"), frame("a"))).contains(r#"No node "nope""#));
     let mut parent = frame("a");
     parent["children"] = json!(["title"]);
-    assert!(refused(&card(), create(Value::Null, parent)).contains("Create children separately"));
+    assert!(refused(&card(), create(Value::Null, parent)).contains("\"title\" is not a node"));
 }
 
 #[test]

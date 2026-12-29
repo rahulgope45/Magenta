@@ -12,6 +12,7 @@ mod error;
 mod fill;
 mod history;
 mod json;
+mod nested;
 mod node;
 mod op;
 mod outline;
@@ -32,6 +33,7 @@ pub use error::EditError;
 pub use fill::{Fill, Gradient, Linear, Radial, Stop};
 pub use history::History;
 pub use json::parse_json;
+pub use nested::{count_ops, name_layers, new_layers};
 pub use node::{
     Align, Blend, FillRule, FrameNode, GroupNode, Justify, Layout, LineEnd, LineNode, Node, Shadow, ShapeKind,
     ShapeNode, TextAlign, TextNode, TextStyle, VectorNode,

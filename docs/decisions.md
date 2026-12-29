@@ -373,6 +373,16 @@ Agents that drew two pages could not know how large a text became, and found no 
 | A page with 1,800 texts | 1.5 s, and 0.8 s before. It is the letters that take long |
 | The edges of letters of 250 to 300 px | Within 2 px of the picture, with three fonts |
 
+## 44. A layer with what is in it (2026-12-29)
+An agent needed 63 operations for a page of 63 layers, and wrote every id again as the parent of others ([issue 31](https://github.com/rahulgope45/Magenta/issues/31)).
+
+- **`create` takes `children` in its node,** in the form that `read_design` answers with. It is the same as an operation for each, which still works. The file and what the window sends stay as they are, so the format is still version 12.
+- **An id can be left out.** The app makes it from the name, such as `total-row`, or `total-row-2` when that is taken. The answer lists the new ids in the order of the layers, about a hundred at most. When a later operation in the same call says `total-row` and that can be the old layer or the new one, the call is refused: changing the wrong layer would go unnoticed.
+- **Every new layer counts** toward the 500 of one call.
+- **The description refers to itself,** a layer in a layer. Claude Code takes that. It may be 15,500 characters long now, where it was 15,200.
+
+Tried with Claude Code on an empty design: it drew a card of 27 layers with one `create`, which left out most ids, and all was right the first time.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

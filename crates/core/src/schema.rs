@@ -65,17 +65,16 @@ mod tests {
         for kind in ["frame", "group", "shape", "line", "text", "vector"] {
             let described = &schema["$defs"][kind];
             let node: Node = serde_json::from_value(Value::Object(smallest(kind))).expect("valid");
-            // A new node has no children yet: they come in operations of their own.
-            let names: BTreeSet<_> = node
-                .property_names()
-                .iter()
-                .copied()
-                .filter(|name| *name != "children")
-                .collect();
+            let names: BTreeSet<_> = node.property_names().iter().copied().collect();
             assert_eq!(keys(&described["properties"]), names, "{kind}");
             assert_eq!(
                 words(&described["required"]),
-                smallest(kind).keys().map(String::as_str).collect(),
+                // The app makes an id when there is none.
+                smallest(kind)
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|key| *key != "id")
+                    .collect(),
                 "{kind}"
             );
             assert_eq!(described["additionalProperties"], false, "{kind}");
@@ -184,7 +183,12 @@ mod tests {
         );
         let kinds = schema["$defs"].as_object().expect("an object").iter();
         let kinds = kinds.filter(|(_, described)| described["properties"]["type"].get("const").is_some());
-        let created: BTreeSet<_> = schema["items"]["anyOf"][0]["properties"]["node"]["anyOf"]
+        assert_eq!(
+            schema["items"]["anyOf"][0]["properties"]["node"]["$ref"],
+            "#/$defs/node"
+        );
+        assert_eq!(schema["$defs"]["children"]["items"]["$ref"], "#/$defs/node");
+        let created: BTreeSet<_> = schema["$defs"]["node"]["anyOf"]
             .as_array()
             .expect("a list")
             .iter()
@@ -248,6 +252,6 @@ mod tests {
     #[test]
     fn is_short() {
         let length = schema().to_string().len();
-        assert!(length < 15_200, "{length} characters");
+        assert!(length < 15_500, "{length} characters");
     }
 }
