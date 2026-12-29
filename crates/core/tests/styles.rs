@@ -209,7 +209,7 @@ fn a_file_of_the_first_version_opens_and_is_saved_as_the_newest() {
         "nodes": { "t": { "id": "t", "name": "T", "type": "text", "text": "Hi", "size": 20 } } }"#;
     let doc = Doc::from_json(old).expect("opens");
     let new = to_value(&doc);
-    assert_eq!((&new["version"], &new["textStyles"]), (&json!(11), &json!({})));
+    assert_eq!((&new["version"], &new["textStyles"]), (&json!(12), &json!({})));
     assert_eq!(
         letters(&doc, "t"),
         [
@@ -238,7 +238,7 @@ fn check(doc: &Doc, id: &str) -> String {
         id: { "x": 0, "y": 0, "w": 200, "h": 20, "text": { "x": 0, "w": 100, "lines": 1, "lastWordAlone": false } },
     }))
     .expect("a drawing");
-    serde_json::to_string(&doc.check(Some(id), &drawing).expect("checks")).expect("serializes")
+    serde_json::to_string(&doc.check(&[id.to_owned()], &drawing).expect("checks")).expect("serializes")
 }
 
 #[test]

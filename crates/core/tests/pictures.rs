@@ -90,7 +90,7 @@ fn found(doc: &Doc, words: [f64; 4]) -> (Vec<String>, Value) {
     let [x, y, w, h] = words;
     drawn["t"] = json!({ "x": x, "y": y, "w": w, "h": h, "text": { "x": x, "w": w, "lines": 1, "lastWordAlone": false, "turned": false } });
     let drawing: Drawing = serde_json::from_value(drawn).expect("a drawing");
-    let found = serde_json::to_value(doc.check(None, &drawing).expect("checks")).expect("serializes");
+    let found = serde_json::to_value(doc.check(&[], &drawing).expect("checks")).expect("serializes");
     let list = found["findings"].as_array().expect("a list").iter();
     let list = list.map(|f| {
         format!(
@@ -139,8 +139,9 @@ fn on_pixels(doc: &Doc, words: [f64; 4], share: usize, [first, second]: [[u8; 3]
         "t": { "x": x, "y": y, "w": w, "h": h, "text": { "x": x, "w": w, "lines": 1, "lastWordAlone": false, "turned": false } },
     }))
     .expect("a drawing");
-    let mut findings = doc.check(None, &drawing).expect("checks");
-    doc.check_on_picture(&mut findings, &drawing, |area| {
+    let mut findings = doc.check(&[], &drawing).expect("checks");
+    let hidden = findings.unclear();
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |area| {
         assert_eq!((area.x, area.y, area.w), (x, y, w), "only what is behind the words");
         (0..100).map(|i| if i < share { first } else { second }).collect()
     });
@@ -209,8 +210,9 @@ fn a_picture_does_not_help_with_words_that_mix_or_are_not_in_it() {
         "t": { "x": 150, "y": 150, "w": 80, "h": 22, "text": { "x": 150, "w": 80, "lines": 1, "lastWordAlone": false } },
     }))
     .expect("a drawing");
-    let mut findings = doc.check(None, &drawing).expect("checks");
+    let mut findings = doc.check(&[], &drawing).expect("checks");
     let before = findings.clone();
-    doc.check_on_picture(&mut findings, &drawing, |_| Vec::new());
+    let hidden = findings.unclear();
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |_| Vec::new());
     assert_eq!(findings, before);
 }

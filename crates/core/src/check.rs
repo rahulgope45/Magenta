@@ -9,7 +9,7 @@ use crate::{
     node::{Layout, Node, Surface, TextNode, TextStyle, body_size, ink, one_px},
     value::{Color, Id, Measure, TokenName, TokenValue, shown},
 };
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use std::{
     cell::OnceCell,
     collections::{HashMap, HashSet},
@@ -18,6 +18,9 @@ use std::{
 
 const MAX_FINDINGS: usize = 50;
 const MAX_NOT_CHECKED: usize = 20;
+
+/// How many findings wait for a picture at most.
+const MAX_PENDING: usize = 500;
 
 /// What lies behind a fainter fill can still be seen through it, such as the edge of a button behind a label.
 const CARD_ALPHA: f64 = 0.5;
@@ -30,9 +33,23 @@ pub struct Findings {
     pub findings: Vec<Finding>,
     /// How many more there are.
     pub not_shown: usize,
+    /// How many are left out because the layer says that they are on purpose.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub intended: usize,
     /// Texts whose background is not one known color. Only the first ones are written.
     #[serde(serialize_with = "first_ids")]
     pub contrast_not_checked: Vec<Id>,
+    /// Those that a picture can still show to be none. They take no place in the list until then: see [`Self::settled`].
+    #[serde(skip)]
+    pending: Vec<Pending>,
+}
+
+/// Words over the edge of a photo. When all of them are easy to read there, it is no mistake.
+#[derive(Debug, Clone, PartialEq)]
+struct Pending {
+    finding: Finding,
+    /// Each text, with its part that is on the photo.
+    words: Vec<(Id, Rect)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -42,7 +59,8 @@ pub struct Finding {
     pub message: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Check {
     Overflow,
@@ -52,19 +70,70 @@ pub enum Check {
     FixedValue,
 }
 
+impl Finding {
+    fn new(check: Check, node: &Node, message: String) -> Self {
+        Self {
+            check,
+            id: node.id().clone(),
+            message,
+        }
+    }
+}
+
 impl Findings {
     /// The message is only written when it is shown: two thousand nodes can overlap in two million ways.
-    fn add(&mut self, check: Check, id: &Id, message: impl FnOnce() -> String) {
-        if self.findings.len() < MAX_FINDINGS {
-            self.findings.push(Finding {
-                check,
-                id: id.clone(),
-                message: message(),
-            });
+    fn add(&mut self, check: Check, node: &Node, message: impl FnOnce() -> String) {
+        if node.intends(check) {
+            self.intended += 1;
+        } else if self.findings.len() < MAX_FINDINGS {
+            self.findings.push(Finding::new(check, node, message()));
         } else {
             self.not_shown += 1;
         }
     }
+
+    /// Only counts if some of these words are hard to read on the photo that they are on.
+    fn add_pending(&mut self, check: Check, node: &Node, words: Vec<(Id, Rect)>, message: impl FnOnce() -> String) {
+        if node.intends(check) {
+            self.intended += 1;
+        } else if self.pending.len() < MAX_PENDING {
+            let finding = Finding::new(check, node, message());
+            self.pending.push(Pending { finding, words });
+        } else {
+            self.not_shown += 1;
+        }
+    }
+
+    /// The texts that a picture has to leave out for [`Doc::check_on_picture`].
+    #[must_use]
+    pub fn unclear(&self) -> Vec<Id> {
+        let mut seen = HashSet::new();
+        let on_photo = self.pending.iter().flat_map(|pending| &pending.words).map(|(id, _)| id);
+        let all = self.contrast_not_checked.iter().chain(on_photo);
+        all.filter(|id| seen.insert(*id)).cloned().collect()
+    }
+
+    /// What is found once there are no more pictures. What none of them showed to be fine counts.
+    #[must_use]
+    pub fn settled(mut self) -> Self {
+        let left = std::mem::take(&mut self.pending)
+            .into_iter()
+            .map(|pending| pending.finding);
+        let place = self.findings.partition_point(|finding| finding.check <= Check::Overlap);
+        self.findings.splice(place..place, left);
+        self.keep_the_worst();
+        self
+    }
+
+    fn keep_the_worst(&mut self) {
+        self.not_shown += self.findings.len().saturating_sub(MAX_FINDINGS);
+        self.findings.truncate(MAX_FINDINGS);
+    }
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks for a reference")]
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 fn first_ids<S: Serializer>(ids: &[Id], serializer: S) -> Result<S::Ok, S::Error> {
@@ -93,13 +162,13 @@ struct Neighbor<'doc> {
     /// It may lie over anything but words, and words may lie on its edge.
     is_drawing: bool,
     /// Only worked out when it touches another one, as are the lines.
-    painted: OnceCell<Painted>,
+    painted: OnceCell<Painted<'doc>>,
     /// Where a drawing is cut off, though it has no box that can be seen.
     cut_lines: OnceCell<Vec<Rect>>,
 }
 
-impl Neighbor<'_> {
-    fn paints(&self, doc: &Doc, drawing: &Drawing) -> &Painted {
+impl<'doc> Neighbor<'doc> {
+    fn paints(&self, doc: &'doc Doc, drawing: &Drawing) -> &Painted<'doc> {
         self.painted
             .get_or_init(|| doc.painted_in(self.node, self.opacity, drawing))
     }
@@ -111,56 +180,70 @@ impl Neighbor<'_> {
 
 /// Where a node with everything in it paints something that hides words or has a border, and where its own words are.
 #[derive(Default)]
-struct Painted {
+struct Painted<'doc> {
     fills: Vec<Rect>,
     /// Those that hide what is behind them, or make it soft.
     cards: Vec<Rect>,
     borders: Vec<Rect>,
-    words: Vec<Rect>,
+    words: Vec<Words<'doc>>,
 }
 
-impl Painted {
+/// Where a text has its letters.
+#[derive(Clone, Copy)]
+struct Words<'doc> {
+    text: &'doc Id,
+    area: Rect,
+}
+
+impl<'doc> Painted<'doc> {
     /// Words on top of other words make both hard to read, as a fill does.
     fn hides_words_of(&self, below: &Self) -> bool {
-        let mut over = self.fills.iter().chain(&self.words);
-        over.any(|over| below.words.iter().any(|words| over.overlap(*words).is_some()))
+        let words = self.words.iter().map(|words| &words.area);
+        let mut over = self.fills.iter().chain(words);
+        over.any(|over| below.words.iter().any(|words| over.overlap(words.area).is_some()))
     }
 
     /// Those that are not on a card of their own.
-    fn loose_words(&self) -> impl Iterator<Item = Rect> {
+    fn loose_words(&self) -> impl Iterator<Item = Words<'doc>> {
         let on_a_card = |words: Rect| self.cards.iter().any(|card| card.contains(words));
-        self.words.iter().copied().filter(move |words| !on_a_card(*words))
+        self.words.iter().copied().filter(move |words| !on_a_card(words.area))
     }
 
     /// Such as a label that is too long for its button.
-    fn has_loose_words_on_edge(&self, below: Rect) -> bool {
-        self.loose_words().any(|words| words.crosses(below))
+    fn loose_words_on_edge(&self, below: Rect) -> impl Iterator<Item = Words<'doc>> {
+        self.loose_words().filter(move |words| words.area.crosses(below))
     }
 
     fn has_loose_words_on_line(&self, lines: &[Rect]) -> bool {
         self.loose_words()
-            .any(|words| lines.iter().any(|line| words.is_cut_by(*line)))
+            .any(|words| lines.iter().any(|line| words.area.is_cut_by(*line)))
     }
 
     fn has_border_through_words_of(&self, below: &Self) -> bool {
         let mut borders = self.borders.iter();
-        borders.any(|border| below.words.iter().any(|words| words.crosses(*border)))
+        borders.any(|border| below.words.iter().any(|words| words.area.crosses(*border)))
     }
 }
 
 impl Doc {
-    /// Finds likely mistakes in one node with what is in it, or in everything. Nodes that were not drawn are skipped.
+    /// Finds likely mistakes in these nodes with what is in them, or in everything when there are none. Nodes that were
+    /// not drawn are skipped.
     ///
     /// # Errors
-    /// When the node does not exist.
-    pub fn check(&self, node: Option<&str>, drawing: &Drawing) -> Result<Findings, EditError> {
-        let only = node.map(|id| self.find(id).map(Node::id)).transpose()?;
+    /// When a node does not exist.
+    pub fn check(&self, nodes: &[String], drawing: &Drawing) -> Result<Findings, EditError> {
+        let only: Vec<&Id> = nodes
+            .iter()
+            .map(|id| Ok(self.find(id)?.id()))
+            .collect::<Result<_, EditError>>()?;
         let mut findings = Findings {
             findings: Vec::new(),
             not_shown: 0,
+            intended: 0,
             contrast_not_checked: Vec::new(),
+            pending: Vec::new(),
         };
-        let seen = self.seen(only);
+        let seen = self.seen(&only);
         let layers = Layers::new(self, drawing);
         let asked_for = || seen.iter().filter(|seen| seen.asked_for);
         for seen in asked_for() {
@@ -173,7 +256,7 @@ impl Doc {
         for Seen { node, .. } in asked_for() {
             let written = drawing.get(node.id().as_str()).and_then(|drawn| drawn.text.as_ref());
             if written.is_some_and(|written| written.last_word_alone) {
-                findings.add(Check::LastLine, node.id(), || {
+                findings.add(Check::LastLine, node, || {
                     format!("\"{}\" ends in a line of one word.", shown(node.name()))
                 });
             }
@@ -187,11 +270,36 @@ impl Doc {
     }
 
     /// Checks the contrast of texts that [`Self::check`] could not, such as those on a photo. `pixels` gives the colors in
-    /// a part of a picture of the design that does not have these texts, or none for a part it does not show.
-    pub fn check_on_picture(&self, findings: &mut Findings, drawing: &Drawing, pixels: impl Fn(Area) -> Vec<[u8; 3]>) {
+    /// a part of a picture of the design, or none for a part it does not show. `hidden` are the texts that the picture leaves
+    /// out, of those in [`Findings::unclear`]. Only they are checked, because the others lie over what is behind them.
+    pub fn check_on_picture(
+        &self,
+        findings: &mut Findings,
+        drawing: &Drawing,
+        hidden: &[Id],
+        pixels: impl Fn(Area) -> Vec<[u8; 3]>,
+    ) {
+        let hidden: HashSet<&Id> = hidden.iter().collect();
         let layers = Layers::new(self, drawing);
+        let is_easy = |(id, area): &(Id, Rect)| {
+            let Node::Text(text) = &*self.nodes[id] else {
+                return false;
+            };
+            hidden.contains(id)
+                && matches!(
+                    contrast_on_picture(self, text, &layers, &pixels((*area).into())),
+                    OnPicture::Fine
+                )
+        };
+        findings.pending.retain_mut(|pending| {
+            pending.words.retain(|words| !is_easy(words));
+            !pending.words.is_empty()
+        });
         let mut found = Vec::new();
         findings.contrast_not_checked.retain(|id| {
+            if !hidden.contains(id) {
+                return true;
+            }
             let node = &*self.nodes[id];
             let (Node::Text(text), Some(words)) = (node, self.words(node, drawing)) else {
                 return true;
@@ -218,12 +326,24 @@ impl Doc {
             .position(less)
             .unwrap_or(findings.findings.len());
         findings.findings.splice(place..place, found);
-        findings.not_shown += findings.findings.len().saturating_sub(MAX_FINDINGS);
-        findings.findings.truncate(MAX_FINDINGS);
+        findings.keep_the_worst();
+    }
+
+    /// Those that are the node or in it, or all without a node.
+    #[must_use]
+    pub fn only_in(&self, node: Option<&str>, ids: &[Id]) -> Vec<Id> {
+        let Some(node) = node else { return ids.to_vec() };
+        let mut inside = HashSet::new();
+        let mut left: Vec<&Id> = self.find(node).map(Node::id).into_iter().collect();
+        while let Some(id) = left.pop() {
+            inside.insert(id);
+            left.extend(self.nodes[id].children());
+        }
+        ids.iter().filter(|id| inside.contains(id)).cloned().collect()
     }
 
     /// Every node that is not made invisible by its opacity, in drawing order.
-    fn seen(&self, only: Option<&Id>) -> Vec<Seen<'_>> {
+    fn seen(&self, only: &[&Id]) -> Vec<Seen<'_>> {
         /// What a node has from those around it.
         #[derive(Clone, Copy)]
         struct Around<'doc> {
@@ -235,7 +355,7 @@ impl Doc {
         }
         let canvas = Around {
             parent: None,
-            asked_for: only.is_none(),
+            asked_for: only.is_empty(),
             tilted: false,
             group: None,
         };
@@ -246,7 +366,7 @@ impl Doc {
             if node.opacity() == 0.0 {
                 continue;
             }
-            let asked_for = around.asked_for || only == Some(id);
+            let asked_for = around.asked_for || only.contains(&id);
             let tilted = around.tilted || node.is_tilted();
             let free = around.group.unwrap_or(node.is_free());
             seen.push(Seen {
@@ -288,7 +408,7 @@ impl Doc {
             let placed = (frame.layout == Layout::None || free) && frame.clip.cuts() && room.shows_some_of(area);
             let on_purpose = || (node.is_artwork() || placed) && self.painted_in(node, 1.0, drawing).words.is_empty();
             if beyond != [None; 4] && !on_purpose() {
-                findings.add(Check::Overflow, node.id(), || {
+                findings.add(Check::Overflow, node, || {
                     let (holder, id, sides) = (shown(&frame.name), &frame.id, sides(beyond));
                     if frame.clip.cuts() {
                         format!("\"{name}\" is cut off by \"{holder}\" ({id}): {sides}.")
@@ -301,13 +421,13 @@ impl Doc {
         let Some(words) = self.words(node, drawing) else { return };
         let [left, right, _, bottom] = area.beyond(words);
         if left.or(right).is_some() {
-            findings.add(Check::Overflow, node.id(), || {
+            findings.add(Check::Overflow, node, || {
                 let sides = sides([left, right, None, None]);
                 format!("The text of \"{name}\" sticks out {sides} of its own box.")
             });
         }
         if bottom.is_some() {
-            findings.add(Check::Overflow, node.id(), || {
+            findings.add(Check::Overflow, node, || {
                 let (needs, has) = (px(words.bottom - words.top), px(area.bottom - area.top));
                 format!("The text of \"{name}\" is {needs} px high, but its box is {has} px.")
             });
@@ -356,7 +476,7 @@ impl Doc {
                     if node.surface().is_some_and(|own| !self.has_paint(own)) && node.children().is_empty() {
                         return None;
                     }
-                    let area = self.painted(node, drawing)?;
+                    let area = self.inked(node, drawing)?;
                     let neighbor = Neighbor {
                         node,
                         place,
@@ -387,42 +507,60 @@ impl Doc {
                     let inside = top.contains(bottom) || bottom.contains(top);
                     let partly = !inside && !over.is_drawing && !under.is_drawing;
                     let on_a_cut = || paints.has_loose_words_on_line(under.cut_lines(self, drawing));
+                    let mut on_photo = Vec::new();
                     let is_mistake = if pages || !(paints.words.is_empty() || under_it.words.is_empty()) {
                         partly
                     } else {
-                        partly
-                            && (paints.has_loose_words_on_edge(bottom) || paints.has_border_through_words_of(under_it))
+                        partly && paints.has_border_through_words_of(under_it)
                     };
                     let is_mistake = is_mistake || !inside && !over.is_drawing && under.is_drawing && on_a_cut();
                     if !(is_mistake || paints.hides_words_of(under_it)) {
-                        continue;
+                        let mut on_edge = paints.loose_words_on_edge(bottom).filter(|_| partly).peekable();
+                        if on_edge.peek().is_none() {
+                            continue;
+                        }
+                        // Words may start beside a photo and go on over it, if they can be read there. Only the picture
+                        // says so, for the texts that were asked for.
+                        if below.has_picture() {
+                            let asked_for = on_edge.filter(|words| asked_for.get(words.text) == Some(&true));
+                            let on_it = |words: Words<'_>| Some((words.text.clone(), words.area.intersection(bottom)?));
+                            on_photo = asked_for.filter_map(on_it).collect();
+                            if on_photo.is_empty() {
+                                continue;
+                            }
+                        }
                     }
-                    findings.add(Check::Overlap, above.id(), || {
+                    let message = || {
                         let (name, other, id) = (shown(above.name()), shown(below.name()), below.id());
                         if matches!(below, Node::Text(_)) && self.has_fill(above) && top.contains(bottom) {
                             format!("\"{name}\" lies over the text \"{other}\" ({id}).")
                         } else {
                             format!("\"{name}\" covers {} x {} px of \"{other}\" ({id}).", px(w), px(h))
                         }
-                    });
+                    };
+                    if on_photo.is_empty() {
+                        findings.add(Check::Overlap, above, message);
+                    } else {
+                        findings.add_pending(Check::Overlap, above, on_photo, message);
+                    }
                 }
             }
         }
     }
 
     /// What a node paints with everything in it, without what a frame cuts off. `opacity` is that of the group around it.
-    fn painted_in(&self, node: &Node, opacity: f64, drawing: &Drawing) -> Painted {
+    fn painted_in<'doc>(&'doc self, node: &'doc Node, opacity: f64, drawing: &Drawing) -> Painted<'doc> {
         let mut painted = Painted::default();
-        let mut left: Vec<(&Node, Option<Rect>, f64)> = vec![(node, None, opacity)];
+        let mut left: Vec<(&'doc Node, Option<Rect>, f64)> = vec![(node, None, opacity)];
         while let Some((node, clip, opacity)) = left.pop() {
             let opacity = opacity * node.opacity();
             if opacity == 0.0 {
                 continue;
             }
             let cut = |area: Rect| clip.map_or(Some(area), |clip| clip.intersection(area));
-            let area = self.painted(node, drawing).and_then(cut);
+            let area = self.inked(node, drawing).and_then(cut);
             if matches!(node, Node::Text(_)) {
-                painted.words.extend(area);
+                painted.words.extend(area.map(|area| Words { text: node.id(), area }));
             } else if self.has_fill(node) || node.glass() > 0.0 {
                 painted.fills.extend(area);
                 if self.is_card(node, opacity) {
@@ -550,7 +688,7 @@ impl Doc {
             .map(|(name, _)| name.to_string())
             .collect();
         if !names.is_empty() {
-            findings.add(Check::FixedValue, node.id(), || {
+            findings.add(Check::FixedValue, node, || {
                 let (name, names) = (shown(node.name()), and(&names));
                 format!("\"{name}\" has the letters of the text style {names}. Use the style if it means the same.")
             });
@@ -568,16 +706,15 @@ impl Doc {
         let Some(words) = self.words(node, drawing) else { return };
         match contrast(self, text, words, layers, drawing) {
             Contrast::Fine => {}
-            Contrast::Unclear => {
-                findings.contrast_not_checked.push(text.id.clone());
-            }
+            Contrast::Unclear if node.intends(Check::Contrast) => {}
+            Contrast::Unclear => findings.contrast_not_checked.push(text.id.clone()),
             Contrast::Low {
                 of,
                 ratio,
                 needs,
                 text: color,
                 background,
-            } => findings.add(Check::Contrast, &text.id, || {
+            } => findings.add(Check::Contrast, node, || {
                 // Cut, not rounded: 4.499 is not 4.5.
                 let ratio = (ratio * 100.0).floor() / 100.0;
                 let name = named(of, text);
@@ -606,19 +743,20 @@ fn named(words: Option<&str>, text: &TextNode) -> String {
     }
 }
 
-/// What a measure is for. A radius says nothing about a gap of the same size.
+/// What a value is for. A radius says nothing about a gap of the same size.
 fn purpose(property: &str) -> &str {
     match property {
         "gap" | "x" | "y" => "space",
         "w" | "h" => "side",
         side if side.starts_with("padding") => "space",
+        color if color.contains(".stops[") => "stop",
         other => other,
     }
 }
 
 /// The names of the tokens that hold each value.
 struct Tokens<'doc> {
-    /// What the tokens with numbers are used for.
+    /// What the tokens are used for.
     purposes: HashMap<&'doc TokenName, HashSet<String>>,
     colors: HashMap<String, Vec<&'doc TokenName>>,
     numbers: HashMap<u64, Vec<&'doc TokenName>>,
@@ -631,18 +769,21 @@ impl<'doc> Tokens<'doc> {
             colors: HashMap::new(),
             numbers: HashMap::new(),
         };
-        let mut used = |property: &str, measure: &'doc Measure| {
-            if let Measure::Token(name) = measure {
-                let purposes = tokens.purposes.entry(name).or_default();
-                purposes.insert(purpose(property).to_owned());
-            }
+        let mut used = |property: &str, name: &'doc TokenName| {
+            let purposes = tokens.purposes.entry(name).or_default();
+            purposes.insert(purpose(property).to_owned());
         };
         for style in doc.text_styles.values() {
-            used("size", &style.size);
+            if let Measure::Token(name) = &style.size {
+                used("size", name);
+            }
         }
         for Style { property, value } in doc.nodes.values().flat_map(|node| styles(node)) {
-            if let StyleValue::Measure(measure) = value {
-                used(&property, measure);
+            match value {
+                StyleValue::Measure(Measure::Token(name)) | StyleValue::Color(Color::Token(name)) => {
+                    used(&property, name);
+                }
+                StyleValue::Measure(Measure::Px(_)) | StyleValue::Color(Color::Hex(_)) => {}
             }
         }
         for (name, value) in &doc.tokens {
@@ -673,10 +814,17 @@ impl<'doc> Tokens<'doc> {
             if is_default {
                 continue;
             }
+            let purpose = purpose(&property);
+            let fits = |name: &&TokenName| {
+                let purposes = self.purposes.get(*name);
+                purposes.is_none_or(|purposes| purposes.contains(purpose))
+            };
             let (names, value): (Vec<&TokenName>, String) = match value {
                 StyleValue::Color(Color::Hex(hex)) => {
-                    let names = self.colors.get(&same(hex.as_str()));
-                    (names.cloned().unwrap_or_default(), hex.as_str().to_owned())
+                    let names = self.colors.get(&same(hex.as_str())).into_iter().flatten().copied();
+                    // Gradients draw light and metal, in colors that only happen to be those of a text or a card.
+                    let names = names.filter(|name| purpose != "stop" || fits(name));
+                    (names.collect(), hex.as_str().to_owned())
                 }
                 StyleValue::Measure(Measure::Px(number)) => {
                     let n = number.get();
@@ -685,10 +833,6 @@ impl<'doc> Tokens<'doc> {
                         continue;
                     }
                     let names = self.numbers.get(&n.to_bits()).into_iter().flatten().copied();
-                    let fits = |name: &&TokenName| {
-                        let purposes = self.purposes.get(*name);
-                        purposes.is_none_or(|purposes| purposes.contains(purpose(&property)))
-                    };
                     (names.filter(fits).collect(), n.to_string())
                 }
                 StyleValue::Color(Color::Token(_)) | StyleValue::Measure(Measure::Token(_)) => continue,
@@ -696,7 +840,7 @@ impl<'doc> Tokens<'doc> {
             if names.is_empty() {
                 continue;
             }
-            findings.add(Check::FixedValue, node.id(), || {
+            findings.add(Check::FixedValue, node, || {
                 let it = if names.len() == 1 { "it" } else { "one" };
                 let names = and(&names.iter().map(|name| format!("${name}")).collect::<Vec<_>>());
                 let name = shown(node.name());

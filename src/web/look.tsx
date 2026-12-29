@@ -13,13 +13,13 @@ import './styles.css'
 import { svg, type Photo } from './svg.ts'
 import { alone, beyond, blends, grow, softness, type Tree } from './tree.ts'
 
-// The page of the hidden window that draws one picture, for an agent, the list of designs or a file. src-tauri/src/look.rs opens and closes it.
+// The page of the hidden window that draws a picture, or a few of one page for an agent, the list of designs or a file. src-tauri/src/look.rs opens and closes it.
 // Nothing here may wait for requestAnimationFrame: it does not fire in a hidden window.
 /** How far a layer paints outside its box, also with the blur of it and of the frames around it. */
 const spread = (tree: Tree, id: string): number => Math.max(...beyond(tree, id)) + 2 * softness(tree, id)
 
-/** What to draw: only one layer if it is exported alone, what is behind the design, whether it becomes a file, which has no room around it, and whether that is an SVG. */
-type Task = { doc: Doc; alone: string | null; background: string; file: boolean; vector: boolean }
+/** What to draw: only one layer if it is exported alone, what is behind the design, whether it becomes a file, which has no room around it, whether that is an SVG, and whether an agent wants to know where everything is. */
+type Task = { doc: Doc; alone: string | null; background: string; file: boolean; vector: boolean; places: boolean }
 
 /** How many times smaller the picture is that shows what is behind words. */
 const SMALLER = 2
@@ -112,7 +112,8 @@ async function loaded(world: HTMLElement) {
 
 async function look() {
   const task = await invoke<Task>('look_design')
-  const picture = document.getElementById('picture')!, world = document.getElementById('world')!
+  const picture = document.getElementById('picture')!
+  let world = document.getElementById('world')!
   picture.style.background = task.background
   let failed: unknown
   const root = createRoot(world, { onUncaughtError: (error) => { failed = error } })
@@ -130,8 +131,14 @@ async function look() {
     draw(tree)
   }
   await loaded(world)
-  const drawing = measure(), placed = task.file ? place(tree, world) : {}
-  const { crop, unclear } = await invoke<{ crop: Crop; unclear: string[] }>('look_measured', { drawing, beyond: Object.fromEntries([...tree.branches.keys()].map((id) => [id, beyond(tree, id, { ink: placed[id]?.ink })])) })
+  const drawing = measure(), placed = task.file || task.places ? place(tree, world) : {}
+  if (task.places) for (const [id, { x, y, w, h, seen, reach }] of Object.entries(placed)) {
+    const drawn = drawing[id]!
+    drawn.place = [x, y, reach?.w ?? w, reach?.h ?? h]
+    if (drawn.text && seen) drawn.text.letters = seen
+  }
+  const { pictures } = await invoke<{ pictures: { crop: Crop; unclear: string[] }[] }>('look_measured', { drawing, beyond: Object.fromEntries([...tree.branches.keys()].map((id) => [id, beyond(tree, id, { ink: placed[id]?.ink })])) })
+  const { crop } = pictures[0]!
   if (task.vector) {
     await invoke('look_vector', { text: svg(tree, crop, placed, await photos(tree, world)) })
     return
@@ -146,19 +153,30 @@ async function look() {
     show(picture, crop)
     await invoke('look_over_white')
     world.replaceWith(again)
-    await loaded(again)
+    world = again
+    await loaded(world)
     picture.style.background = '#000'
   }
-  await frost(tree, drawing, picture, crop)
-  if (unclear.length) {
-    // Without these words, to see what is behind them. All at once, because they seldom lie over each other.
-    const words = unclear.map((id) => world.querySelector<HTMLElement>(`[data-id="${id}"]`)!)
-    for (const el of words) el.style.visibility = 'hidden'
-    show(picture, crop, SMALLER)
-    await invoke('look_words', { shrink: SMALLER })
-    for (const el of words) el.style.visibility = ''
+  // What is put under glass is only right for one picture.
+  const clean = pictures.length > 1 && world.querySelector('[data-glass]') ? world.cloneNode(true) as HTMLElement : null
+  for (const [i, { crop, unclear }] of pictures.entries()) {
+    if (i && clean) {
+      const again = clean.cloneNode(true) as HTMLElement
+      world.replaceWith(again)
+      world = again
+      await loaded(world)
+    }
+    await frost(tree, drawing, picture, crop)
+    if (unclear.length) {
+      // Without these words, to see what is behind them. All at once, because they seldom lie over each other.
+      const words = unclear.map((id) => world.querySelector<HTMLElement>(`[data-id="${id}"]`)!)
+      for (const el of words) el.style.visibility = 'hidden'
+      show(picture, crop, SMALLER)
+      await invoke('look_words', { shrink: SMALLER })
+      for (const el of words) el.style.visibility = ''
+    }
+    show(picture, crop)
+    await invoke('look_ready')
   }
-  show(picture, crop)
-  await invoke('look_ready')
 }
 look().catch((error: unknown) => invoke('look_failed', { reason: error instanceof Error ? error.message : String(error) }))

@@ -31,12 +31,18 @@ export function bounds(parts: Part[]): Box | null {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
 }
 
+/** How large a group is, from its own corner to the far edge of what is in it, or null when it is empty. */
+export function reach(parts: Part[]): { w: number; h: number } | null {
+  const box = bounds(parts)
+  return box && { w: Math.max(0, box.x + box.w), h: Math.max(0, box.y + box.h) }
+}
+
 /** Where a layer is on the canvas, as if it was upright, and how far it is turned with all that is around it. */
 export type Where = (id: string) => Box & { angle: number }
 
 const ZERO = { x: 0, y: 0 }
 const hundredth = (n: number) => Math.round(n * 100) / 100 + 0
-const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
+export const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
 /** Rounded, because what is measured has a few thousandths too much. */
 const rounded = ({ x, y, w, h }: Box): Box => ({ x: hundredth(x), y: hundredth(y), w: hundredth(w), h: hundredth(h) })
 /** What a layer needs in another frame, or on the canvas, to stay where it is. */
@@ -74,7 +80,7 @@ export function grouped(tree: Tree, ids: readonly string[], id: string, where: W
   const parent = tree.parents.get(front) ?? null, list = parent ? tree.branches.get(parent)!.children : tree.roots
   const inLine = order.findLast((one) => (tree.parents.get(one) ?? null) === parent && layoutAround(tree, one) !== 'none'), free = !inLine && layoutOf(tree, front) !== 'none'
   const at = order.map((one) => ({ id: one, ...moved(where, one, parent) })), { x, y, w, h } = rounded(bounds(at.map((one) => ({ ...one, middle: middle(one) })))!)
-  const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, free, children: [] }
+  const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, free, intended: [], children: [] }
   return [
     { op: 'create', parent, index: list.findIndex((branch) => branch.node.id === (inLine ?? front)) + 1, node },
     ...at.flatMap((one, index): Op[] => [{ op: 'move', id: one.id, parent: id, index }, changed(tree.branches.get(one.id)!.node, { ...one, x: one.x - x, y: one.y - y })]),

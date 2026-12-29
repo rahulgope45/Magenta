@@ -39,6 +39,10 @@ pub struct Drawn {
     pub h: f64,
     /// Only for a text.
     pub text: Option<Written>,
+    /// Where it is in the one around it before it is turned, as x, y, width and height. Only measured for an agent.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub place: Option<[f64; 4]>,
 }
 
 /// How a text is laid out. Its height follows from its lines, because WebKit measures letters and not lines.
@@ -56,6 +60,24 @@ pub struct Written {
     /// height.
     #[serde(default)]
     pub turned: bool,
+    /// Only measured for an agent.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub letters: Option<Letters>,
+}
+
+/// Around the letters that can be seen, from the top left of the text before it is turned. The box of a text is higher,
+/// because there is room above and below the letters of each line.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Letters {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// Where the letters of the first line stand.
+    pub baseline: f64,
 }
 
 /// The part of the design that a picture shows, and how much larger than the design it is.
@@ -344,6 +366,18 @@ impl Doc {
                 self.area(node.id(), drawing)
             }
         }
+    }
+
+    /// Where a node paints something that can be seen: only the letters of a text, when they were measured.
+    pub(crate) fn inked(&self, node: &Node, drawing: &Drawing) -> Option<Rect> {
+        let painted = self.painted(node, drawing)?;
+        let letters = || {
+            let drawn = drawing.get(node.id().as_str())?;
+            let written = drawn.text.as_ref().filter(|written| !written.turned)?;
+            let Letters { x, y, w, h, .. } = written.letters?;
+            Some(Rect::new(drawn.x + x, drawn.y + y, w, h))
+        };
+        Some(letters().unwrap_or(painted))
     }
 
     /// What to show of the design on a small card: everything, but only the top of what is high.

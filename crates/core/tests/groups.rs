@@ -127,7 +127,7 @@ fn drawn(boxes: &[(&str, [f64; 4])], words: &[(&str, f64, f64)]) -> Drawing {
 }
 
 fn found(doc: &Doc, drawing: &Drawing) -> (Vec<String>, Value) {
-    let findings = serde_json::to_value(doc.check(None, drawing).expect("checks")).expect("serializes");
+    let findings = serde_json::to_value(doc.check(&[], drawing).expect("checks")).expect("serializes");
     let list = findings["findings"].as_array().expect("a list").iter();
     let kinds = list
         .map(|f| format!("{} {}", f["check"], f["id"]).replace('"', ""))
@@ -180,7 +180,7 @@ fn what_is_behind_a_group_is_behind_its_texts() {
 fn a_design_of_version_7_still_opens() {
     let old = r##"{ "version": 7, "name": "T", "tokens": {}, "textStyles": {}, "roots": ["a"], "nodes": { "a": { "type": "shape", "id": "a", "name": "A" } } }"##;
     let doc = Doc::from_json(old).expect("opens");
-    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 11);
+    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 12);
 }
 
 fn untitled() -> Doc {

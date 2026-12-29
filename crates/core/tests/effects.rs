@@ -46,7 +46,7 @@ fn drawn(doc: &Doc, boxes: &[(&str, [f64; 4])], turned: bool) -> Drawing {
 
 /// The kinds of findings with their node, and the texts whose contrast is not known.
 fn found(doc: &Doc, drawing: &Drawing) -> (Vec<String>, Value) {
-    let found = serde_json::to_value(doc.check(None, drawing).expect("checks")).expect("serializes");
+    let found = serde_json::to_value(doc.check(&[], drawing).expect("checks")).expect("serializes");
     let list = found["findings"].as_array().expect("a list").iter();
     let list = list.map(|f| {
         format!(
@@ -108,7 +108,7 @@ fn a_file_of_version_3_opens_and_is_saved_as_the_newest() {
         "a": { "id": "a", "name": "A", "type": "frame", "children": [] },
     } });
     let doc = Doc::from_json(&old.to_string()).expect("opens");
-    assert!(doc.to_json().contains("\"version\": 11"));
+    assert!(doc.to_json().contains("\"version\": 12"));
 }
 
 const LEFT: [f64; 4] = [0.0, 0.0, 100.0, 100.0];
@@ -364,7 +364,7 @@ fn a_shape_cuts_off_as_a_box_does() {
     ])
     .expect("applies");
     let drawing = drawn(&doc, &[("f", LEFT), ("a", [50.0, 50.0, 500.0, 100.0])], false);
-    let found = doc.check(None, &drawing).expect("checks");
+    let found = doc.check(&[], &drawing).expect("checks");
     assert!(
         found.findings[0].message.contains("is cut off by"),
         "{:?}",

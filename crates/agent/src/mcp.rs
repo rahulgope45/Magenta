@@ -205,10 +205,9 @@ fn call(params: Option<&RawValue>, app: &impl Fn(&Request) -> Reply) -> Result<V
         }
     };
     let failed = reply.is_err();
-    let Answer { text, picture } = reply.unwrap_or_else(Answer::from);
+    let Answer { text, pictures } = reply.unwrap_or_else(Answer::from);
     let mut content = vec![json!({ "type": "text", "text": text })];
-    if let Some(data) = picture {
-        content.push(json!({ "type": "image", "data": data, "mimeType": "image/png" }));
-    }
+    let pictures = pictures.into_iter();
+    content.extend(pictures.map(|data| json!({ "type": "image", "data": data, "mimeType": "image/png" })));
     Ok(json!({ "content": content, "isError": failed }))
 }

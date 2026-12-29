@@ -267,13 +267,17 @@ fn passes_calls_to_the_app_and_answers_back() {
         let design = "Brand".to_owned();
         assert_eq!(next(), Request::Open { design, create });
     }
-    for (arguments, id) in [
-        (r#"{"design":"Brand"}"#, None),
-        (r#"{"design":"Brand","id":"card"}"#, Some("card".to_owned())),
+    for (arguments, ids) in [
+        (r#"{"design":"Brand"}"#, vec![]),
+        (r#"{"design":"Brand","id":"card"}"#, vec!["card".to_owned()]),
+        (
+            r#"{"design":"Brand","id":["card","hero"]}"#,
+            vec!["card".to_owned(), "hero".to_owned()],
+        ),
     ] {
         assert_eq!(mcp.call("look", arguments), done);
         let design = "Brand".to_owned();
-        assert_eq!(next(), Request::Look { design, id });
+        assert_eq!(next(), Request::Look { design, ids });
     }
     assert_eq!(
         mcp.call("edit_design", r#"{"design":"Brand","ops":[{"op":"nonsense","x":0.1}]}"#),
@@ -303,11 +307,11 @@ fn passes_calls_to_the_app_and_answers_back() {
 }
 
 #[test]
-fn a_picture_comes_after_the_text() {
+fn pictures_come_after_the_text() {
     let mut mcp = Mcp::start("picture");
     let (_app, _asked) = mcp.app(Ok(Answer {
         text: "a card".to_owned(),
-        picture: Some("iVBORw0KGgo=".to_owned()),
+        pictures: vec!["iVBORw0KGgo=".to_owned(), "iVBORw0KGgp=".to_owned()],
     }));
     let params = json!({ "name": "look", "arguments": { "design": "Brand" } });
     let result = mcp.ask_new("tools/call", params)["result"].clone();
@@ -317,6 +321,7 @@ fn a_picture_comes_after_the_text() {
         json!([
             { "type": "text", "text": "a card" },
             { "type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png" },
+            { "type": "image", "data": "iVBORw0KGgp=", "mimeType": "image/png" },
         ])
     );
 }
@@ -344,6 +349,19 @@ fn arguments_that_are_wrong_never_reach_the_app() {
         ("open_design", r#"{"design":"a","new":true}"#, vec!["\"new\"", "create"]),
         ("look", "{}", vec!["\"design\"", "read_design"]),
         ("look", r#"{"design":"a","scale":3}"#, vec!["\"scale\"", "design", "id"]),
+        ("look", r#"{"design":"a","id":7}"#, vec!["\"id\"", "a list"]),
+        ("look", r#"{"design":"a","id":["b",7]}"#, vec!["\"id\"", "a list"]),
+        (
+            "look",
+            r#"{"design":"a","id":[]}"#,
+            vec!["\"id\"", "empty", "leave it out"],
+        ),
+        ("look", r#"{"design":"a","id":["b","b"]}"#, vec!["\"b\"", "twice"]),
+        (
+            "look",
+            r#"{"design":"a","id":["a","b","c","d","e","f","g"]}"#,
+            vec!["at most 6", "7"],
+        ),
         ("undo", r#"{"desing":"a"}"#, vec!["\"desing\"", "design"]),
         ("edit_design", r#"{"design":"a"}"#, vec!["\"ops\"", "operations"]),
         (

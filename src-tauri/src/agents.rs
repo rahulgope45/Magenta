@@ -22,9 +22,9 @@ impl Agents {
         let answer = move |request| {
             let state = handle.state::<Mutex<State>>();
             match request {
-                Request::Look { design, id } => {
+                Request::Look { design, ids } => {
                     // The state is free again before anything is drawn, so the user never waits for a picture.
-                    let sight = commands::change(&handle, &state, |state| state.sight(&design, id))?;
+                    let sight = commands::change(&handle, &state, |state| state.sight(&design, ids))?;
                     handle.state::<Look>().take(&handle, sight)
                 }
                 Request::Edit { design, mut ops } => {

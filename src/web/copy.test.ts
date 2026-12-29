@@ -8,7 +8,7 @@ import { applied, grow, type Tree } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', layout: 'none', x: 0, y: 0, w: 100, h: 100, rotation: 0, children, ...props })
 const make = (more: object = {}) => ({
-  version: 11, name: 'T', tokens: { brand: '#D6006C', big: 24 }, textStyles: { title: { font: 'Inter', size: '$big', weight: 700, lineHeight: 1.4, letterSpacing: 0, italic: false } },
+  version: 12, name: 'T', tokens: { brand: '#D6006C', big: 24 }, textStyles: { title: { font: 'Inter', size: '$big', weight: 700, lineHeight: 1.4, letterSpacing: 0, italic: false } },
   pages: [{ id: 'canvas', name: 'Page 1', roots: ['home', 'loose'] }, { id: 'other', name: 'Page 2', roots: ['cart'] }],
   nodes: {
     home: frame('home', ['card', 'g', 'row'], { w: 400, h: 300 }), card: frame('card', ['t'], { x: 20, y: 30, fill: '$brand', shadows: [{ color: '$brand', x: 0, y: 1, blur: 2, spread: 0 }] }),

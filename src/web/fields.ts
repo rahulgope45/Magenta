@@ -19,8 +19,8 @@ export type Field =
   | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'content' | 'measure' | 'padding' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown' | 'free'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
-/** One for every property, so that a new one in Rust does not compile until it has a field. */
-type Table<T> = Record<Exclude<keyof T, 'id' | 'type' | 'children'>, Field>
+/** One for every property, so that a new one in Rust does not compile until it has a field. The findings that are `intended` are only shown to agents. */
+type Table<T> = Record<Exclude<keyof T, 'id' | 'type' | 'children' | 'intended'>, Field>
 
 const ALL = {
   name: { kind: 'text', label: 'Name' },

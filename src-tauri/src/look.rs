@@ -11,7 +11,7 @@ use crate::{
 use cairo::{Context, Extend, Format, ImageSurface};
 use gdk_pixbuf::{Colorspace, Pixbuf};
 use magenta_agent::{Answer, Reply};
-use magenta_core::{Area, Beyond, Crop, Doc, Drawing, Findings, Id};
+use magenta_core::{Area, Beyond, Crop, Doc, Drawing, Findings, Id, Places};
 use magenta_store::Pictures;
 use serde::Serialize;
 use std::{
@@ -38,7 +38,29 @@ const BUSY: &str = "Magenta is busy with other pictures. Wait a moment before yo
 
 const NOTHING_TO_SEE: &str = "There is nothing to see in this, so there is nothing to export.";
 
-const TOO_SLOW: &str = "Magenta could not draw this in time. Try again, or ask the user to look at its window.";
+const TOO_SLOW: &str = "Magenta could not draw this in time. Try again, with fewer parts if there are several, or ask the user to look at its window.";
+
+/// How many characters of an answer say where layers are. That is about 300 layers, and as much for an agent as two pictures.
+const MAX_PLACES: usize = 12_000;
+
+/// The most tokens in an answer without its findings. Claude Code refuses 25,000, and fifty findings take up to 4,000.
+const MAX_TOKENS: f64 = 20_000.0;
+
+/// A picture takes an agent one token for each square with this side, in pixels.
+const TOKEN_SIDE: f64 = 28.0;
+
+/// The numbers of the layers are short, so a token has fewer characters than in words.
+const PLACES_PER_TOKEN: f64 = 1.9;
+
+/// How many characters can say where layers are, next to these pictures. Several large ones leave less than usual.
+fn room_for_places(crops: &[Crop]) -> usize {
+    let squares = |side: f64, scale: f64| (side * scale / TOKEN_SIDE).ceil();
+    let pictures: f64 = crops
+        .iter()
+        .map(|crop| squares(crop.w, crop.scale) * squares(crop.h, crop.scale))
+        .sum();
+    MAX_PLACES.min(((MAX_TOKENS - pictures).max(0.0) * PLACES_PER_TOKEN) as usize)
+}
 
 /// What every hidden window is called, with a number behind it. A window that is late can only reach its own job.
 const LABEL: &str = "look-";
@@ -57,6 +79,8 @@ struct Job {
     doc: Doc,
     view: View,
     measured: Option<Measured>,
+    /// Those that are ready, as PNGs, when there is more than one. The page goes on with the next part.
+    ready: Vec<Vec<u8>>,
     /// How light each pixel is with white behind the design, for a picture that is taken over black after that.
     over_white: Option<Vec<u8>>,
     done: Sender<Result<Made, String>>,
@@ -69,11 +93,27 @@ enum Made {
     Vector(String),
 }
 
+impl Made {
+    fn picture(self) -> Result<Pixels, String> {
+        match self {
+            Self::Picture(pixels) => Ok(pixels),
+            Self::Vector(_) => Err(failed("it is not a picture")),
+        }
+    }
+}
+
+/// What came out of a job. Of several pictures, `made` is the last one.
+struct Drawn {
+    made: Made,
+    measured: Measured,
+    ready: Vec<Vec<u8>>,
+}
+
 /// What the picture is for.
 #[derive(Clone)]
 enum View {
-    /// An agent, which also wants to know what may be wrong. Only this node and what is in it, if there is one.
-    Agent(Option<String>),
+    /// An agent, which also wants to know what may be wrong. A picture of each of these nodes, or one of everything.
+    Agent(Vec<String>),
     /// The list of designs.
     Card,
     /// A file: only this node and what is in it, if there is one.
@@ -150,16 +190,20 @@ pub struct Task {
     file: bool,
     /// Whether to write it as an SVG, for `look_vector`, and not to show it for a picture.
     vector: bool,
+    /// Whether to measure where each layer is in the frame around it, and where the letters are.
+    places: bool,
 }
 
 struct Measured {
-    crop: Crop,
+    /// One for each picture, and at least one.
+    parts: Vec<Part>,
     /// Not for the list of designs.
     checked: Option<Checked>,
 }
 
 struct Checked {
     findings: Findings,
+    places: Places,
     /// Kept for the texts that need a picture to be checked.
     drawing: Drawing,
 }
@@ -167,7 +211,14 @@ struct Checked {
 /// What the page does after it has measured the design.
 #[derive(Serialize)]
 pub struct Next {
-    /// The part of the design to show.
+    /// In this order.
+    pictures: Vec<Part>,
+}
+
+/// One picture to show.
+#[derive(Clone, Serialize)]
+struct Part {
+    /// The part of the design.
     crop: Crop,
     /// Texts to leave out of a picture for `look_words`, if any.
     unclear: Vec<Id>,
@@ -177,44 +228,82 @@ pub struct Next {
 #[derive(Serialize)]
 struct Seen<'a> {
     design: &'a str,
-    shown: Crop,
+    shown: Shown<'a>,
     #[serde(flatten)]
     findings: Findings,
+    #[serde(flatten)]
+    places: Places,
+}
+
+/// What the pictures show: one part, or one for each node.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Shown<'a> {
+    One(Crop),
+    Each(Vec<Named<'a>>),
+}
+
+#[derive(Serialize)]
+struct Named<'a> {
+    id: &'a str,
+    #[serde(flatten)]
+    crop: Crop,
 }
 
 impl Job {
+    /// Of the picture that the page works on.
     fn crop(&self) -> Result<Crop, String> {
         let measured = self.measured.as_ref().ok_or("Send the measurements first")?;
-        Ok(measured.crop)
+        let part = measured.parts.get(self.ready.len());
+        part.map(|part| part.crop)
+            .ok_or_else(|| "There are no more pictures to take".to_owned())
+    }
+
+    fn is_last(&self) -> bool {
+        self.measured
+            .as_ref()
+            .is_none_or(|measured| self.ready.len() + 1 >= measured.parts.len())
     }
 }
 
 impl Look {
     /// Draws a design and says what may be wrong with it. Waits for its turn, and for the window.
     pub fn take(&self, app: &AppHandle, sight: Sight) -> Reply {
-        let (pixels, measured) = self.picture(app, sight.doc, View::Agent(sight.id))?;
+        let Drawn { made, measured, ready } = self.draw(app, sight.doc, View::Agent(sight.ids.clone()))?;
+        let last = made.picture()?.png().map_err(|e| failed(&e))?;
+        let pictures = ready.iter().chain([&last]).map(|png| glib::base64_encode(png).into());
         let checked = measured.checked.ok_or_else(|| failed("it was not checked"))?;
         let seen = Seen {
             design: sight.design.as_str(),
-            shown: measured.crop,
-            findings: checked.findings,
+            shown: match (&sight.ids[..], &measured.parts[..]) {
+                ([] | [_], [part, ..]) => Shown::One(part.crop),
+                (ids, parts) => Shown::Each(
+                    ids.iter()
+                        .zip(parts)
+                        .map(|(id, part)| Named { id, crop: part.crop })
+                        .collect(),
+                ),
+            },
+            findings: checked.findings.settled(),
+            places: checked.places,
         };
         Ok(Answer {
             text: serde_json::to_string(&seen).map_err(|e| e.to_string())?,
-            picture: Some(glib::base64_encode(&pixels.png().map_err(|e| failed(&e))?).into()),
+            pictures: pictures.collect(),
         })
     }
 
     /// Draws a design for the list, as a PNG.
     pub fn card(&self, app: &AppHandle, doc: Doc) -> Result<Vec<u8>, String> {
-        let (pixels, _) = self.picture(app, doc, View::Card)?;
-        pixels.png().map_err(|e| failed(&e))
+        let drawn = self.draw(app, doc, View::Card)?;
+        drawn.made.picture()?.png().map_err(|e| failed(&e))
     }
 
     /// Draws a design, or one node of it, as a file.
     pub fn export(&self, app: &AppHandle, sight: Sight, export: Export) -> Result<Vec<u8>, String> {
-        let (made, _) = self.draw(app, sight.doc, View::File(sight.id, export))?;
-        match (made, export) {
+        let id = sight.ids.into_iter().next();
+        let drawn = self.draw(app, sight.doc, View::File(id, export))?;
+        match (drawn.made, export) {
             (Made::Vector(text), _) => Ok(text.into_bytes()),
             (Made::Picture(pixels), Export::Jpeg(_)) => pixels.jpeg(),
             (Made::Picture(pixels), Export::Png(_) | Export::Svg) => pixels.png(),
@@ -222,14 +311,7 @@ impl Look {
         .map_err(|e| failed(&e))
     }
 
-    fn picture(&self, app: &AppHandle, doc: Doc, view: View) -> Result<(Pixels, Measured), String> {
-        match self.draw(app, doc, view)? {
-            (Made::Picture(pixels), measured) => Ok((pixels, measured)),
-            (Made::Vector(_), _) => Err(failed("it is not a picture")),
-        }
-    }
-
-    fn draw(&self, app: &AppHandle, doc: Doc, view: View) -> Result<(Made, Measured), String> {
+    fn draw(&self, app: &AppHandle, doc: Doc, view: View) -> Result<Drawn, String> {
         let _turn = self.wait_for_turn(TURN_TIME)?;
         let time = view.time();
         let label = format!("{LABEL}{}", self.count.fetch_add(1, Ordering::Relaxed));
@@ -239,6 +321,7 @@ impl Look {
             doc,
             view,
             measured: None,
+            ready: Vec::new(),
             over_white: None,
             done,
         });
@@ -267,8 +350,10 @@ impl Look {
             return Err(TOO_SLOW.to_owned());
         };
         let made = made?;
-        let measured = lock(&self.job).as_mut().and_then(|job| job.measured.take());
-        Ok((made, measured.ok_or_else(|| failed("it was not measured"))?))
+        let job = lock(&self.job).take();
+        let (measured, ready) = job.map(|job| (job.measured, job.ready)).unwrap_or_default();
+        let measured = measured.ok_or_else(|| failed("it was not measured"))?;
+        Ok(Drawn { made, measured, ready })
     }
 
     /// Refuses a turn that comes later than `limit`, so a line of slow pictures ends as soon as nobody waits for them.
@@ -343,6 +428,7 @@ pub fn look_design(window: WebviewWindow, look: Managed<'_, Look>) -> Result<Tas
             background: job.view.background(),
             file: matches!(job.view, View::File(..)),
             vector: matches!(job.view, View::File(_, Export::Svg)),
+            places: matches!(job.view, View::Agent(_)),
         })
     })
 }
@@ -357,13 +443,25 @@ pub fn look_measured(
 ) -> Result<Next, String> {
     // A copy, so that a picture that takes too long can be given up while this still runs.
     let (doc, view) = look.job(&window, |job| Ok((job.doc.clone(), job.view.clone())))?;
-    let (crop, checked) = match view {
-        View::Agent(id) => {
-            let crop = doc.crop(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
-            let findings = doc.check(id.as_deref(), &drawing).map_err(|e| e.to_string())?;
-            (crop, Some(Checked { findings, drawing }))
+    let parts: Vec<Option<String>> = match &view {
+        View::Agent(ids) if !ids.is_empty() => ids.iter().cloned().map(Some).collect(),
+        _ => vec![None],
+    };
+    let (crops, checked) = match view {
+        View::Agent(ids) => {
+            let crops = parts.iter().map(|id| doc.crop(id.as_deref(), &drawing));
+            let crops: Vec<Crop> = crops.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+            let findings = doc.check(&ids, &drawing).map_err(|e| e.to_string())?;
+            let places = doc.places(&ids, &drawing, room_for_places(&crops));
+            let places = places.map_err(|e| e.to_string())?;
+            let checked = Checked {
+                findings,
+                places,
+                drawing,
+            };
+            (crops, Some(checked))
         }
-        View::Card => (doc.card(&drawing).map_err(|e| e.to_string())?, None),
+        View::Card => (vec![doc.card(&drawing).map_err(|e| e.to_string())?], None),
         View::File(id, export) => {
             let area = doc.exported(id.as_deref(), &drawing, &beyond);
             let area = area.map_err(|_| NOTHING_TO_SEE.to_owned());
@@ -377,18 +475,29 @@ pub fn look_measured(
                     job.done.send(Err(error.clone())).map_err(|e| e.to_string())
                 });
             })?;
-            (crop, None)
+            (vec![crop], None)
         }
     };
+    // Each text is looked at in the first picture that has it.
+    let mut unclear = checked
+        .as_ref()
+        .map(|checked| checked.findings.unclear())
+        .unwrap_or_default();
+    let pictures = parts.iter().zip(&crops).map(|(id, crop)| {
+        let own = doc.only_in(id.as_deref(), &unclear);
+        unclear.retain(|id| !own.contains(id));
+        Part {
+            crop: *crop,
+            unclear: own,
+        }
+    });
+    let parts: Vec<Part> = pictures.collect();
+    let next = Next {
+        pictures: parts.clone(),
+    };
     look.job(&window, |job| {
-        let unclear = checked
-            .as_ref()
-            .map(|checked| checked.findings.contrast_not_checked.clone());
-        job.measured = Some(Measured { crop, checked });
-        Ok(Next {
-            crop,
-            unclear: unclear.unwrap_or_default(),
-        })
+        job.measured = Some(Measured { parts, checked });
+        Ok(next)
     })
 }
 
@@ -398,18 +507,28 @@ pub fn look_measured(
 pub fn look_words(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) -> Result<(), String> {
     let pixels = small_picture(&window, &look, shrink)?;
     look.job(&window, |job| {
+        let (crop, at) = (job.crop()?, job.ready.len());
         let measured = job.measured.as_mut().ok_or("Send the measurements first")?;
-        let (crop, checked) = (measured.crop, measured.checked.as_mut());
-        let checked = checked.ok_or("Nothing is checked in this picture")?;
+        let hidden = &measured.parts[at].unclear;
+        let Checked { findings, drawing, .. } =
+            measured.checked.as_mut().ok_or("Nothing is checked in this picture")?;
         job.doc
-            .check_on_picture(&mut checked.findings, &checked.drawing, |area| pixels.of(area, crop));
+            .check_on_picture(findings, drawing, hidden, |area| pixels.of(area, crop));
         Ok(())
     })
 }
 
-/// Takes the picture, now that the page shows it.
+/// Takes the picture, now that the page shows it. Of one that is not the last, it is taken when this answers, so that the
+/// page can show the next.
 #[tauri::command(async)]
 pub fn look_ready(window: WebviewWindow, look: Managed<'_, Look>) -> Result<(), String> {
+    if !look.job(&window, |job| Ok(job.is_last()))? {
+        let png = small_picture(&window, &look, 1)?.png().map_err(|e| failed(&e))?;
+        return look.job(&window, |job| {
+            job.ready.push(png);
+            Ok(())
+        });
+    }
     let (crop, layer, white, done) = look.job(&window, |job| {
         Ok((job.crop()?, job.view.layer(), job.over_white.take(), job.done.clone()))
     })?;
@@ -806,6 +925,24 @@ mod tests {
         let all = colors(-100.0, 1_000.0);
         assert!((1_000..=2 * MAX_PIXELS).contains(&all.len()), "{}", all.len());
         assert_eq!(all.iter().filter(|color| **color == [255, 0, 0]).count() * 2, all.len());
+    }
+
+    #[test]
+    fn many_large_pictures_leave_less_room_for_where_layers_are() {
+        let crop = |w: f64, h: f64| Crop {
+            x: 0.0,
+            y: 0.0,
+            w,
+            h,
+            scale: 2.0,
+        };
+        let (square, wide) = (crop(784.0, 784.0), crop(784.0, 450.0));
+        assert_eq!(room_for_places(&[square]), MAX_PLACES);
+        assert_eq!(room_for_places(&[wide; 6]), MAX_PLACES);
+        let room = room_for_places(&[square; 6]);
+        assert!((1_500..3_000).contains(&room), "{room}");
+        // Pictures, layers and findings together, for what Claude Code takes.
+        assert!(6 * 56 * 56 + room * 31 / 60 + 4_000 < 25_000);
     }
 
     #[test]
