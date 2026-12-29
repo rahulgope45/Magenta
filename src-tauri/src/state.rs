@@ -144,6 +144,7 @@ impl State {
         self.held().map(|folder| folder.list().map_err(message)).transpose()
     }
 
+    /// The folder, if it is still there. For what goes on in the background, which must not make a new one.
     fn held(&self) -> Option<&Folder> {
         self.folder.as_ref().filter(|folder| folder.is_current())
     }
@@ -229,9 +230,9 @@ impl State {
     }
 
     /// Reads a design for its small picture, without opening it. None if it is empty or damaged: opening it says more.
-    pub fn draw(&mut self, name: &str) -> Result<Option<Undrawn>, String> {
+    pub fn draw(&self, name: &str) -> Result<Option<Undrawn>, String> {
         let name = DesignName::try_from(name.to_owned()).map_err(message)?;
-        let folder = self.folder()?;
+        let folder = self.held().ok_or(FOLDER_GONE)?;
         let modified = folder.modified(&name).map_err(message)?;
         let doc = match folder.open_design(name.clone()) {
             Ok(session) => Some(session.doc().clone()),
@@ -250,16 +251,16 @@ impl State {
         Ok(Some(Undrawn { name, doc, modified }))
     }
 
-    pub fn drawn(&mut self, design: &Undrawn, png: &[u8]) -> Result<(), String> {
-        let folder = self.folder()?;
+    pub fn drawn(&self, design: &Undrawn, png: &[u8]) -> Result<(), String> {
+        let folder = self.held().ok_or(FOLDER_GONE)?;
         // Renamed or deleted meanwhile.
         folder.modified(&design.name).map_err(message)?;
         folder.save_preview(&design.name, png, design.modified).map_err(message)
     }
 
-    pub fn preview(&mut self, name: &str) -> Result<Vec<u8>, String> {
+    pub fn preview(&self, name: &str) -> Result<Vec<u8>, String> {
         let name = DesignName::try_from(name.to_owned()).map_err(message)?;
-        self.folder()?.preview(&name).map_err(message)
+        self.held().ok_or(FOLDER_GONE)?.preview(&name).map_err(message)
     }
 
     /// Back to the list. Nothing to save: every change already is.
@@ -530,6 +531,7 @@ const NO_DESIGN: &str = "No design is open in Magenta. Open or create one with o
 
 /// For a person.
 const NONE_OPEN: &str = "Open a design first.";
+const FOLDER_GONE: &str = "The designs folder was moved or deleted.";
 
 /// The user can open another design while an agent works.
 fn another_is_open(design: &str, name: &DesignName) -> String {
@@ -673,6 +675,22 @@ mod tests {
         assert_eq!(state.followed(), Ok(None));
         assert!(!scratch.0.exists());
         assert_eq!(state.designs().expect("makes a new one").len(), 0);
+    }
+
+    /// Pictures are drawn one after another, so the user can move the folder before the last one.
+    #[test]
+    fn drawing_for_the_list_never_makes_the_folder_again() {
+        let mut scratch = Scratch::new("drawing-gone");
+        let state = &mut scratch.1;
+        state.create("Brand").expect("creates");
+        state.edit(frame()).expect("edits");
+        state.close();
+        let undrawn = state.draw("Brand").expect("reads").expect("has something in it");
+        fs::remove_dir_all(&scratch.0).expect("deletes");
+        assert!(state.draw("Brand").is_err());
+        assert!(state.drawn(&undrawn, b"png").is_err());
+        assert!(state.preview("Brand").is_err());
+        assert!(!scratch.0.exists());
     }
 
     #[test]

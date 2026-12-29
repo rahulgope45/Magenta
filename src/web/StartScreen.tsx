@@ -34,7 +34,9 @@ export function StartScreen({ run, name, setName, left }: Props) {
       const all = wanted
       wanted = false
       return designs(!all).then((found) => {
-        if (!here.current || !found) return
+        if (!here.current) return
+        // The folder is gone, and so are the designs that were still to be drawn.
+        if (!found) return pictures.draw([])
         setList(found)
         setProblem(null)
         // Each picture takes a hidden window. When nobody looks, that waits until the user comes back.
@@ -74,8 +76,9 @@ export function StartScreen({ run, name, setName, left }: Props) {
     if (blocked) return
     setCreating(true)
     asked.current = true
+    // It stays asked for when it worked: this page can still be here for a moment, with the name in the field.
     if (await run(createDesign(name))) setName('')
-    asked.current = false
+    else asked.current = false
     setCreating(false)
   }
   /** Does something with a design in the list, and shows the list as it is after that. */

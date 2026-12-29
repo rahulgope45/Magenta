@@ -354,10 +354,16 @@ export function Editor({ design, revision, run, left }: Props) {
   const field = useRef<Element | null>(null)
   /** Whether the user goes through the window with Tab. `:focus-visible` is no help: any key turns it on, also after a click. */
   const tabbing = useRef(false)
-  useLayoutEffect(() => { field.current = left.current; left.current = null }, [left])
+  /** Whether an agent opened this design while the user typed on the start screen, and nothing was pressed since. */
+  const interrupted = useRef(false)
+  useLayoutEffect(() => {
+    field.current = left.current
+    interrupted.current = left.current !== null
+    left.current = null
+  }, [left])
   useEffect(() => {
-    const focus = (e: FocusEvent) => { field.current = (e.target as Element).closest('aside :is(input, textarea, select), nav input') }
-    const press = () => { field.current = null; tabbing.current = false }
+    const focus = (e: FocusEvent) => { interrupted.current = false; field.current = (e.target as Element).closest('aside :is(input, textarea, select), nav input') }
+    const press = () => { interrupted.current = false; field.current = null; tabbing.current = false }
     addEventListener('focusin', focus)
     addEventListener('pointerdown', press, true)
     return () => { removeEventListener('focusin', focus); removeEventListener('pointerdown', press, true) }
@@ -413,6 +419,8 @@ export function Editor({ design, revision, run, left }: Props) {
       }
       if (e.key.toLowerCase() !== 'z') return
       e.preventDefault()
+      // That was for the name being typed, not for what the agent draws. After a field in the panel went away it still works.
+      if (interrupted.current) return
       void run(e.shiftKey ? redo() : undo())
     }
     const lift = (e: KeyboardEvent) => { if (e.code === 'Space') view.current?.hand(false) }, away = () => view.current?.hand(false)
