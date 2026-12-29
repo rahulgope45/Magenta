@@ -11,7 +11,7 @@ use std::{
     collections::HashMap,
     mem,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     thread,
 };
 use tauri::{
@@ -199,16 +199,18 @@ fn open(bytes: &[u8]) -> Result<Pixbuf, String> {
     loader.pixbuf().ok_or_else(|| "It is not a picture.".to_owned())
 }
 
+/// One changed photo at a time. The window asks for all of a page at once, and 20 of them took 460 MB together.
+static TURN: Mutex<()> = Mutex::new(());
+
 /// Answers the window's request for a picture, away from the main thread.
 pub fn answer(pictures: Arc<Pictures>, request: &Request<Vec<u8>>, responder: UriSchemeResponder) {
     let name = name_in(request.uri().path());
     let adjust = Adjust::asked(request.uri().query());
     let picture = move || {
         let small = pictures.small(&name, shrink).map_err(|e| e.to_string())?;
-        match adjust? {
-            Some(adjust) => adjust.apply(&small),
-            None => Ok(small),
-        }
+        let Some(adjust) = adjust? else { return Ok(small) };
+        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+        adjust.apply(&small)
     };
     thread::spawn(move || responder.respond(response(picture())));
 }

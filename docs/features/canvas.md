@@ -121,7 +121,7 @@ Each page is a canvas of its own. The list is above the layers, with the open pa
 
 ## Photos
 A photo is part of a frame: it fills it, over the fill and under what is in the frame. What does not fit is cut off.
-- **Drop** a JPEG, PNG or WebP on the canvas, or several. On a photo or on an empty box in a frame, it goes into that one. Anywhere else it is a new layer in the frame there, at most 800 px and no larger than the frame. An outline shows which frame is meant.
+- **Drop** a JPEG, PNG or WebP on the canvas, or several. On a photo or on an empty box in a frame, it goes into that one. Anywhere else it is a new layer in the frame there, at most 800 px and no larger than the frame. An outline shows which frame is meant. An empty frame with nothing but grain is never meant, and the photo goes to what is under it.
 - **Paste** a copied image, such as a screenshot. It goes to the middle of the canvas, or into the selected frame if that is empty. A file copied in the file manager cannot be pasted: WebKit does not say which one it is.
 - **Crop** by double-clicking a photo. Drag it, and zoom with the wheel or the slider, up to 10 times. Enter or a click elsewhere saves it as one step, Escape puts it back.
 - **Brightness, contrast and grayscale** are in the side panel, under the file. 1.1 and 1.1 make light gray paper white, so that drawings from different sources match. The file stays as it is.

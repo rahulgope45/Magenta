@@ -20,7 +20,7 @@ import { gatheredInLine, isEmpty, joined, outermost, toggled, touched } from './
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
 import { drawn, LOOKS, usable, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
-import { panned, zoomed, type Spot } from './picture.ts'
+import { cut, isVeil, panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
 import { ids as taken, inOrder, isSlow, layoutAround, overlay, placeAmong, turn, type Preview, type Tree } from './tree.ts'
 import { fitting, next as nextSize, TOOLS, zoomedTo, type Lens, type Zoom } from './zoom.ts'
@@ -305,9 +305,11 @@ export function Canvas(props: Props) {
   }
   const spot: View['spot'] = (at, many) => {
     const { shown, selected } = now.current, box = canvas.current!.getBoundingClientRect(), v = view.current
-    const point = at ?? middle({ x: box.x, y: box.y, w: box.width, h: box.height }), under = document.elementFromPoint(point.x, point.y)
+    const point = at ?? middle({ x: box.x, y: box.y, w: box.width, h: box.height }), veil = (id: string | null) => isVeil(shown.branches.get(id ?? '')?.node)
+    // Grain over a whole screen hides no box from the user, so it is in nobody's way here either.
+    const under = document.elementsFromPoint(point.x, point.y).find((el) => !veil(idOf(el))) ?? null, chosen = veil(selected) ? null : selected
     if (!canvas.current!.contains(under)) return null
-    let id = frameAt(!at || under!.closest(KNOBS) ? selected ?? idOf(under) : idOf(under))
+    let id = frameAt(!at || under!.closest(KNOBS) ? chosen ?? idOf(under) : idOf(under))
     const { node, children } = shown.branches.get(id ?? '') ?? {}, outer = id ? shown.parents.get(id) ?? null : null
     if (id && node?.type === 'frame') {
       // Pasting twice gives two photos, but one that is dropped on another takes its place.
@@ -943,11 +945,11 @@ export function Canvas(props: Props) {
     else if (id && !cropping && cropped(id)) { pick([id]); setCropping(id) }
   }
   const crop = (id: string, save: boolean) => {
-    const picture = cropped(id)?.picture
+    const picture = cropped(id)?.picture, { node } = now.current.tree.branches.get(id) ?? {}, saved = node?.type === 'frame' && node.picture
     // The button can still be down, and nobody would save what is dragged after this.
     if (press.current?.drag?.crop) release()
     setCropping(null)
-    if (save && picture) void now.current.change(id, { picture })
+    if (save && picture && saved) void now.current.change(id, { picture: cut(saved, picture) })
     else now.current.setPreview(null)
   }
   useEffect(() => {

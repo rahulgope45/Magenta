@@ -728,6 +728,15 @@ impl Node {
         }
     }
 
+    /// It has film grain, which makes its colors lighter and darker.
+    pub(crate) fn has_grain(&self) -> bool {
+        match self {
+            Self::Frame(frame) => frame.grain.get() > 0.0,
+            Self::Shape(shape) => shape.grain.get() > 0.0,
+            Self::Text(_) | Self::Vector(_) | Self::Line(_) | Self::Group(_) => false,
+        }
+    }
+
     /// The node's type as the format spells it.
     pub fn kind(&self) -> &'static str {
         match self {

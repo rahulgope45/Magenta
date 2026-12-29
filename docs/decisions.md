@@ -391,9 +391,10 @@ Agents had to clean the paper of drawings and make noise with scripts outside Ma
 - **Grain is one tile of 256 px,** 51 kB in the app and nothing in a design. `scripts/grain.ts` makes it.
 - **Its pixels are black or white and partly see-through,** so it needs no blending. Overlay is closer to film, but an empty frame with it would only mix with the frame around it, and a see-through PNG with glass would come out wrong. Unlike overlay, it can also be seen on pure black and white.
 - **Under what is in the frame,** so that words stay clean. An empty frame on top does the other thing.
+- **Words on grain are checked in the picture,** because on white or black, grain only takes contrast away. Too little contrast without the grain is still reported at once.
 - The description of the operations may be 16,200 characters long now, where it was 15,500.
 
-Measured in the optimized app: a photo of 2,000 x 1,500 px shows 0.1 s after a change, and a picture for an agent takes 0.1 s longer with one. A page of 1440 x 4000 px with grain still scrolls at 60 frames a second, and a picture of it takes 0.3 s instead of 0.2.
+Measured in the optimized app: a photo of 2,000 x 1,500 px shows 0.1 s after a change, and a picture for an agent takes 0.1 s longer with one. A page of 1440 x 4000 px with grain still scrolls at 60 frames a second, and a picture of it takes 0.3 s instead of 0.2. Photos are changed one at a time: with 20 changed photos on a page, the app itself takes 171 MB at most, where all at once took 604. The last of them shows after 1.7 s instead of 0.5. One run of each.
 
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.

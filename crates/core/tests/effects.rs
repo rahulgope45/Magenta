@@ -439,6 +439,72 @@ fn contrast_on_glass_and_shapes() {
     );
 }
 
+/// Grain on white only makes it darker, so the color of the fill alone says too little.
+#[test]
+fn contrast_under_and_over_grain() {
+    let on = |page: Value, card: Value, veil: Option<(usize, f64)>, color: &str| {
+        let mut nodes = vec![
+            ("frame", "page", None, page),
+            ("frame", "card", Some("page"), card),
+            ("text", "t", Some("card"), json!({ "color": color })),
+        ];
+        if let Some((place, grain)) = veil {
+            nodes.insert(place, ("frame", "veil", Some("page"), json!({ "grain": grain })));
+        }
+        let doc = design(&nodes).expect("applies");
+        let mut boxes = vec![
+            ("page", [0.0, 0.0, 800.0, 300.0]),
+            ("card", [200.0, 50.0, 200.0, 200.0]),
+            ("t", [250.0, 100.0, 80.0, 22.4]),
+        ];
+        if veil.is_some() {
+            boxes.push(("veil", [0.0, 0.0, 800.0, 300.0]));
+        }
+        let (list, unclear) = found(&doc, &drawn(&doc, &boxes, false));
+        (list, unclear == json!(["t"]))
+    };
+    let white = |grain: f64| json!({ "fill": "#FFFFFF", "grain": grain });
+    let (nothing, gray) = (Vec::<String>::new(), "#767676");
+    assert_eq!(on(white(0.0), json!({}), None, gray), (nothing.clone(), false), "none");
+    assert_eq!(
+        on(white(0.5), json!({}), None, gray),
+        (nothing.clone(), true),
+        "on the page"
+    );
+    assert_eq!(
+        on(white(0.0), white(0.5), None, gray),
+        (nothing.clone(), true),
+        "on the card"
+    );
+    assert_eq!(
+        on(white(0.5), white(0.0), None, gray),
+        (nothing.clone(), false),
+        "under a card without"
+    );
+    // An empty frame with nothing but grain, over everything or between the page and the words.
+    assert_eq!(
+        on(white(0.0), white(0.0), Some((3, 0.5)), gray),
+        (nothing.clone(), true),
+        "on top"
+    );
+    assert_eq!(
+        on(white(0.0), json!({}), Some((1, 0.5)), gray),
+        (nothing.clone(), true),
+        "behind"
+    );
+    assert_eq!(
+        on(white(0.0), white(0.0), Some((1, 0.5)), gray),
+        (nothing, false),
+        "behind the card"
+    );
+    let low = vec!["contrast t".to_owned()];
+    assert_eq!(
+        on(white(0.5), json!({}), None, "#DDDDDD"),
+        (low, false),
+        "too little even without"
+    );
+}
+
 #[test]
 fn glass_without_a_fill_spreads_colors_under_a_text_next_to_it() {
     let judged = |glass: u32| {

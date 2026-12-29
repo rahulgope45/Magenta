@@ -118,6 +118,13 @@ test('scaling goes on while an agent changes something else, and not when it wou
   const wider = { ...tree, tokens: { ...tree.tokens, gap: 12 } }
   assert.ok(!alike(tree, wider, ['a'], where), 'a token that it uses')
 })
+test('another grain size is noticed, also where both stop at the smallest', () => {
+  const tree = (grainSize: number, grain = 0.2) => design(['a'], { a: { ...shape, grain, grainSize } }), where = whereIn(tree(1)), same = (one: Tree, other: Tree) => alike(one, other, ['a'], where)
+  assert.ok(same(tree(1), tree(1)))
+  assert.ok(!same(tree(1), tree(0.5)))
+  assert.ok(!same(tree(20), tree(19)))
+  assert.ok(same(tree(1, 0), tree(0.5, 0)), 'without grain')
+})
 test('scaling goes on when the one before it is saved, also for a text that had a style', () => {
   const tree = design(['a'], { a: { ...text, style: 'title' } }), where = whereIn(tree), [first] = scaled(tree, ['a'], 2, { x: 0, y: 0 }, where)
   // Null takes the style away, so the saved text has none.

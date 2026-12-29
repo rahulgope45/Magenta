@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { address, adjusted, fit, panned, photoOps, zoomed, type Spot } from './picture.ts'
+import { address, adjusted, cut, fit, isVeil, panned, photoOps, zoomed, type Spot } from './picture.ts'
 import { grow } from './tree.ts'
 import type { Node } from './node.ts'
 
@@ -14,6 +14,25 @@ const node = (id: string, children: string[] = []) => ({ id, name: id, type: 'fr
 const tree = (...nodes: Node[]) => grow({ version: 13, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [nodes[0]!.id] }], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
 const page = tree(node('page', ['photo', 'photo-3']), node('photo'), node('photo-3'))
 const beach = { file: 'My beach.jpg', w: 2000, h: 1000 }
+
+test('an address asks for nothing that Rust would refuse, such as what is being typed', () => {
+  const whole = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1, brightness: 1, contrast: 1, grayscale: 0 }
+  // A new photo has only a name until Rust has filled in the rest.
+  assert.equal(adjusted({ file: 'a.jpg' } as typeof whole), 'picture://localhost/a.jpg')
+  assert.equal(adjusted({ ...whole, brightness: 5, contrast: -1, grayscale: 2 }), 'picture://localhost/a.jpg')
+  assert.equal(adjusted({ ...whole, brightness: 'bright' as unknown as number, contrast: NaN, grayscale: 1 }), 'picture://localhost/a.jpg?grayscale=1')
+  assert.equal(adjusted({ ...whole, brightness: 4, contrast: 0 }), 'picture://localhost/a.jpg?brightness=4&contrast=0')
+})
+test('cropping changes the part that shows, and keeps what someone else changed meanwhile', () => {
+  const saved = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1, brightness: 1.2, contrast: 1, grayscale: 1 }
+  assert.deepEqual(cut(saved, { ...saved, x: 0, y: 1, zoom: 2, brightness: 1, grayscale: 0 }), { ...saved, x: 0, y: 1, zoom: 2 })
+})
+test('an empty frame with only grain is no place for a photo', () => {
+  const veil = { id: 'v', name: 'v', type: 'frame', grain: 0.2, glass: 0, shadows: [], children: [] }, is = (more: object) => isVeil({ ...veil, ...more } as unknown as Node)
+  assert.ok(is({}))
+  assert.ok(!is({ grain: 0 }), 'an empty box')
+  for (const more of [{ fill: '#ffffff' }, { stroke: '#ffffff' }, { picture: { file: 'a.jpg' } }, { glass: 10 }, { shadows: [{}] }, { children: ['a'] }, { type: 'shape' }]) assert.ok(!is(more), JSON.stringify(more))
+})
 
 test('a photo keeps its shape and is no larger than there is room for', () => {
   assert.deepEqual(fit({ w: 2000, h: 1000 }, { w: 800, h: 800 }), { w: 800, h: 400 })

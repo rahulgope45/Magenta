@@ -121,7 +121,7 @@ function Photo({ picture }: { picture: Picture }) {
   return (
     <div className="photo">
       <img src={adjusted(picture)} alt="" draggable={false} style={{ objectPosition: part, transformOrigin: part, ...(zoom !== 1 && { scale: String(zoom) }) }}
-        onError={(e) => { e.currentTarget.parentElement!.dataset.missing = '' }} />
+        onError={(e) => { e.currentTarget.parentElement!.dataset.missing = '' }} onLoad={(e) => { delete e.currentTarget.parentElement!.dataset.missing }} />
     </div>
   )
 }

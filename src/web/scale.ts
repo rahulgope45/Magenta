@@ -97,7 +97,8 @@ export function alike(one: Tree, other: Tree, ids: readonly string[], where: Whe
   const layers = (tree: Tree) => ids.flatMap((id) => layersIn(tree, id)).map((id) => {
     const { node } = tree.branches.get(id)!
     // Other words make a text wider, and it is placed by how wide it was.
-    return [id, tree.parents.get(id), node.type === 'text' && node.text]
+    // Grain stops at a smallest and a largest size, so scaling can hide a change of it.
+    return [id, tree.parents.get(id), node.type === 'text' && node.text, 'grain' in node && node.grain > 0 && node.grainSize]
   })
   if (JSON.stringify(layers(one)) !== JSON.stringify(layers(other))) return false
   // Rust writes the keys of an object in an order of its own.
