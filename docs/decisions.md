@@ -355,6 +355,24 @@ In use, an agent placed whole sections of a page by hand, because a layout could
 - **`check` does not ask for a token for a place or size** that has the same number as one. Most of those numbers are measured, so it would mostly be wrong.
 - The description of the operations that agents read may be 14,900 characters long, where it was 14,000. It is 14,700 now.
 
+## 43. What look tells an agent (2026-12-29)
+Agents that drew two pages could not know how large a text became, and found no real mistake among eight findings (issues [25](https://github.com/rahulgope45/Magenta/issues/25), [33](https://github.com/rahulgope45/Magenta/issues/33), [37](https://github.com/rahulgope45/Magenta/issues/37) and [32](https://github.com/rahulgope45/Magenta/issues/32)). Format version 12.
+
+- **`look` says where layers ended up, and `edit_design` does not.** Only a window can measure, and the hidden one takes up to 175 MB. Opening it after every edit is too much for a laptop with 3 GB free, and `look` has the numbers anyway. So an agent has to look before it knows them.
+- **As operations have them:** in the frame around the layer and before it is turned, not as pixels of the picture.
+- **Letters, not lines,** decide whether words overlap something. A line is about twice as high as the letters of a large word.
+- **Words over the edge of a photo** are judged by the part that is on the photo. One dark corner under the last letter is still found, though it is too little to make the whole text hard to read.
+- **`intended` is in the design,** on the layer that a finding names, so it also holds for the next agent. It is for a kind of finding and not for one pair of layers, which would need the ids of others that can go away. `look` counts what it leaves out.
+- **A color in a gradient has a token only if that is used in a gradient,** or nowhere yet, as with numbers in decision 30.
+- **At most six parts in one look,** because each picture takes an agent up to about 3,100 tokens. One picture is still sent as before, so a `magenta-mcp` from before the update goes on working.
+- The description of the operations may be 15,200 characters long, where it was 14,900.
+
+| Measured in the app | Result |
+|---|---|
+| Four parts of 1200 x 800 px with glass, in one call | 0.54 s, and 1.2 s in four calls. The same pictures, byte by byte |
+| A page with 1,800 texts | 1.5 s, and 0.8 s before. It is the letters that take long |
+| The edges of letters of 250 to 300 px | Within 2 px of the picture, with three fonts |
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

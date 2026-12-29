@@ -127,7 +127,7 @@ fn drawn(boxes: &[(&str, [f64; 4])], words: &[(&str, f64, f64)]) -> Drawing {
 }
 
 fn found(doc: &Doc, drawing: &Drawing) -> (Vec<String>, Value) {
-    let findings = serde_json::to_value(doc.check(None, drawing).expect("checks")).expect("serializes");
+    let findings = serde_json::to_value(doc.check(&[], drawing).expect("checks")).expect("serializes");
     let list = findings["findings"].as_array().expect("a list").iter();
     let kinds = list
         .map(|f| format!("{} {}", f["check"], f["id"]).replace('"', ""))

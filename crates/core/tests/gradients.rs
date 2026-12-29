@@ -200,7 +200,7 @@ fn findings(fill: Value, color: Value) -> Findings {
         "t": { "x": 10, "y": 10, "w": 40, "h": 20, "text": { "x": 10, "w": 40, "lines": 1, "lastWordAlone": false } },
     }))
     .expect("a drawing");
-    doc.check(None, &drawing).expect("checks")
+    doc.check(&[], &drawing).expect("checks")
 }
 
 /// The contrast finding, if there is one, and whether the text is listed as not checked.

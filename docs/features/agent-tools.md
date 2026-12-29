@@ -13,7 +13,7 @@
 - `group`: layers that belong together, such as a label on a shape. It has no look of its own, and goes away with the last layer in it.
 - `selected` is a list. When very many are selected it has the first ones, and `selectedNotShown` counts the rest.
 - Words that look different: `accents` on a text names them by their words, because agents count letters badly.
-- `look`: a picture, the likely mistakes in it, and where every layer ended up, see [checks](checks.md).
+- `look`: a picture, or one of each of up to six parts, the likely mistakes in it, and where every layer ended up, see [checks](checks.md).
 - `undo`: the latest step, whoever made it.
 - Clear answers when Magenta is closed, no design is open, another one is, or a name is wrong.
 

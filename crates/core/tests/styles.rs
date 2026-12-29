@@ -238,7 +238,7 @@ fn check(doc: &Doc, id: &str) -> String {
         id: { "x": 0, "y": 0, "w": 200, "h": 20, "text": { "x": 0, "w": 100, "lines": 1, "lastWordAlone": false } },
     }))
     .expect("a drawing");
-    serde_json::to_string(&doc.check(Some(id), &drawing).expect("checks")).expect("serializes")
+    serde_json::to_string(&doc.check(&[id.to_owned()], &drawing).expect("checks")).expect("serializes")
 }
 
 #[test]

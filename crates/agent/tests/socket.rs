@@ -162,7 +162,7 @@ fn a_picture_arrives_whole() {
     let socket = Scratch::new("picture");
     let answer = Answer {
         text: "a card".to_owned(),
-        picture: Some("iVBO".repeat(2 << 20)),
+        pictures: vec!["iVBO".repeat(2 << 20)],
     };
     let sent = answer.clone();
     let _listening = listen(&socket.0, move |_| Ok(sent.clone())).expect("listens");
@@ -178,6 +178,37 @@ fn an_answer_without_a_picture_is_the_same_as_before_there_were_pictures() {
     assert_eq!(line, json!({ "Ok": "done" }));
     let read: Reply = serde_json::from_value(line).expect("an older app answers like this");
     assert_eq!(read, reply);
+}
+
+/// One picture and one part look as they did before there could be more, for the same reason.
+#[test]
+fn a_look_at_one_part_is_the_same_as_before_there_were_several() {
+    let line = |request: &Request| serde_json::to_value(request).expect("serializes");
+    let look = |ids: &[&str]| Request::Look {
+        design: "Brand".to_owned(),
+        ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+    };
+    for (ids, id) in [
+        (&[][..], json!(null)),
+        (&["a"], json!("a")),
+        (&["a", "b"], json!(["a", "b"])),
+    ] {
+        let sent = line(&look(ids));
+        assert_eq!(sent, json!({ "Look": { "design": "Brand", "id": id } }));
+        assert_eq!(serde_json::from_value::<Request>(sent).expect("reads"), look(ids));
+    }
+    let answer = |pictures: &[&str]| -> Reply {
+        Ok(Answer {
+            text: "seen".to_owned(),
+            pictures: pictures.iter().map(|picture| (*picture).to_owned()).collect(),
+        })
+    };
+    let one = serde_json::to_value(answer(&["iVBO"])).expect("serializes");
+    assert_eq!(one, json!({ "Ok": { "text": "seen", "picture": "iVBO" } }));
+    for pictures in [&["iVBO"][..], &["iVBO", "iVBP"]] {
+        let sent = serde_json::to_value(answer(pictures)).expect("serializes");
+        assert_eq!(serde_json::from_value::<Reply>(sent).expect("reads"), answer(pictures));
+    }
 }
 
 #[test]

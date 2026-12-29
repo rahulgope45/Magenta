@@ -8,6 +8,7 @@ use crate::{
     value::Id,
 };
 use serde::{Serialize, Serializer, ser::SerializeMap};
+use std::collections::HashSet;
 
 /// For an agent, which can use these numbers in an operation: they are in the frame that the layer is in.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -63,16 +64,20 @@ fn is_zero(count: &usize) -> bool {
 }
 
 impl Doc {
-    /// Where one node with what is in it ended up, or everything, in about `room` characters. Nodes that were not drawn
-    /// are skipped.
+    /// Where these nodes with what is in them ended up, or everything when there are none, in about `room` characters.
+    /// Nodes that were not drawn are skipped.
     ///
     /// # Errors
-    /// When the node does not exist.
-    pub fn places(&self, node: Option<&str>, drawing: &Drawing, room: usize) -> Result<Places, EditError> {
-        let mut level: Vec<&Id> = match node {
-            Some(id) => vec![self.find(id)?.id()],
-            None => self.roots().iter().collect(),
+    /// When a node does not exist.
+    pub fn places(&self, nodes: &[String], drawing: &Drawing, room: usize) -> Result<Places, EditError> {
+        let mut level: Vec<&Id> = if nodes.is_empty() {
+            self.roots().iter().collect()
+        } else {
+            let found = nodes.iter().map(|id| Ok(self.find(id)?.id()));
+            found.collect::<Result<_, EditError>>()?
         };
+        // One can be in another one that was asked for too.
+        let mut seen = HashSet::new();
         let mut places = Places {
             layers: Vec::new(),
             letters: Vec::new(),
@@ -80,6 +85,7 @@ impl Doc {
         };
         let mut length = 0;
         while !level.is_empty() {
+            level.retain(|id| seen.insert(*id));
             let drawn = level.iter().filter_map(|id| Some((*id, drawing.get(id.as_str())?)));
             for (id, drawn) in drawn {
                 let Some(place) = drawn.place else { continue };

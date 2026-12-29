@@ -79,8 +79,8 @@ pub struct Sight {
     pub design: DesignName,
     /// With only the page that is seen.
     pub doc: Doc,
-    /// Only this node and what is in it.
-    pub id: Option<String>,
+    /// Only these nodes and what is in them, or everything when there are none.
+    pub ids: Vec<String>,
 }
 
 /// A design whose small picture is out of date.
@@ -351,14 +351,30 @@ impl State {
     }
 
     /// What an agent looks at. Drawing it takes a window, so that happens elsewhere.
-    pub fn sight(&self, design: &str, id: Option<String>) -> Result<Sight, String> {
+    pub fn sight(&self, design: &str, ids: Vec<String>) -> Result<Sight, String> {
         let session = self.session.as_ref().ok_or(NO_DESIGN)?;
         self.is_open(design)?;
         let (name, doc) = (session.name(), session.doc());
-        let page = match &id {
-            Some(id) => doc.page_of(id).ok_or_else(|| format!("No node \"{id}\""))?,
+        let of = |id: &String| doc.page_of(id).ok_or_else(|| format!("No node \"{id}\""));
+        let page = match ids.first() {
+            Some(id) => of(id)?,
             None => page_of(doc, self.page.as_ref()),
         };
+        if ids.len() > 1 {
+            for id in &ids {
+                let own = of(id)?;
+                if own.id().as_str() == id {
+                    return Err(format!("\"{id}\" is a page. Look at it in a call of its own."));
+                }
+                if own.id() != page.id() {
+                    let (one, other) = (page.name(), own.name());
+                    return Err(format!(
+                        "Look at one page at a time: \"{}\" is on \"{one}\", and \"{id}\" on \"{other}\".",
+                        ids[0]
+                    ));
+                }
+            }
+        }
         if page.is_empty() {
             let what = if doc.pages().len() == 1 {
                 format!("\"{name}\"")
@@ -371,15 +387,15 @@ impl State {
             design: name.clone(),
             doc: doc.only(page.id()),
             // All of the page, when that is what was asked for.
-            id: id.filter(|id| id != page.id().as_str()),
+            ids: ids.into_iter().filter(|id| id != page.id().as_str()).collect(),
         })
     }
 
     /// What the user exports, as it is now, and what to call the file: one node, or the open page.
     pub fn export(&self, id: Option<String>) -> Result<(Sight, String), String> {
         let design = self.session.as_ref().ok_or(NONE_OPEN)?.name().to_string();
-        let sight = self.sight(&design, id)?;
-        let node = sight.id.as_deref().and_then(|id| sight.doc.name_of(id));
+        let sight = self.sight(&design, id.into_iter().collect())?;
+        let node = sight.ids.first().and_then(|id| sight.doc.name_of(id));
         let all = || match self.session.as_ref().map(|session| session.doc()) {
             Some(doc) if doc.pages().len() > 1 => {
                 format!("{design} - {}", page_of(doc, self.page.as_ref()).name())
@@ -1164,7 +1180,7 @@ mod tests {
     }
 
     fn sight(state: &State, design: &str, id: Option<&str>) -> Result<Sight, String> {
-        state.sight(design, id.map(str::to_owned))
+        state.sight(design, id.map(str::to_owned).into_iter().collect())
     }
 
     #[test]
@@ -1187,7 +1203,7 @@ mod tests {
 
         let before = state.revision();
         let seen = sight(state, "Shop", Some("a")).expect("can be seen");
-        assert_eq!((seen.design.as_str(), seen.id.as_deref()), ("Shop", Some("a")));
+        assert_eq!((seen.design.as_str(), seen.ids), ("Shop", vec!["a".to_owned()]));
         assert_eq!(state.revision(), before, "looking is not a change");
         // The user goes on while the picture is made.
         state.edit(json!([{ "op": "delete", "id": "a" }])).expect("deletes");
@@ -1332,23 +1348,43 @@ mod tests {
         let state = shop(&mut scratch);
         let seen = |state: &State, id: Option<&str>| {
             let seen = sight(state, "Shop", id)?;
-            Ok::<_, String>((seen.doc.contains("home"), seen.doc.contains("cart"), seen.id))
+            Ok::<_, String>((seen.doc.contains("home"), seen.doc.contains("cart"), seen.ids))
         };
-        assert_eq!(seen(state, None), Ok((true, false, None)));
+        assert_eq!(seen(state, None), Ok((true, false, vec![])));
         assert_eq!(
             seen(state, Some("checkout")),
-            Ok((false, true, None)),
+            Ok((false, true, vec![])),
             "all of that page"
         );
-        assert_eq!(seen(state, Some("cart")), Ok((false, true, Some("cart".to_owned()))));
+        assert_eq!(seen(state, Some("cart")), Ok((false, true, vec!["cart".to_owned()])));
         let empty = "The page \"Help\" is empty, so there is nothing to see.";
         assert_eq!(seen(state, Some("help")), Err(empty.to_owned()));
 
         state.show_page("checkout").expect("is there");
-        assert_eq!(seen(state, None), Ok((false, true, None)));
+        assert_eq!(seen(state, None), Ok((false, true, vec![])));
         let name = |id: Option<&str>| state.export(id.map(str::to_owned)).map(|(_, name)| name);
         assert_eq!(name(None), Ok("Shop - Checkout".to_owned()));
         assert_eq!(name(Some("cart")), Ok("cart".to_owned()));
+    }
+
+    #[test]
+    fn several_parts_are_seen_together_when_they_are_on_one_page() {
+        let mut scratch = Scratch::new("parts-sight");
+        let state = shop(&mut scratch);
+        state.edit(json!([layer("bar", Some("home"))])).expect("edits");
+        let seen = |ids: &[&str]| {
+            let sight = state.sight("Shop", ids.iter().map(|id| (*id).to_owned()).collect());
+            sight.map(|sight| sight.ids)
+        };
+        assert_eq!(seen(&["home", "bar"]), Ok(vec!["home".to_owned(), "bar".to_owned()]));
+        let error = seen(&["home", "cart"]).expect_err("two pages");
+        assert!(
+            error.contains("\"cart\"") && error.contains("one page at a time"),
+            "{error}"
+        );
+        let error = seen(&["cart", "checkout"]).expect_err("a page and a part");
+        assert!(error.contains("\"checkout\" is a page"), "{error}");
+        assert!(seen(&["home", "none"]).expect_err("no such node").contains("\"none\""));
     }
 
     #[test]

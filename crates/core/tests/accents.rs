@@ -214,7 +214,7 @@ fn check(doc: &Doc) -> String {
         "title": { "x": 0, "y": 0, "w": 300, "h": 56, "text": { "x": 0, "w": 300, "lines": 1, "lastWordAlone": false } },
     }))
     .expect("a drawing");
-    serde_json::to_string(&doc.check(None, &drawing).expect("checks")).expect("serializes")
+    serde_json::to_string(&doc.check(&[], &drawing).expect("checks")).expect("serializes")
 }
 
 #[test]
@@ -259,8 +259,8 @@ fn words_on_a_photo_are_compared_with_its_pixels() {
             "title": { "x": 0, "y": 0, "w": 300, "h": 56, "text": { "x": 0, "w": 300, "lines": 1, "lastWordAlone": false } },
         }))
         .expect("a drawing");
-        let mut findings = doc.check(None, &drawing).expect("checks");
-        doc.check_on_picture(&mut findings, &drawing, |_| vec![[255, 255, 255]; 4]);
+        let mut findings = doc.check(&[], &drawing).expect("checks");
+        doc.check_on_picture(&mut findings, &drawing, None, |_| vec![[255, 255, 255]; 4]);
         serde_json::to_string(&findings).expect("serializes")
     };
     let pale = on_white("#EEEEEE");

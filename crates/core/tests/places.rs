@@ -40,8 +40,9 @@ fn page() -> (Doc, Drawing) {
 }
 
 fn places(node: Option<&str>, room: usize) -> Value {
+    let nodes: Vec<String> = node.map(str::to_owned).into_iter().collect();
     let (doc, drawing) = page();
-    serde_json::to_value(doc.places(node, &drawing, room).expect("has places")).expect("serializes")
+    serde_json::to_value(doc.places(&nodes, &drawing, room).expect("has places")).expect("serializes")
 }
 
 /// `x` and `y` are in the frame around it, so that they fit in an operation.
@@ -70,7 +71,7 @@ fn only_what_was_asked_for_has_a_place() {
     let photo = places(Some("photo"), ROOM);
     assert_eq!(photo, json!({ "layers": { "photo": [24, 130, 352, 100] } }));
     let (doc, drawing) = page();
-    assert!(doc.places(Some("nothing"), &drawing, ROOM).is_err());
+    assert!(doc.places(&["nothing".to_owned()], &drawing, ROOM).is_err());
 }
 
 #[test]
@@ -88,6 +89,17 @@ fn the_deepest_are_left_out_first_and_counted() {
 fn what_was_not_drawn_has_no_place() {
     let (doc, mut drawing) = page();
     drawing.remove("title");
-    let all = serde_json::to_value(doc.places(None, &drawing, ROOM).expect("has places")).expect("serializes");
+    let all = serde_json::to_value(doc.places(&[], &drawing, ROOM).expect("has places")).expect("serializes");
     assert_eq!((all["layers"].get("title"), all.get("layersNotShown")), (None, None));
+}
+
+#[test]
+fn several_parts_are_listed_once_each() {
+    let (doc, drawing) = page();
+    let parts = ["photo", "card", "title"].map(str::to_owned);
+    let all = serde_json::to_value(doc.places(&parts, &drawing, ROOM).expect("has places")).expect("serializes");
+    let ids: Vec<&String> = all["layers"].as_object().expect("is an object").keys().collect();
+    assert_eq!(ids, ["card", "photo", "title"]);
+    let text = serde_json::to_string(&doc.places(&parts, &drawing, ROOM).expect("has places")).expect("serializes");
+    assert_eq!(text.matches("\"title\":").count(), 2, "its box and its letters: {text}");
 }

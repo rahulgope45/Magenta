@@ -182,19 +182,23 @@ impl<'doc> Painted<'doc> {
 }
 
 impl Doc {
-    /// Finds likely mistakes in one node with what is in it, or in everything. Nodes that were not drawn are skipped.
+    /// Finds likely mistakes in these nodes with what is in them, or in everything when there are none. Nodes that were
+    /// not drawn are skipped.
     ///
     /// # Errors
-    /// When the node does not exist.
-    pub fn check(&self, node: Option<&str>, drawing: &Drawing) -> Result<Findings, EditError> {
-        let only = node.map(|id| self.find(id).map(Node::id)).transpose()?;
+    /// When a node does not exist.
+    pub fn check(&self, nodes: &[String], drawing: &Drawing) -> Result<Findings, EditError> {
+        let only: Vec<&Id> = nodes
+            .iter()
+            .map(|id| Ok(self.find(id)?.id()))
+            .collect::<Result<_, EditError>>()?;
         let mut findings = Findings {
             findings: Vec::new(),
             not_shown: 0,
             intended: 0,
             contrast_not_checked: Vec::new(),
         };
-        let seen = self.seen(only);
+        let seen = self.seen(&only);
         let layers = Layers::new(self, drawing);
         let asked_for = || seen.iter().filter(|seen| seen.asked_for);
         for seen in asked_for() {
@@ -221,24 +225,38 @@ impl Doc {
     }
 
     /// Checks the contrast of texts that [`Self::check`] could not, such as those on a photo. `pixels` gives the colors in
-    /// a part of a picture of the design that does not have these texts, or none for a part it does not show.
-    pub fn check_on_picture(&self, findings: &mut Findings, drawing: &Drawing, pixels: impl Fn(Area) -> Vec<[u8; 3]>) {
+    /// a part of a picture of the design that does not have these texts, or none for a part it does not show. With a node,
+    /// the picture is of that one, and only the texts in it are checked.
+    pub fn check_on_picture(
+        &self,
+        findings: &mut Findings,
+        drawing: &Drawing,
+        node: Option<&str>,
+        pixels: impl Fn(Area) -> Vec<[u8; 3]>,
+    ) {
+        let shown: HashSet<Id> = self.only_in(node, &findings.contrast_not_checked).into_iter().collect();
         let layers = Layers::new(self, drawing);
         let is_easy = |(id, area): &(Id, Rect)| {
             let Node::Text(text) = &*self.nodes[id] else {
                 return false;
             };
-            // The others are still in the picture themselves.
-            findings.contrast_not_checked.contains(id)
+            // The others are still in the picture themselves, or not in this one.
+            shown.contains(id)
                 && matches!(
                     contrast_on_picture(self, text, &layers, &pixels((*area).into())),
                     OnPicture::Fine
                 )
         };
-        let on_purpose = |finding: &Finding| !finding.on_photo.is_empty() && finding.on_photo.iter().all(is_easy);
-        findings.findings.retain(|finding| !on_purpose(finding));
+        findings.findings.retain_mut(|finding| {
+            let had_some = !finding.on_photo.is_empty();
+            finding.on_photo.retain(|words| !is_easy(words));
+            !had_some || !finding.on_photo.is_empty()
+        });
         let mut found = Vec::new();
         findings.contrast_not_checked.retain(|id| {
+            if !shown.contains(id) {
+                return true;
+            }
             let node = &*self.nodes[id];
             let (Node::Text(text), Some(words)) = (node, self.words(node, drawing)) else {
                 return true;
@@ -270,8 +288,21 @@ impl Doc {
         findings.findings.truncate(MAX_FINDINGS);
     }
 
+    /// Those that are the node or in it, or all without a node.
+    #[must_use]
+    pub fn only_in(&self, node: Option<&str>, ids: &[Id]) -> Vec<Id> {
+        let Some(node) = node else { return ids.to_vec() };
+        let mut inside = HashSet::new();
+        let mut left: Vec<&Id> = self.find(node).map(Node::id).into_iter().collect();
+        while let Some(id) = left.pop() {
+            inside.insert(id);
+            left.extend(self.nodes[id].children());
+        }
+        ids.iter().filter(|id| inside.contains(id)).cloned().collect()
+    }
+
     /// Every node that is not made invisible by its opacity, in drawing order.
-    fn seen(&self, only: Option<&Id>) -> Vec<Seen<'_>> {
+    fn seen(&self, only: &[&Id]) -> Vec<Seen<'_>> {
         /// What a node has from those around it.
         #[derive(Clone, Copy)]
         struct Around<'doc> {
@@ -283,7 +314,7 @@ impl Doc {
         }
         let canvas = Around {
             parent: None,
-            asked_for: only.is_none(),
+            asked_for: only.is_empty(),
             tilted: false,
             group: None,
         };
@@ -294,7 +325,7 @@ impl Doc {
             if node.opacity() == 0.0 {
                 continue;
             }
-            let asked_for = around.asked_for || only == Some(id);
+            let asked_for = around.asked_for || only.contains(&id);
             let tilted = around.tilted || node.is_tilted();
             let free = around.group.unwrap_or(node.is_free());
             seen.push(Seen {

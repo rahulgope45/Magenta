@@ -4,6 +4,7 @@
 
 ## Works now
 - `look`: a picture of the design, or of one node in its place, and the likely mistakes in it. The picture is up to 2x and at most 1,568 px on its long side.
+- `id` takes one node, or a list of up to six on the same page: a picture of each, and one list of findings for all ([issue 32](https://github.com/rahulgope45/Magenta/issues/32)). The design is drawn and measured once.
 - `layers` in the answer: the x, y, width and height that each layer ended up with, in the frame it is in and before it is turned, so that they fit in an operation. `letters` is around the visible letters of a text, with the baseline of its first line ([issue 25](https://github.com/rahulgope45/Magenta/issues/25)). About 12,000 characters at most; then the deepest layers are left out and counted, and `id` gives those of one part.
 - It works while the user edits, and when Magenta is minimised. The user sees nothing of it.
 - Tried with Claude Code: it found and fixed three planted mistakes without help ([results](../decisions.md#stage-6-results-2026-12-23)).

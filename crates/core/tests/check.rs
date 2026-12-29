@@ -56,7 +56,8 @@ fn drawn(boxes: Value, lines: Value) -> Drawing {
 }
 
 fn check(doc: &Doc, node: Option<&str>, drawing: &Drawing) -> Findings {
-    doc.check(node, drawing).expect("checks")
+    let nodes: Vec<String> = node.map(str::to_owned).into_iter().collect();
+    doc.check(&nodes, drawing).expect("checks")
 }
 
 /// Every finding as "check id: message".
@@ -1057,7 +1058,7 @@ fn only_what_was_asked_for_is_reported() {
         "either of the two"
     );
     assert!(
-        doc.check(Some("x"), &drawing)
+        doc.check(&["x".to_owned()], &drawing)
             .expect_err("no such node")
             .to_string()
             .contains("\"x\"")
@@ -1406,7 +1407,7 @@ fn words_over_the_edge_of_a_photo_are_only_found_where_they_are_hard_to_read() {
         let doc = build(&json!({}), ops(more));
         let mut findings = check(&doc, node, &drawing);
         let before = found(&findings);
-        doc.check_on_picture(&mut findings, &drawing, |area| {
+        doc.check_on_picture(&mut findings, &drawing, None, |area| {
             let on_photo = |x: f64| if x < 500.0 { [255; 3] } else { photo };
             (0..100)
                 .map(|i| on_photo(area.x + area.w * f64::from(i) / 100.0))
@@ -1501,4 +1502,35 @@ fn a_color_in_a_gradient_only_has_a_token_that_is_used_in_one() {
         of(vec![frame("words", None, json!({ "fill": shine("$white") })), plain]).len(),
         2
     );
+}
+
+/// Each part has a picture of its own, and a text is only in some of them.
+#[test]
+fn several_parts_are_checked_together_and_each_in_its_own_picture() {
+    let photo = |id: &str| frame(id, None, json!({ "picture": { "file": "0123456789abcdef.png" } }));
+    let words = |id: &str, parent: &str| text(id, Some(parent), json!({ "color": "#111111" }));
+    let ops = vec![
+        photo("a"),
+        words("in-a", "a"),
+        photo("b"),
+        words("in-b", "b"),
+        photo("c"),
+        words("in-c", "c"),
+    ];
+    let doc = build(&json!({}), ops);
+    let boxes = json!({
+        "a": [0, 0, 100, 100], "in-a": [10, 10, 80, 24], "b": [200, 0, 100, 100], "in-b": [210, 10, 80, 24],
+        "c": [400, 0, 100, 100], "in-c": [410, 10, 80, 24],
+    });
+    let lines = json!({ "in-a": [10, 80, 1, false], "in-b": [210, 80, 1, false], "in-c": [410, 80, 1, false] });
+    let drawing = drawn(boxes, lines);
+    let mut findings = doc.check(&["b", "a"].map(str::to_owned), &drawing).expect("checks");
+    assert_eq!(not_checked(&findings), json!(["in-a", "in-b"]));
+    let of_b = doc.only_in(Some("b"), &findings.contrast_not_checked);
+    assert_eq!(of_b.iter().map(|id| id.as_str()).collect::<Vec<_>>(), ["in-b"]);
+    assert_eq!(doc.only_in(None, &findings.contrast_not_checked).len(), 2);
+    doc.check_on_picture(&mut findings, &drawing, Some("b"), |_| vec![[255; 3]; 4]);
+    assert_eq!((not_checked(&findings), found(&findings).len()), (json!(["in-a"]), 0));
+    doc.check_on_picture(&mut findings, &drawing, Some("a"), |_| vec![[0; 3]; 4]);
+    assert_eq!((not_checked(&findings), found(&findings).len()), (json!([]), 1));
 }

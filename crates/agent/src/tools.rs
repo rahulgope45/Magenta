@@ -4,6 +4,9 @@ use crate::wire::Request;
 use magenta_core::{OPS_SCHEMA, Part, parse_json};
 use serde_json::{Map, Value, json, value::RawValue};
 
+/// The most pictures in one answer. Each takes an agent up to about 3,100 tokens.
+const MAX_PARTS: usize = 6;
+
 /// Read by the agent before it uses any tool.
 pub(crate) const INSTRUCTIONS: &str = "\
 Magenta is a design app on this computer. The user watches while you draw in the design they have open.
@@ -21,8 +24,8 @@ free, like a photo behind a title.
 - Included fonts: Inter, Fraunces (soft serif), Instrument Serif (elegant, only weight 400), Bricolage Grotesque (bold, \
 with character), Space Grotesk (technical) and JetBrains Mono. Others may look different.
 - When the user gives you a design to follow, ask whether to copy it closely or redesign it.
-- After drawing, call look, and then once more with id for each part of a long screen, which is too small to judge as \
-a whole. Fix what is wrong and look again; some findings are deliberate, so judge them by the picture.";
+- After drawing, call look, and once more with a list of the ids of each part if a screen is too long to judge as a whole. \
+Fix what is wrong and look again; some findings are deliberate, so judge them by the picture.";
 
 /// Why a call never reached the app.
 #[derive(Debug)]
@@ -99,7 +102,10 @@ pub(crate) fn list() -> Value {
                 "type": "object",
                 "properties": {
                     "design": design,
-                    "id": { "type": "string", "description": "Look only at this node and what is in it, or at the page with this id." },
+                    "id": {
+                        "description": "Look only at this node and what is in it, or at the page with this id. A list gives a picture of each node, in that order.",
+                        "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": MAX_PARTS }],
+                    },
                 },
                 "required": ["design"],
                 "additionalProperties": false,
@@ -146,8 +152,8 @@ pub(crate) fn read(tool: &str, arguments: Option<&RawValue>) -> Result<Request, 
             Ok(Request::Edit { design, ops })
         }),
         "look" => Arguments::read(text, tool, &["design", "id"]).and_then(|mut given| {
-            let (design, id) = (given.design()?, given.text("id")?);
-            Ok(Request::Look { design, id })
+            let (design, ids) = (given.design()?, given.parts()?);
+            Ok(Request::Look { design, ids })
         }),
         "undo" => Arguments::read(text, tool, &["design"]).and_then(|mut given| {
             let design = given.design()?;
@@ -180,6 +186,35 @@ impl Arguments {
             Some(Value::String(text)) => Ok(Some(text)),
             Some(_) => Err(format!("\"{key}\" must be text in quotes")),
         }
+    }
+
+    /// The parts to look at: one, or a list of a few.
+    fn parts(&mut self) -> Result<Vec<String>, String> {
+        let wrong = || "\"id\" must be text in quotes, or a list of those".to_owned();
+        let list = match self.0.remove("id") {
+            None => return Ok(Vec::new()),
+            Some(Value::String(id)) => return Ok(vec![id]),
+            Some(Value::Array(list)) => list,
+            Some(_) => return Err(wrong()),
+        };
+        if list.is_empty() {
+            return Err("\"id\" is an empty list; leave it out to see the whole page".to_owned());
+        }
+        if list.len() > MAX_PARTS {
+            return Err(format!(
+                "Look at at most {MAX_PARTS} parts in one call; got {}",
+                list.len()
+            ));
+        }
+        let mut ids = Vec::with_capacity(list.len());
+        for id in list {
+            let Value::String(id) = id else { return Err(wrong()) };
+            if ids.contains(&id) {
+                return Err(format!("\"{id}\" is in the list of \"id\" twice"));
+            }
+            ids.push(id);
+        }
+        Ok(ids)
     }
 
     /// False when it is left out.
