@@ -237,7 +237,7 @@ export function Canvas(props: Props) {
     const target = selected && element(selected)
     aimed.current.hidden = !fill || !target
     if (!node || !fill || !target) return
-    const whole = upright(target, selected), box = area(node, whole), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
+    const whole = upright(target, selected), box = area(node, whole, now.current.shown.tokens), [line, ...points] = aimed.current.children as unknown as HTMLElement[]
     const [from, to] = ends(fill, box.w, box.h).map(([x, y]) => {
       const at = around({ x: box.x + x, y: box.y + y }, middle(whole), whole.angle)
       return [at.x - b.x, at.y - b.y]
@@ -342,7 +342,7 @@ export function Canvas(props: Props) {
   const result = (p: Press, { id, parent, layout, box, saved, handle, end, turned: start, crop, tip, fitting }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
     const { shown } = now.current, { node } = shown.branches.get(id)!
     if (end) {
-      const whole = upright(element(id)!, id), at = area(node, whole), to = around(p.at, middle(whole), -whole.angle)
+      const whole = upright(element(id)!, id), at = area(node, whole, now.current.shown.tokens), to = around(p.at, middle(whole), -whole.angle)
       return { props: { [end.painted]: aim(end.fill, end.which, [to.x - at.x, to.y - at.y], at.w, at.h) } }
     }
     if (crop) {

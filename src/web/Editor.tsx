@@ -147,7 +147,7 @@ export function Editor({ design, revision, run, left }: Props) {
     setPending((now) => (now === mine ? { ...mine, until } : now))
     return until > 0
   }, [send, fit])
-  const room = useCallback((id: string) => area(choice.current.tree.branches.get(id)!.node, view.current!.where(id)), [])
+  const room = useCallback((id: string) => { const { tree } = choice.current; return area(tree.branches.get(id)!.node, view.current!.where(id), tree.tokens) }, [])
   const changeAll: ChangeAll = useCallback((changes) => {
     if (!changes.length) { setPending(null); return Promise.resolve(true) }
     return sent(changes, changes.map(({ id, props }) => ({ op: 'update', id, props })))

@@ -36,14 +36,11 @@ function written(el: Element, nodes: Text[]): Drawn['text'] {
     const { x, width } = box
     return { x, w: width, lines: Number(/\S/.test(text)), lastWordAlone: false, turned: true }
   }
-  /** Where a letter is. A word can start in one part and end in another. */
+  /** The part that is read, and where it starts. A word can start in one and end in another, and only goes on from the last. */
+  let on = 0, start = 0
   const at = (index: number, end: boolean): [Text, number] => {
-    for (const node of nodes) {
-      if (end ? index <= node.length : index < node.length) return [node, index]
-      index -= node.length
-    }
-    const last = nodes.at(-1)!
-    return [last, last.length]
+    while (on < nodes.length - 1 && index - start >= nodes[on]!.length + Number(end)) start += nodes[on++]!.length
+    return [nodes[on]!, Math.min(index - start, nodes[on]!.length)]
   }
   const range = document.createRange(), words: Word[] = []
   /** From the side where the first line is. */
@@ -54,9 +51,10 @@ function written(el: Element, nodes: Text[]): Drawn['text'] {
     paragraph += text.slice(from, index).split('\n').length - 1
     from = index + word.length
     range.setStart(...at(index, false))
+    const begin = on
     range.setEnd(...at(from, true))
     // An upright letter is higher than its cell.
-    const cells = nodes.filter((node) => range.intersectsNode(node)).flatMap(({ parentElement: cell }) => (cell!.classList.contains('cell') ? [cell!.getBoundingClientRect()] : []))
+    const cells = nodes.slice(begin, on + 1).flatMap(({ parentElement: cell }) => (cell!.classList.contains('cell') ? [cell!.getBoundingClientRect()] : []))
     const parts = cells.length ? cells : range.getClientRects(), first = parts[0], last = parts[parts.length - 1]
     if (!first || !last) continue
     for (const part of parts) { left = Math.min(left, down ? part.top : part.left); right = Math.max(right, down ? part.bottom : part.right) }

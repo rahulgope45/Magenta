@@ -97,7 +97,7 @@ const wordsOf = (tokens: Tokens, { text, accents, direction }: TextNode, own?: C
     ...(look.italic !== undefined && { fontStyle: look.italic ? 'italic' : 'normal' }), ...(look.color && own),
   }
   if (direction === 'upright') {
-    return stacked(text, accents).map((group, i) => (group[0]!.space ? group[0]!.words : <span key={i} className="word">{group.map(({ words, look }, j) => <span key={j} className="cell" style={styled(look)}>{words}</span>)}</span>))
+    return stacked(text, accents).map((group, i) => (group.length === 1 && group[0]!.space ? group[0]!.words : <span key={i} className="word">{group.map(({ words, look, space }, j) => (space ? words : <span key={j} className="cell" style={styled(look)}>{words}</span>))}</span>))
   }
   if (!accents.length) return text
   // Another font has another height, which would push the lines apart.
@@ -164,13 +164,14 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
     // The letters are cut out of a gradient, which has to be larger than the box for those that reach outside it.
     const words = typeof node.color === 'object' ? (
       <>
-        <span className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{wordsOf(tokens, node, { visibility: 'hidden' })}</span>
+        <span {...measured} className="letters" style={{ backgroundImage: css(tokens, node.color, '1em') }}>{wordsOf(tokens, node, { visibility: 'hidden' })}</span>
         {/* Words with a color of their own are in a second copy, or the gradient would be seen through and around them. */}
         {node.accents.some(({ color }) => color) && <span className="over" aria-hidden="true">{wordsOf(tokens, node)}</span>}
       </>
     ) : wordsOf(tokens, node)
+    // The box around it has its direction, or WebKit gives it the width of a text that does not wrap.
     // Drawn anew when only a color in it changes. WebKit would leave the ends of slanted letters, which stick out of their word.
-    return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} {...measured} data-text="" data-down={down ? node.direction : undefined} style={style}>{words}</div>)
+    return mixed(<div key={node.accents.map(({ color }) => resolve(tokens, color)).join()} {...own} data-text="" data-down={down ? node.direction : undefined} style={style}>{words}</div>, down ? { writingMode: 'vertical-rl' } : {})
   }
   if (node.type === 'vector') {
     const [, , vw, vh] = node.viewBox

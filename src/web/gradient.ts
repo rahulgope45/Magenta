@@ -1,3 +1,4 @@
+import { head } from './arrow.ts'
 import { read, write } from './color.ts'
 import { NEAR, type Box } from './drag.ts'
 import type { Fill } from './generated/Fill.ts'
@@ -49,8 +50,12 @@ export function axis(fill: Linear, w: number, h: number): [Pair, Pair] {
   return from && to ? [[from[0] * w, from[1] * h], [to[0] * w, to[1] * h]] : line(angleOf(fill), w, h)
 }
 
-/** Where a gradient is drawn: the whole box, or what a vector fills of it. */
-export function area(node: Node, { x, y, w: width, h: height }: Box): Box {
+/** Where a gradient is drawn: the whole box, what a vector fills of it, or as high as the head of an arrow. */
+export function area(node: Node, { x, y, w: width, h: height }: Box, tokens: Tokens): Box {
+  if (node.type === 'line' && (node.start === 'arrow' || node.end === 'arrow')) {
+    const thick = resolve(tokens, node.strokeWidth) as number, high = thick ? height * head(thick).h / thick : height
+    return { x, y: y + (height - high) / 2, w: width, h: high }
+  }
   if (node.type !== 'vector') return { x, y, w: width, h: height }
   const [, , w, h] = node.viewBox, scale = Math.min(width / w, height / h)
   return { x: x + (width - w * scale) / 2, y: y + (height - h * scale) / 2, w: w * scale, h: h * scale }
@@ -131,16 +136,23 @@ type Pair = [number, number]
 /** What is dragged on the canvas: where the first and last color are, or the middle and the edge of a round gradient. */
 export function ends(fill: Gradient, w: number, h: number): [Pair, Pair] {
   if (fill.type === 'radial') return [[fill.x * w, fill.y * h], [(fill.x + fill.radius) * w, fill.y * h]]
-  const [[x, y], [endX, endY]] = axis(fill, w, h), [first, last] = reach(fill.stops), on = (at: number): Pair => [x + (endX - x) * at, y + (endY - y) * at]
+  const [[x, y], [endX, endY]] = axis(fill, w, h), [first, last] = reach(fill), on = (at: number): Pair => [x + (endX - x) * at, y + (endY - y) * at]
   return [on(first), on(last)]
 }
 /** The first and last place of a color. Of a gradient between points, all the way when its colors are in one place. */
-function reach(stops: Stop[]): Pair { return [stops[0]!.at, stops.at(-1)!.at] }
+function reach({ from, stops }: Linear): Pair {
+  const [first, last] = [stops[0]!.at, stops.at(-1)!.at]
+  return from && first === last ? [0, 1] : [first, last]
+}
 
 const thousandth = (n: number) => Math.round(n * 1000) / 1000 + 0
-/** The angle of a line in whole degrees, and straight or diagonal if it nearly is. */
+/** A point as parts of a box. Finer than a pixel of a box that is large on the screen. */
+const part = ([x, y]: readonly [number, number], w: number, h: number): Pair => [Math.round(x / w * 1e4) / 1e4 + 0, Math.round(y / h * 1e4) / 1e4 + 0]
+/** The angle of a line, as CSS has it. */
+const slant = (from: readonly [number, number], to: readonly [number, number]) => (Math.atan2(to[0] - from[0], from[1] - to[1]) * 180 / Math.PI + 360) % 360
+/** The same in whole degrees, and straight or diagonal if it nearly is. For someone who drags. */
 function heading(from: readonly [number, number], to: readonly [number, number]): number {
-  const exact = (Math.atan2(to[0] - from[0], from[1] - to[1]) * 180 / Math.PI + 360) % 360, straight = Math.round(exact / 45) * 45
+  const exact = slant(from, to), straight = Math.round(exact / 45) * 45
   return (Math.abs(exact - straight) <= NEAR ? straight : Math.round(exact)) % 360
 }
 
@@ -156,13 +168,14 @@ export function aim(fill: Gradient, end: 0 | 1, to: readonly [number, number], w
   const angle = heading(from, until), turn = angle * Math.PI / 180, step = [Math.sin(turn), -Math.cos(turn)] as const, sign = end ? 1 : -1
   const near = angle % 45 ? to : [other[0] + sign * step[0] * long, other[1] + sign * step[1] * long] as const, [a, b] = end ? [other, near] : [near, other]
   // The first and last color are there, and the ends of the line as far beyond them as before.
-  const [first, last] = reach(fill.stops), range = last - first || 1, on = (at: number, i: 0 | 1) => a[i] + (b[i] - a[i]) * (last === first ? at : (at - first) / range)
-  return { ...fill, from: [thousandth(on(0, 0) / w), thousandth(on(0, 1) / h)], to: [thousandth(on(1, 0) / w), thousandth(on(1, 1) / h)] }
+  const [first, last] = reach(fill), on = (at: number): Pair => [0, 1].map((i) => a[i]! + (b[i]! - a[i]!) * (at - first) / (last - first)) as Pair
+  const start = part(on(0), w, h), stop = part(on(1), w, h)
+  // Rust refuses a gradient from a point to itself.
+  return start[0] === stop[0] && start[1] === stop[1] ? fill : { ...fill, from: start, to: stop }
 }
 
 /** The gradient along an angle, with its first and last color straight across from these two points. */
-function along(fill: Linear & { type: 'linear' }, from: readonly [number, number], until: readonly [number, number], w: number, h: number): Gradient {
-  const angle = heading(from, until)
+function along(fill: Linear & { type: 'linear' }, from: readonly [number, number], until: readonly [number, number], w: number, h: number, angle = heading(from, until)): Gradient {
   // A color is the same all along a line across the gradient. So on the new line, each end is straight across from its place.
   const [start, stop] = line(angle, w, h), way = [stop[0] - start[0], stop[1] - start[1]] as const, long = way[0] ** 2 + way[1] ** 2
   const at = (point: readonly [number, number]) => place(((point[0] - start[0]) * way[0] + (point[1] - start[1]) * way[1]) / long)
@@ -174,12 +187,12 @@ function along(fill: Linear & { type: 'linear' }, from: readonly [number, number
 /** The same gradient between two points, which can lie anywhere. */
 export function pointed(fill: Gradient, w: number, h: number): Gradient {
   if (fill.type !== 'linear' || fill.from) return fill
-  const [from, to] = axis(fill, w, h).map(([x, y]) => [thousandth(x / w), thousandth(y / h)]) as [Pair, Pair]
+  const [from, to] = axis(fill, w, h).map((point) => part(point, w, h)) as [Pair, Pair]
   return { type: 'linear', from, to, stops: fill.stops }
 }
 /** The same gradient along an angle, as far as that can be: then it starts and ends within the box. */
 export function angled(fill: Gradient, w: number, h: number): Gradient {
   if (fill.type !== 'linear' || !fill.from) return fill
-  const [from, to] = ends(fill, w, h), made = along(fill, from, to, w, h)
-  return made === fill ? { type: 'linear', angle: heading(...axis(fill, w, h)), stops: fill.stops } : made
+  const [from, to] = ends(fill, w, h), angle = Math.round(slant(from, to) * 10) / 10 % 360, made = along(fill, from, to, w, h, angle)
+  return made === fill ? { type: 'linear', angle, stops: fill.stops } : made
 }

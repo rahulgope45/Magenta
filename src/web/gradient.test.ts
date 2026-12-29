@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Gradient } from './generated/Gradient.ts'
 import type { Linear } from './generated/Linear.ts'
-import { add, aim, angled, axis, css, drop, ends, even, line, pointed, shift, turnInto } from './gradient.ts'
+import type { Node } from './node.ts'
+import { add, aim, angled, area, axis, css, drop, ends, even, line, pointed, shift, turnInto } from './gradient.ts'
 
 const tokens = { brand: '#D6006C' }
 const stops = [{ at: 0, color: '$brand' }, { at: 1, color: '#FFFFFF00' }]
@@ -158,4 +159,31 @@ test('an angle becomes two points that look the same, and back', () => {
   const back = angled(points, ...box) as { angle: number; from?: unknown }
   assert.deepEqual([back.angle, 'from' in back, 'to' in back], [60, false, false])
   assert.deepEqual((back as Gradient).stops.map(({ at }) => Math.round(at * 100) / 100), [0.1, 0.9])
+})
+test('changing to points and back keeps the angle, also one that is nearly straight', () => {
+  for (const angle of [47, 2, 134, 359, 90]) for (const [w, h] of [[200, 100], [37, 410], [1440, 900]] as const) {
+    const back = angled(pointed(two(angle), w, h), w, h) as { angle: number }
+    assert.ok(Math.abs(back.angle - angle) <= 0.1, `${angle} became ${back.angle} in ${w} x ${h}`)
+  }
+})
+test('ends are never saved in the same place', () => {
+  const wide: Gradient = { ...across, from: [0.5, 0.5], to: [1, 0.5], stops: two(0).stops } as Gradient
+  for (const far of [1, 1.5, 3, 40]) {
+    const made = aim(wide, 1, [20_000 + far, 500], 40_000, 1000) as { from: number[]; to: number[] }
+    assert.notDeepEqual(made.from, made.to, `${far} px`)
+  }
+})
+test('a hard edge between two points has its ends apart, and they follow the pointer', () => {
+  const edge: Gradient = { type: 'linear', from: [0, 0], to: [1, 0], stops: [{ at: 0.5, color: '#000000' }, { at: 0.5, color: '#FFFFFF' }] }
+  assert.deepEqual(ends(edge, 200, 100), [[0, 0], [200, 0]])
+  const made = aim(edge, 1, [150, 60], 200, 100)
+  assert.deepEqual(round(ends(made, 200, 100)), [[0, 0], [150, 60]])
+  assert.deepEqual(made.stops, edge.stops)
+})
+test('the gradient of an arrow belongs to a box as high as its head', () => {
+  const arrow = (more: object) => ({ type: 'line', strokeWidth: '$thin', start: 'none', end: 'arrow', ...more }) as unknown as Node, box = { x: 10, y: 20, w: 300, h: 4 }
+  // At 200%: 2 px thick, and the head is 10 px high.
+  assert.deepEqual(area(arrow({}), box, { thin: 2 }), { x: 10, y: 12, w: 300, h: 20 })
+  assert.deepEqual(area(arrow({ end: 'none' }), box, { thin: 2 }), box)
+  assert.deepEqual(area(arrow({}), { ...box, h: 0 }, { thin: 0 }), { ...box, h: 0 })
 })
