@@ -8,7 +8,7 @@ use std::{
     fs::{self, File, TryLockError},
     io::{self, Write},
     os::unix::fs::MetadataExt,
-    path::{self, Path, PathBuf},
+    path::{self, Component, Path, PathBuf},
     time::SystemTime,
 };
 
@@ -57,7 +57,46 @@ fn choose_folder(chosen: Option<OsString>, home: Option<PathBuf>) -> Result<Path
     // The app and `magenta-mcp` can be started in different places.
     folder
         .and_then(path::absolute)
+        .map(|folder| without_up(&folder))
         .map_err(StoreError::io("find the designs folder"))
+}
+
+/// The same folder without `..` in its path. Flatpak refuses to share one with it, and in its sandbox the folder before
+/// the `..` may be missing.
+fn without_up(folder: &Path) -> PathBuf {
+    let mut clean = PathBuf::new();
+    for part in folder.components() {
+        if part == Component::ParentDir {
+            // From a link, the way up starts where it leads.
+            clean = fs::canonicalize(&clean).unwrap_or(clean);
+            clean.pop();
+        } else {
+            clean.push(part);
+        }
+    }
+    clean
+}
+
+/// Whether the sandbox of a Flatpak keeps this folder only until Magenta closes. Then it could be made and written to,
+/// and everything in it would be lost.
+fn is_passing(folder: &Path) -> bool {
+    // Not `FLATPAK_ID`, which programs outside can inherit.
+    if !Path::new("/.flatpak-info").exists() {
+        return false;
+    }
+    // Everything in there that comes from outside is on a disk of its own, except for `/tmp`. That one is with the
+    // files of running programs.
+    let running = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_default();
+    is_on(folder, &[Path::new("/"), &running])
+}
+
+/// Whether a folder is on the same disk as one of these places, or will be once it is made.
+fn is_on(folder: &Path, places: &[&Path]) -> bool {
+    let disk = |path: &Path| fs::metadata(path).ok().map(|data| data.dev());
+    let Some(own) = folder.ancestors().find_map(disk) else {
+        return false;
+    };
+    places.iter().any(|place| disk(place) == Some(own))
 }
 
 /// The designs folder, held by this copy of Magenta until it is dropped.
@@ -72,8 +111,11 @@ impl Folder {
     /// Opens the folder, and creates it the first time.
     ///
     /// # Errors
-    /// Fails when another copy of Magenta has it open, or when it cannot be created.
+    /// Fails when another copy of Magenta has it open, when it cannot be created, or when it would be gone after closing.
     pub fn open(path: PathBuf) -> Result<Self, StoreError> {
+        if is_passing(&path) {
+            return Err(StoreError::NotShared(path));
+        }
         let doing = || format!("open the designs folder {}", path.display());
         fs::create_dir_all(&path).map_err(StoreError::io(doing()))?;
         let lock = File::options()
@@ -273,6 +315,55 @@ mod tests {
         let here = env::current_dir().expect("is somewhere");
         assert_eq!(choose("try", home).expect("chosen"), here.join("try"));
         assert!(choose("", None).expect_err("nowhere").to_string().contains("HOME"));
+    }
+
+    /// Flatpak refuses to share a path with `..`, and in its sandbox the folder before that may be missing.
+    #[test]
+    fn a_folder_is_named_without_going_back_up() {
+        let choose = |chosen: &Path| choose_folder(Some(chosen.into()), None).expect("chosen");
+        assert_eq!(
+            choose(Path::new("/nowhere/work/../designs")),
+            Path::new("/nowhere/designs")
+        );
+        assert_eq!(choose(Path::new("/../designs")), Path::new("/designs"));
+
+        // The way back up from a link starts where it leads.
+        let folder = scratch("back-up");
+        fs::create_dir_all(folder.join("far/away")).expect("creates");
+        std::os::unix::fs::symlink(folder.join("far/away"), folder.join("link")).expect("links");
+        let real = fs::canonicalize(&folder).expect("is there");
+        assert_eq!(choose(&folder.join("link/../designs")), real.join("far/designs"));
+        assert_eq!(
+            choose(&folder.join("link/designs")),
+            folder.join("link/designs"),
+            "as it was given"
+        );
+        fs::remove_dir_all(folder).expect("cleans up");
+    }
+
+    /// The sandbox of a Flatpak has disks of its own, and a folder that is not shared can only be made on one of those.
+    #[test]
+    fn a_folder_on_a_passing_disk_is_found_also_before_it_is_there() {
+        let folder = scratch("passing");
+        let (own, elsewhere) = (folder.as_path(), Path::new("/proc"));
+        assert!(is_on(&folder, &[elsewhere, own]));
+        assert!(is_on(&folder.join("work/designs"), &[own]), "not there yet");
+        assert!(!is_on(&folder.join("work/designs"), &[elsewhere]));
+        assert!(!is_on(&folder, &[Path::new("/nowhere")]), "a disk that is not there");
+        fs::remove_dir_all(folder).expect("cleans up");
+    }
+
+    #[test]
+    fn a_folder_that_is_not_shared_says_how_to_share_it() {
+        let error = StoreError::NotShared("/home/me/my designs".into()).to_string();
+        assert!(
+            error.contains("--filesystem=\"/home/me/my designs:create\" io.github.rahulgope45.Magenta"),
+            "{error}"
+        );
+        // Flatpak takes what follows a colon for an option, and would share "/home/me/a".
+        let error = StoreError::NotShared("/home/me/a:b".into()).to_string();
+        assert!(error.contains("keep designs in /home/me/a:b,"), "{error}");
+        assert!(error.contains(r#"--filesystem="/home/me/a\:b:create""#), "{error}");
     }
 
     #[test]

@@ -17,14 +17,14 @@ import { bounds, meant, sameLayers, snug, stretched, type Where } from './group.
 import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { boxOf } from './measure.ts'
 import { drawRuler, RULER, screenAround } from './ruler.ts'
-import { anchor, factor, scaled } from './scale.ts'
+import { alike, anchor, factor, scaled } from './scale.ts'
 import { gathered, isEmpty, joined, outermost, toggled, touched } from './several.ts'
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
 import { drawn, LOOKS, usable, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
-import { ids as taken, inOrder, isSlow, layersIn, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
+import { ids as taken, inOrder, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
 import { fitting, next as nextSize, TOOLS, zoomedTo, type Lens, type Zoom } from './zoom.ts'
 
 const START: Lens = { x: 48, y: 48, zoom: 1 }
@@ -638,7 +638,7 @@ export function Canvas(props: Props) {
 
   const dotOf = (e: { clientX: number; clientY: number; timeStamp: number }): Dot => ({ ...onCanvas({ x: e.clientX, y: e.clientY, w: 0, h: 0 }), t: e.timeStamp })
   /** Space is down, and a drag that moves the canvas. */
-  const hand = useRef(false), pan = useRef<{ pointer: number; /** Of the button, in `buttons`. */ bit: number; from: Point; view: Lens } | null>(null)
+  const hand = useRef(false), pan = useRef<{ pointer: number; /** Of the button, in `buttons`. */ bit: number; /** Where the pointer was last. */ at: Point } | null>(null)
   const letGo = () => {
     if (pan.current && canvas.current!.hasPointerCapture(pan.current.pointer)) canvas.current!.releasePointerCapture(pan.current.pointer)
     pan.current = null
@@ -647,7 +647,7 @@ export function Canvas(props: Props) {
   const down = (e: PointerEvent) => {
     if (pan.current || press.current) return
     if (e.button === 1 || (e.button === 0 && hand.current)) {
-      pan.current = { pointer: e.pointerId, bit: e.button === 1 ? 4 : 1, from: { x: e.clientX, y: e.clientY }, view: view.current }
+      pan.current = { pointer: e.pointerId, bit: e.button === 1 ? 4 : 1, at: { x: e.clientX, y: e.clientY } }
       canvas.current!.dataset.panning = ''
       return canvas.current!.setPointerCapture(e.pointerId)
     }
@@ -723,9 +723,11 @@ export function Canvas(props: Props) {
   }
   const go = (e: PointerEvent) => {
     if (pan.current?.pointer === e.pointerId) {
-      const { bit, from, view: old } = pan.current
+      const { bit, at } = pan.current, { x, y, zoom } = view.current
       if (!(e.buttons & bit)) return letGo()
-      return move({ zoom: view.current.zoom, x: old.x + e.clientX - from.x, y: old.y + e.clientY - from.y })
+      pan.current.at = { x: e.clientX, y: e.clientY }
+      // From where the canvas is by now, because the wheel and the keys can move and zoom it meanwhile.
+      return move({ zoom, x: x + e.clientX - at.x, y: y + e.clientY - at.y })
     }
     const p = press.current
     if (p?.pointer !== e.pointerId) return
@@ -859,11 +861,10 @@ export function Canvas(props: Props) {
       if (dragging) now.current.fail('A layer was deleted or moved while you were dragging it.')
     }
     if (p?.scale && p.scale.tree !== tree) {
-      const list = (all: Tree) => p.scale!.ids.flatMap((id) => layersIn(all, id)).join()
-      if (list(p.scale.tree) === list(tree)) return
+      if (alike(p.scale.tree, tree, p.scale.ids, p.scale.where)) return
       const { dragging } = p
       cancel()
-      if (dragging) now.current.fail('A layer was added, deleted or moved while you were scaling it.')
+      if (dragging) now.current.fail('A layer was changed, added, deleted or moved while you were scaling it.')
     }
     if (!p?.drag) return
     const { id, parent, layout, fitting } = p.drag, whole = !fitting || sameLayers(fitting, tree, id)

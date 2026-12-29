@@ -3,7 +3,7 @@ import type { Node } from './generated/Node.ts'
 import type { Where } from './group.ts'
 import { outermost } from './several.ts'
 import { letters, resolve } from './token.ts'
-import { layoutAround, turn, type Branch, type Preview, type Tree } from './tree.ts'
+import { layersIn, layoutAround, turn, type Branch, type Preview, type Tree } from './tree.ts'
 
 const ZERO = { x: 0, y: 0 }
 /** The smallest and largest step at once. */
@@ -14,9 +14,11 @@ const hundredth = (n: number) => Math.round(n * 100) / 100 + 0
 
 /** How many times as large something gets. `by` is how far the handle went, along the sides of the box. From the `middle` out, both sides grow. */
 export function factor({ w, h }: { w: number; h: number }, handle: Handle, by: Point, middle = false): number {
-  const across = handle.x * w, down = handle.y * h, side = handle.x ? w : h
-  const exact = 1 + (by.x * across + by.y * down) / (across * across + down * down) * (middle ? 2 : 1)
-  // The side that is dragged gets a whole number of pixels.
+  const across = handle.x * w, down = handle.y * h, whole = across * across + down * down, side = Math.max(w, h)
+  // Nothing is so many times as large as nothing.
+  if (!whole) return 1
+  const exact = 1 + (by.x * across + by.y * down) / whole * (middle ? 2 : 1)
+  // The longer side gets a whole number of pixels. A thin layer would jump if the other one did.
   return Math.max(LEAST, Math.round(side * exact) / side)
 }
 
@@ -44,7 +46,8 @@ function lengths(tree: Tree, node: Node, by: number): Record<string, unknown> {
   if (node.type === 'text') {
     const { font, size, weight, lineHeight, letterSpacing, italic } = letters(tree.styles, node)
     // The style is for other texts too, so this one gets letters of its own.
-    if (node.style !== undefined) Object.assign(props, { style: null, font, weight, lineHeight, letterSpacing, italic })
+    // A preview has null where the style is taken away.
+    if (node.style != null) Object.assign(props, { style: null, font, weight, lineHeight, letterSpacing, italic })
     props.size = grown(size)
   }
   return props
@@ -76,4 +79,22 @@ export function scaled(tree: Tree, ids: readonly string[], by: number, at: Point
     const place = { x: hundredth(node.x + went.x - old.w * (by - 1) / 2), y: hundredth(node.y + went.y - old.h * (by - 1) / 2) }
     return [{ id, props: { ...(layoutAround(tree, id) === 'none' && place), ...size, ...lengths(tree, node, by) } }, ...inside(branch)]
   })
+}
+
+/**
+ * Whether scaling these layers still comes to the same after the design has changed, such as when an agent gave one another
+ * color. `where` is where they were before that.
+ */
+export function alike(one: Tree, other: Tree, ids: readonly string[], where: Where): boolean {
+  const layers = (tree: Tree) => ids.flatMap((id) => layersIn(tree, id)).map((id) => {
+    const { node } = tree.branches.get(id)!
+    // Other words make a text wider, and it is placed by how wide it was.
+    return [id, tree.parents.get(id), node.type === 'text' && node.text]
+  })
+  if (JSON.stringify(layers(one)) !== JSON.stringify(layers(other))) return false
+  // Rust writes the keys of an object in an order of its own.
+  const sorted = (_: string, value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value)
+  // Half, because at most sizes a high blur stops at the same limit as a higher one.
+  const [a, b] = [one, other].map((tree) => JSON.stringify(scaled(tree, ids, 0.5, ZERO, where), sorted))
+  return a === b
 }

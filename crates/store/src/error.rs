@@ -2,7 +2,7 @@
 
 use crate::name::DesignName;
 use magenta_core::EditError;
-use std::io;
+use std::{io, path::PathBuf};
 use thiserror::Error;
 
 /// Why a design could not be listed, opened or changed. The file on disk is as it was.
@@ -14,6 +14,15 @@ pub enum StoreError {
     Name(String),
     #[error("Magenta is already open. Use that window, or close it and try again.")]
     AlreadyOpen,
+    #[error(
+        "As a Flatpak, Magenta cannot keep designs in {path}, because that folder is not shared with it. \
+         Close Magenta, run this in a terminal, and start it again: \
+         flatpak override --user --filesystem=\"{shared}:create\" io.github.rahulgope45.Magenta",
+        path = .0.display(),
+        // What follows a colon is an option to Flatpak, and the folder before it would be shared.
+        shared = .0.display().to_string().replace(':', "\\:")
+    )]
+    NotShared(PathBuf),
     #[error("There already is a design called \"{0}\".")]
     Exists(DesignName),
     #[error("There is no design called \"{0}\".")]

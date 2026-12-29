@@ -2,7 +2,7 @@
 //!
 //! The canvas never gets an original. Four photos of 24 megapixels took 370 MB there, and small ones take 50.
 
-use crate::{commands::with, state::State};
+use crate::{commands::with, export::in_flatpak, state::State};
 use gdk_pixbuf::Pixbuf;
 use magenta_core::is_picture_name;
 use magenta_store::{Pictures, read_picture};
@@ -91,9 +91,21 @@ pub fn keep_named(pictures: &Pictures, ops: &mut Value) -> Result<(), String> {
 
 /// Keeps a file from anywhere on this computer, and gives back its short name.
 pub fn keep_file(pictures: &Pictures, path: &Path) -> Result<String, String> {
-    let bytes = read_picture(path).map_err(|e| e.to_string())?;
+    let bytes = read_picture(path).map_err(|e| unreadable(path, e.to_string(), in_flatpak()))?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     pictures.keep(&name, &bytes, shrink).map_err(|e| e.to_string())
+}
+
+/// Says why a file cannot be read, for the user and for agents. In a Flatpak, one out of reach looks as if it was not there.
+fn unreadable(path: &Path, error: String, in_flatpak: bool) -> String {
+    if !in_flatpak || path.exists() {
+        return error;
+    }
+    format!(
+        "Magenta cannot see \"{}\". As a Flatpak it only reaches the folder with the designs, usually ~/Magenta. \
+         Copy it there and use that file, or choose it with Image in the bar below, or paste it.",
+        path.display()
+    )
 }
 
 /// Answers the window's request for a picture, away from the main thread.
@@ -293,6 +305,26 @@ mod tests {
         );
         fs::write(&photo, "words").expect("writes");
         assert!(refused(&photo).ends_with("is not a JPEG, PNG or WebP picture."));
+    }
+
+    /// The sandbox hides the file, so "no such file" would send an agent looking for another path.
+    #[test]
+    fn in_a_flatpak_a_file_out_of_reach_is_not_called_missing() {
+        let _turn = turns::starts_programs();
+        let (scratch, _) = Scratch::new("photo-reach");
+        let (hidden, there) = (Path::new("/home/me/Pictures/cat.jpg"), scratch.photo("a.jpg", 10));
+        let plain = || "Could not read it.".to_owned();
+        let said = unreadable(hidden, plain(), true);
+        assert!(
+            said.starts_with("Magenta cannot see \"/home/me/Pictures/cat.jpg\"") && said.contains("Copy it"),
+            "{said}"
+        );
+        assert_eq!(unreadable(hidden, plain(), false), plain());
+        assert_eq!(
+            unreadable(Path::new(&there), plain(), true),
+            plain(),
+            "it has another problem"
+        );
     }
 
     /// Everything that is not a file on this computer is for the format to refuse, with its own message.

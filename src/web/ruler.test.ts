@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { screenAround, ticks } from './ruler.ts'
+import { isRulerKey, screenAround, ticks } from './ruler.ts'
 import { grow } from './tree.ts'
 import { LARGEST, SMALLEST } from './zoom.ts'
 
@@ -37,4 +37,12 @@ test('it counts from the screen that the selected layers are in', () => {
   assert.equal(screenAround(tree, ['c']), null, 'a turned one is not level')
   assert.equal(screenAround(tree, ['gone']), null)
   assert.equal(screenAround(tree, []), null)
+})
+test('Shift+R goes by the letter, wherever the keyboard has it', () => {
+  const key = (key: string, more: object = {}) => isRulerKey({ key, shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, ...more })
+  assert.ok(key('R'))
+  assert.ok(key('r'), 'with Caps Lock')
+  assert.ok(!key('P', { code: 'KeyR' }), 'where Dvorak has another letter')
+  assert.ok(!key('r', { shiftKey: false }))
+  assert.ok(!key('R', { ctrlKey: true }) && !key('R', { metaKey: true }) && !key('R', { altKey: true }))
 })

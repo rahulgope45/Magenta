@@ -24,6 +24,7 @@ import { onPage } from './pages.ts'
 import { Panel } from './Panel.tsx'
 import { queue } from './queue.ts'
 import { Menu, Toolbar } from './Toolbar.tsx'
+import { isRulerKey } from './ruler.ts'
 import { anchor, scaled } from './scale.ts'
 import { outermost, toggled } from './several.ts'
 import { applied, ids as taken, overlay, withNew, type Preview, type Tree } from './tree.ts'
@@ -385,7 +386,7 @@ export function Editor({ design, revision, run }: { design: NonNullable<Shown['d
         e.preventDefault()
         return view.current?.hand(true)
       }
-      if (e.code === 'KeyR' && e.shiftKey && !(e.ctrlKey || e.metaKey || e.altKey) && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return e.repeat ? undefined : measure()
+      if (isRulerKey(e) && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return e.repeat ? undefined : measure()
       const chosen = toolFor(e)
       // Also not in a list, where a letter goes to a word, or after the field that was typed in went away.
       if (chosen && !target.closest('input, textarea, select, dialog') && field.current?.isConnected !== false) return choose(chosen)
