@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { VectorNode } from './generated/VectorNode.ts'
 import { drawn, looked, simplified, usable, type Dot } from './pen.ts'
+import type { VectorNode } from './node.ts'
 
 type Vector = VectorNode & { type: string }
 const look = { color: '#D6006C', size: 4 }

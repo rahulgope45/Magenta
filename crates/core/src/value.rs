@@ -231,7 +231,7 @@ impl<'de> Deserialize<'de> for Color {
     }
 }
 
-/// A distance in pixels, from 0, or a token such as "$space".
+/// A distance in pixels, from 0, or a token such as "$space". Only a place can also be below 0.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Measure {
     Px(Number),
@@ -268,11 +268,11 @@ impl<'de> Deserialize<'de> for Measure {
     }
 }
 
-/// A width or height: pixels from 0, "hug" the content, or "fill" the parent.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+/// A width or height: pixels from 0, a token, "hug" the content, or "fill" the parent.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Size {
-    Px(Number),
+    Measure(Measure),
     Word(SizeWord),
 }
 
@@ -295,9 +295,9 @@ impl<'de> Deserialize<'de> for Size {
         match value.as_str() {
             Some("hug") => Ok(Self::Word(SizeWord::Hug)),
             Some("fill") => Ok(Self::Word(SizeWord::Fill)),
-            _ => from_zero(&value).map(Self::Px).ok_or_else(|| {
+            _ => Measure::deserialize(&value).map(Self::Measure).map_err(|_| {
                 D::Error::custom(format!(
-                    "{} is not a size; use a number from 0, \"hug\" or \"fill\"",
+                    "{} is not a size; use a number from 0, a token such as $width, \"hug\" or \"fill\"",
                     shown(&value)
                 ))
             }),

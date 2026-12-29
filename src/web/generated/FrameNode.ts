@@ -13,9 +13,13 @@ import type { Shadow } from "./Shadow.ts";
  */
 export type FrameNode = { id: string, name: string, 
 /**
- * Used at the top level, or inside a frame whose layout is "none".
+ * Used at the top level, in a frame whose layout is "none", or when it is free.
  */
-x: number, y: number, w: number | "hug" | "fill", h: number | "hug" | "fill", opacity: number, 
+x: number | string, y: number | string, 
+/**
+ * Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+ */
+free: boolean, w: number | "hug" | "fill" | `$${string}`, h: number | "hug" | "fill" | `$${string}`, opacity: number, 
 /**
  * Makes the layer soft, with everything in it.
  */
@@ -27,7 +31,7 @@ rotation: number, fill?: Fill,
 /**
  * Over the fill, and under what is in the frame.
  */
-picture?: Picture, stroke?: Fill, strokeWidth: number | string, radius: number | string, layout: Layout, gap: number | string, padding: number | string, align: Align, justify: Justify, clip: Clip, 
+picture?: Picture, stroke?: Fill, strokeWidth: number | string, radius: number | string, layout: Layout, gap: number | string, padding: number | string | [number | string, number | string] | { top?: number | string, right?: number | string, bottom?: number | string, left?: number | string }, align: Align, justify: Justify, clip: Clip, 
 /**
  * How much it frosts what is behind it, in pixels.
  */

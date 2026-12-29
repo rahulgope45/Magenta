@@ -7,7 +7,11 @@ import type { StrokeCap } from "./StrokeCap.ts";
 /**
  * One SVG path, such as an icon.
  */
-export type VectorNode = { id: string, name: string, x: number, y: number, w: number | "hug" | "fill", h: number | "hug" | "fill", opacity: number, 
+export type VectorNode = { id: string, name: string, x: number | string, y: number | string, 
+/**
+ * Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+ */
+free: boolean, w: number | "hug" | "fill" | `$${string}`, h: number | "hug" | "fill" | `$${string}`, opacity: number, 
 /**
  * Makes the layer soft, with everything in it.
  */

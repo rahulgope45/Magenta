@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import type { Node } from './generated/Node.ts'
 import { address, fit, panned, photoOps, zoomed, type Spot } from './picture.ts'
 import { grow } from './tree.ts'
+import type { Node } from './node.ts'
 
 test('the address of a picture holds any name it can have', () => {
   assert.equal(address('beach.jpg'), 'picture://localhost/beach.jpg')
@@ -11,7 +11,7 @@ test('the address of a picture holds any name it can have', () => {
 })
 
 const node = (id: string, children: string[] = []) => ({ id, name: id, type: 'frame', children }) as unknown as Node
-const tree = (...nodes: Node[]) => grow({ version: 10, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [nodes[0]!.id] }], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
+const tree = (...nodes: Node[]) => grow({ version: 11, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [nodes[0]!.id] }], nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) } as Doc)
 const page = tree(node('page', ['photo', 'photo-3']), node('photo'), node('photo-3'))
 const beach = { file: 'My beach.jpg', w: 2000, h: 1000 }
 

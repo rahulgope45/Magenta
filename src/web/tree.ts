@@ -1,15 +1,15 @@
 import type { Place } from './draw.ts'
 import type { Layout } from './generated/Layout.ts'
 import type { Doc } from './generated/Doc.ts'
-import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
 import { head } from './arrow.ts'
 import { DEFAULTS } from './generated/defaults.ts'
 import type { PageName } from './pages.ts'
 import { resolve, type Styles, type Tokens } from './token.ts'
+import { PLACE, placed, type Node, type Saved } from './node.ts'
 
 /** A node with the nodes inside it. The same object for as long as nothing in it changes. */
-export type Branch = { node: Node; children: Branch[]; text: string }
+export type Branch = { node: Node; /** As the design has it, with tokens for its place and size. Everything else is the same. */ saved: Saved; children: Branch[]; text: string }
 /** One page of a design. */
 export type Tree = {
   /** The page that this is. */
@@ -26,11 +26,14 @@ export type Tree = {
   parents: Map<string, string | null>
 }
 
+/** Whether two nodes have the same place and size. A token can have changed. */
+const level = (one: Node, other: Node) => PLACE.every((key) => (one as Partial<Record<string, unknown>>)[key] === (other as Partial<Record<string, unknown>>)[key])
 const keep = (next: Branch[], old: Branch[] | undefined) =>
   old && old.length === next.length && old.every((branch, i) => branch === next[i]) ? old : next
 
 /**
- * Turns a page of a document into a tree, and keeps every part of the old tree that did not change.
+ * Turns a page of a document into a tree, and keeps every part of the old tree that did not change. Here the tokens of a place
+ * and a size become numbers.
  * React skips what is the same object, so only what changed is drawn again. Without a page it is the first one.
  */
 export function grow(doc: Doc, old?: Tree, page?: string): Tree {
@@ -38,9 +41,9 @@ export function grow(doc: Doc, old?: Tree, page?: string): Tree {
   const branches = new Map<string, Branch>(), parents = new Map<string, string | null>()
   const branch = (id: string, parent: string | null): Branch => {
     parents.set(id, parent)
-    const node = doc.nodes[id]!, before = old?.branches.get(id), text = JSON.stringify(node)
+    const saved = doc.nodes[id]!, node = placed(doc.tokens, saved), before = old?.branches.get(id), text = JSON.stringify(saved)
     const children = keep('children' in node ? node.children.map((child) => branch(child, id)) : [], before?.children)
-    const now = before && before.text === text && before.children === children ? before : { node, children, text }
+    const now = before && before.text === text && before.children === children && level(before.node, node) ? before : { node, saved, children, text }
     branches.set(id, now)
     return now
   }
@@ -56,9 +59,9 @@ export function grow(doc: Doc, old?: Tree, page?: string): Tree {
 export const ids = (tree: Tree) => ({ has: (id: string) => tree.taken.has(id) || tree.branches.has(id) })
 
 /** A tree with other nodes on the same page. */
-const regrown = (tree: Tree, roots: string[], nodes: Record<string, Node>, old?: Tree): Tree => {
+const regrown = (tree: Tree, roots: string[], nodes: Record<string, Saved>, old?: Tree): Tree => {
   const { page, pages, taken } = tree
-  return { ...grow({ version: 10, name: '', tokens: tree.tokens, textStyles: tree.styles, pages: [{ id: page, name: '', roots }], nodes }, old), pages, taken }
+  return { ...grow({ version: 11, name: '', tokens: tree.tokens, textStyles: tree.styles, pages: [{ id: page, name: '', roots }], nodes }, old), pages, taken }
 }
 
 /** One node with other properties, before they are saved. With a `place` it is a new one, and these are all it has. */
@@ -74,16 +77,17 @@ export function overlay(tree: Tree, preview: Preview | readonly Preview[] | null
   const branches = new Map(tree.branches)
   return wanted.reduce((now, { id, props, place }) => {
     const old = now.branches.get(id)
-    if (!old) return added(now, branches, id, props as Node, place!)
+    if (!old) return added(now, branches, id, props as Saved, place!)
     // Rust checks what is saved. A preview only has what the window itself made up.
-    return replaced(now, branches, old, { ...old, node: { ...old.node, ...props } as Node })
+    const saved = { ...old.saved, ...props } as Saved
+    return replaced(now, branches, old, { ...old, saved, node: placed(tree.tokens, saved) })
   }, tree)
 }
 
 /** What a layer can be without. The others have a default, or are always given. */
 const OPTIONAL = new Set(['fill', 'stroke', 'picture', 'style'])
 /** A node with other properties, as Rust will have it: null stands for the default, and so does what a new node leaves out. */
-function settled(node: Node, props: object = {}): Node {
+function settled(node: Saved, props: object = {}): Saved {
   const next: Record<string, unknown> = { ...node, ...props }, usual: Record<string, unknown> = DEFAULTS[node.type]
   for (const [key, value] of Object.entries(props)) {
     if (value !== null) continue
@@ -94,13 +98,13 @@ function settled(node: Node, props: object = {}): Node {
   }
   // The letters of a text with a style come from there.
   if (next.type !== 'text' || next.style === undefined) for (const [key, value] of Object.entries(usual)) next[key] ??= value
-  return next as unknown as Node
+  return next as unknown as Saved
 }
 
 /** The tree as it will be after these operations, to know before that what else has to change with them. Rust does them for real. */
 export function applied(tree: Tree, ops: readonly Op[]): Tree {
   const names = (list: Branch[]) => list.map(({ node }) => node.id), roots = names(tree.roots)
-  const nodes = new Map([...tree.branches].map(([id, { node, children }]) => [id, 'children' in node ? { ...node, children: names(children) } : node]))
+  const nodes = new Map([...tree.branches].map(([id, { saved, children }]) => [id, 'children' in saved ? { ...saved, children: names(children) } : saved]))
   // On another page, nothing of it is seen here.
   const listOf = (parent: string | null | undefined): string[] => { const node = parent ? nodes.get(parent) : null; return node && 'children' in node ? node.children : parent && parent !== tree.page ? [] : roots }
   const holder = (id: string) => [roots, ...[...nodes.values()].map((node) => ('children' in node ? node.children : []))].find((list) => list.includes(id))
@@ -114,7 +118,7 @@ export function applied(tree: Tree, ops: readonly Op[]): Tree {
       const node = nodes.get(op.id)!, props = op.props as Record<string, unknown>
       // Without its style, a text keeps the look it had from there.
       const own = node.type === 'text' && node.style !== undefined && props.style === null ? tree.styles[node.style] : undefined
-      nodes.set(op.id, settled({ ...node, ...own } as Node, props))
+      nodes.set(op.id, settled({ ...node, ...own } as Saved, props))
     }
   }
   // As in Rust, a group goes with the last layer in it, and so does one around it that had only that group.
@@ -140,8 +144,8 @@ function replaced(tree: Tree, branches: Tree['branches'], old: Branch, now: Bran
   return { ...tree, branches, roots: swap(tree.roots) }
 }
 
-function added(tree: Tree, branches: Tree['branches'], id: string, node: Node, { parent, index }: Place): Tree {
-  const frame = parent === null ? null : branches.get(parent), branch: Branch = { node, children: [], text: '' }
+function added(tree: Tree, branches: Tree['branches'], id: string, saved: Saved, { parent, index }: Place): Tree {
+  const frame = parent === null ? null : branches.get(parent), branch: Branch = { node: placed(tree.tokens, saved), saved, children: [], text: '' }
   // An agent can delete it meanwhile.
   if (frame === undefined) return tree
   const list = (old: Branch[]) => old.toSpliced(index ?? old.length, 0, branch), parents = new Map(tree.parents).set(id, parent)
@@ -159,9 +163,18 @@ export function inOrder(tree: Tree, ids: readonly string[]): string[] {
 }
 
 /** The layout of the frame a node is in. At the top level there is none. */
-export const layoutAround = (tree: Tree, id: string): Layout => {
+export const layoutOf = (tree: Tree, id: string): Layout => {
   const frame = tree.branches.get(tree.parents.get(id) ?? '')?.node
   return frame?.type === 'frame' ? frame.layout : 'none'
+}
+/** The layout that decides where a node is. There is none for a free one: it has its own place. */
+export const layoutAround = (tree: Tree, id: string): Layout => (tree.branches.get(id)?.node.free ? 'none' : layoutOf(tree, id))
+
+/** The place in a list for what comes to this place in the row or column, where only those that are not free count. */
+export function placeAmong(list: readonly Node[], place: number): number {
+  const inLine = list.flatMap(({ free }, i) => (free ? [] : [i]))
+  // Behind the last one, and not on top of a free one that lies over all of them.
+  return inLine[place] ?? (inLine.length ? inLine.at(-1)! + 1 : list.length)
 }
 
 /** Whether it takes WebKit longer than a frame to draw this again, which it does for blurred layers and glass. */

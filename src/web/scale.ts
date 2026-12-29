@@ -1,9 +1,9 @@
 import { around, type Box, type Handle, type Point } from './drag.ts'
-import type { Node } from './generated/Node.ts'
 import type { Where } from './group.ts'
 import { outermost } from './several.ts'
 import { letters, resolve } from './token.ts'
 import { layersIn, layoutAround, turn, type Branch, type Preview, type Tree } from './tree.ts'
+import { kept, type Node } from './node.ts'
 
 const ZERO = { x: 0, y: 0 }
 /** The smallest and largest step at once. */
@@ -38,9 +38,15 @@ export function times(typed: string): number | string {
 function lengths(tree: Tree, node: Node, by: number): Record<string, unknown> {
   const grown = (value: string | number | undefined, limit = Infinity) => Math.min(limit, hundredth((resolve(tree.tokens, value) as number) * by)), props: Record<string, unknown> = {}
   // The thickness of a vector is in its own measure, which grows with its box.
-  for (const key of ['blur', 'glass', 'radius', 'gap', 'padding', ...(node.type === 'vector' ? [] : ['strokeWidth'])]) {
+  for (const key of ['blur', 'glass', 'radius', 'gap', ...(node.type === 'vector' ? [] : ['strokeWidth'])]) {
     const value = (node as unknown as Record<string, string | number | undefined>)[key]
     if (value !== undefined && resolve(tree.tokens, value) !== 0) props[key] = grown(value, LIMITS[key])
+  }
+  if (node.type === 'frame') {
+    const { padding } = node, sides = typeof padding === 'object' ? Object.entries(padding).map(([side, value]) => [side, grown(value)] as const) : null
+    // It stays written as it was: for all sides, for two and two, or for each.
+    const now = !sides ? grown(padding as number | string) : Array.isArray(padding) ? sides.map(([, value]) => value) : Object.fromEntries(sides)
+    if (sides ? sides.some(([, value]) => value) : now) props.padding = now
   }
   if ('shadows' in node && node.shadows.length) props.shadows = node.shadows.map((shadow) => ({ ...shadow, x: grown(shadow.x), y: grown(shadow.y), blur: grown(shadow.blur), spread: grown(shadow.spread) }))
   if (node.type === 'text') {
@@ -67,7 +73,7 @@ export function scaled(tree: Tree, ids: readonly string[], by: number, at: Point
   }))
   const inside = ({ node, children }: Branch): Preview[] => children.flatMap((child) => [{
     id: child.node.id,
-    props: { ...(layoutAround(tree, child.node.id) === 'none' && { x: hundredth(child.node.x * by), y: hundredth(child.node.y * by) }), ...sizeOf(child.node), ...lengths(tree, child.node, by) },
+    props: { ...(layoutAround(tree, child.node.id) === 'none' && kept(tree.tokens, child.saved, { x: hundredth(child.node.x * by), y: hundredth(child.node.y * by) })), ...sizeOf(child.node), ...lengths(tree, child.node, by) },
   }, ...inside(child)])
   return outermost(tree, ids).flatMap((id) => {
     const branch = tree.branches.get(id)!, { node } = branch, old = where(id), parent = tree.parents.get(id), size: Record<string, number> = sizeOf(node)
@@ -77,7 +83,7 @@ export function scaled(tree: Tree, ids: readonly string[], by: number, at: Point
     const middle = anchor(old, null), went = around({ x: (middle.x - at.x) * (by - 1), y: (middle.y - at.y) * (by - 1) }, ZERO, parent ? -turn(tree, parent) : 0)
     // It is placed by its corner, and grows around its middle.
     const place = { x: hundredth(node.x + went.x - old.w * (by - 1) / 2), y: hundredth(node.y + went.y - old.h * (by - 1) / 2) }
-    return [{ id, props: { ...(layoutAround(tree, id) === 'none' && place), ...size, ...lengths(tree, node, by) } }, ...inside(branch)]
+    return [{ id, props: { ...(layoutAround(tree, id) === 'none' && kept(tree.tokens, branch.saved, place)), ...size, ...lengths(tree, node, by) } }, ...inside(branch)]
   })
 }
 

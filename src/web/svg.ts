@@ -3,11 +3,11 @@ import { points } from './arrow.ts'
 import type { Box } from './drag.ts'
 import { freeId } from './draw.ts'
 import type { Fill } from './generated/Fill.ts'
-import type { Node } from './generated/Node.ts'
 import { even, line } from './gradient.ts'
 import { bounds } from './group.ts'
 import { letters, resolve } from './token.ts'
 import { beyond, type Branch, type Sides, type Tree } from './tree.ts'
+import type { Node } from './node.ts'
 
 // Writes a design as an SVG that other programs can edit: a rectangle is a rectangle, and a text is a text. Only the window
 // knows where things are, so look.tsx measures them first.

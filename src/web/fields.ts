@@ -8,14 +8,15 @@ import type { ShapeNode } from './generated/ShapeNode.ts'
 import type { TextNode } from './generated/TextNode.ts'
 import type { TextStyle } from './generated/TextStyle.ts'
 import type { VectorNode } from './generated/VectorNode.ts'
-import type { Tokens } from './token.ts'
+import { SIDES, sidesOf, type Tokens } from './token.ts'
 
 /**
  * How a property is edited. `text` and `lines` may be empty, and a `word` or `font` then goes back to the default.
- * A `size` is a number, hug or fill, a `side` a number or fill, and a `content` a number or hug. A `measure` is a number or a token. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
+ * A `measure` is a number or a token. A `size` is that, hug or fill, a `side` that or fill, and a `content` that or hug.
+ * `padding` is one, two or four measures. A `fill` is a color or a gradient. A `style` is the name of a text style, and a `yes` is true or false.
  */
 export type Field =
-  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'content' | 'measure' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown'; label: string }
+  | { kind: 'text' | 'lines' | 'word' | 'number' | 'size' | 'side' | 'content' | 'measure' | 'padding' | 'color' | 'fill' | 'shadows' | 'style' | 'clip' | 'picture' | 'yes' | 'font' | 'accents' | 'shown' | 'free'; label: string }
   | { kind: 'choice'; label: string; options: readonly string[] }
 
 /** One for every property, so that a new one in Rust does not compile until it has a field. */
@@ -23,8 +24,9 @@ type Table<T> = Record<Exclude<keyof T, 'id' | 'type' | 'children'>, Field>
 
 const ALL = {
   name: { kind: 'text', label: 'Name' },
-  x: { kind: 'number', label: 'X' },
-  y: { kind: 'number', label: 'Y' },
+  x: { kind: 'measure', label: 'X' },
+  y: { kind: 'measure', label: 'Y' },
+  free: { kind: 'free', label: 'Place' },
   w: { kind: 'size', label: 'Width' },
   h: { kind: 'size', label: 'Height' },
   opacity: { kind: 'number', label: 'Opacity' },
@@ -47,7 +49,7 @@ const FRAME: Table<FrameNode> = {
   radius: { kind: 'measure', label: 'Radius' },
   layout: { kind: 'choice', label: 'Layout', options: ['none', 'row', 'column'] },
   gap: { kind: 'measure', label: 'Gap' },
-  padding: { kind: 'measure', label: 'Padding' },
+  padding: { kind: 'padding', label: 'Padding' },
   align: { kind: 'choice', label: 'Align', options: ['start', 'center', 'end', 'stretch'] },
   justify: { kind: 'choice', label: 'Justify', options: ['start', 'center', 'end', 'between'] },
   clip: { kind: 'clip', label: 'Clip' },
@@ -101,7 +103,7 @@ const LINE: Table<LineNode> = {
   start: { kind: 'choice', label: 'Start', options: ENDS },
   end: { kind: 'choice', label: 'End', options: ENDS },
 }
-const GROUP: Table<GroupNode> = { ...ALL, w: { kind: 'number', label: 'Width' }, h: { kind: 'number', label: 'Height' } }
+const GROUP: Table<GroupNode> = { ...ALL, x: { kind: 'number', label: 'X' }, y: { kind: 'number', label: 'Y' }, w: { kind: 'number', label: 'Width' }, h: { kind: 'number', label: 'Height' } }
 const TABLES: Record<Node['type'], Record<string, Field>> = { frame: FRAME, text: TEXT, vector: VECTOR, shape: SHAPE, line: LINE, group: GROUP }
 export const SHADOW: Record<keyof Shadow, Field> = {
   x: { kind: 'number', label: 'X' },
@@ -116,7 +118,7 @@ const HELD: { [kind in Field['kind']]?: 'content' | 'number' } = { size: 'conten
 
 /** The fields of a node in the order they are shown, without those that do nothing. `parent` is the layout of its frame, or a group. */
 export function fields(node: Node, parent: Layout | 'group'): [string, Field][] {
-  const idle = parent === 'none' || parent === 'group' ? [] : ['x', 'y']
+  const inLine = parent === 'row' || parent === 'column', idle = !inLine ? ['free'] : node.free ? [] : ['x', 'y']
   if (node.type === 'frame' && node.layout === 'none') idle.push('gap', 'padding', 'align', 'justify')
   if (node.type === 'frame' && !node.picture) idle.push('picture')
   if (node.type === 'shape' && node.kind === 'ellipse') idle.push('radius')
@@ -131,12 +133,23 @@ export function typed({ kind }: Field, draft: string): unknown {
   if (kind === 'text' || kind === 'lines') return draft
   const word = draft.trim()
   if (!word) return null
+  if (kind === 'padding') {
+    const all = word.split(/[\s,]+/).filter(Boolean).map((one) => typed({ kind: 'measure', label: '' }, one))
+    return all.length === 1 ? all[0] : all.length === 2 ? all : all.length === 4 ? Object.fromEntries(SIDES.map((side, i) => [side, all[i]])) : word
+  }
   const number = Number(word)
   return (kind === 'number' || kind === 'size' || kind === 'side' || kind === 'content' || kind === 'measure') && Number.isFinite(number) ? number : word
 }
 
+/** Padding as it is typed: one value, vertical and horizontal, or top, right, bottom and left. */
+export function inShort(padding: FrameNode['padding']): string {
+  const { top, right, bottom, left } = sidesOf(padding)
+  return (top !== bottom || left !== right ? [top, right, bottom, left] : top !== left ? [top, left] : [top]).join(' ')
+}
+
+const NUMBERS: readonly Field['kind'][] = ['measure', 'size', 'side', 'content']
 /** Tokens that fit the field, as `$name` and value. */
 export function fitting({ kind }: Field, tokens: Tokens): [string, string | number][] {
-  const fits = kind === 'color' || kind === 'fill' ? 'string' : kind === 'measure' ? 'number' : null
+  const fits = kind === 'color' || kind === 'fill' ? 'string' : NUMBERS.includes(kind) ? 'number' : null
   return Object.entries(tokens).filter(([, value]) => typeof value === fits).map(([name, value]) => [`$${name}`, value])
 }

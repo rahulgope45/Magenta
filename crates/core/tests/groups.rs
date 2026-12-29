@@ -180,7 +180,7 @@ fn what_is_behind_a_group_is_behind_its_texts() {
 fn a_design_of_version_7_still_opens() {
     let old = r##"{ "version": 7, "name": "T", "tokens": {}, "textStyles": {}, "roots": ["a"], "nodes": { "a": { "type": "shape", "id": "a", "name": "A" } } }"##;
     let doc = Doc::from_json(old).expect("opens");
-    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 10);
+    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 11);
 }
 
 fn untitled() -> Doc {

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import type { Node } from './generated/Node.ts'
 import { icon, around, rows } from './layers.ts'
 import { grow } from './tree.ts'
+import type { Node } from './node.ts'
 
 const frame = (id: string, layout: string, children: string[]) => ({ id, name: id, type: 'frame', layout, children })
 const text = (id: string) => ({ id, name: id, type: 'text' })
 const tree = grow({
-  version: 10, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['home', 'about'] }],
+  version: 11, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['home', 'about'] }],
   nodes: {
     home: frame('home', 'none', ['photo', 'card']), photo: frame('photo', 'none', []), card: frame('card', 'column', ['title', 'price']),
     title: text('title'), price: text('price'), about: frame('about', 'row', ['icon']), icon: { id: 'icon', name: 'icon', type: 'vector' },

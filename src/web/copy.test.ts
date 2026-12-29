@@ -8,7 +8,7 @@ import { applied, grow, type Tree } from './tree.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', layout: 'none', x: 0, y: 0, w: 100, h: 100, rotation: 0, children, ...props })
 const make = (more: object = {}) => ({
-  version: 10, name: 'T', tokens: { brand: '#D6006C', big: 24 }, textStyles: { title: { font: 'Inter', size: '$big', weight: 700, lineHeight: 1.4, letterSpacing: 0, italic: false } },
+  version: 11, name: 'T', tokens: { brand: '#D6006C', big: 24 }, textStyles: { title: { font: 'Inter', size: '$big', weight: 700, lineHeight: 1.4, letterSpacing: 0, italic: false } },
   pages: [{ id: 'canvas', name: 'Page 1', roots: ['home', 'loose'] }, { id: 'other', name: 'Page 2', roots: ['cart'] }],
   nodes: {
     home: frame('home', ['card', 'g', 'row'], { w: 400, h: 300 }), card: frame('card', ['t'], { x: 20, y: 30, fill: '$brand', shadows: [{ color: '$brand', x: 0, y: 1, blur: 2, spread: 0 }] }),
@@ -145,4 +145,53 @@ test('layers from a turned frame stay as they were to each other in another one'
   const { ops } = pasted(to, clipOf(to, ['one', 'two'], (id) => at[id]!, 'Shop'), { design: 'Shop', selection: ['big'] }, (id) => at[id]!)
   assert.deepEqual(places(ops), [['one-2', 'big', undefined, 175, 195], ['two-2', 'big', undefined, 205, 195]])
   assert.deepEqual(ops.map((op) => (op as { node: { rotation: number } }).node.rotation), [0, 0])
+})
+test('a copy of a free layer in a row lies next to it, on top', () => {
+  const doc = make(), row = doc.nodes.row as unknown as { children: string[] }
+  row.children = ['r1', 'photo', 'r-2']
+  doc.nodes.photo = { ...frame('photo', [], { x: 7, y: 8, free: true }) } as never
+  const tree = grow(doc), photo = clipOf(tree, ['photo'], on(tree), 'Shop'), { ops } = paste(photo, { to: tree })
+  assert.deepEqual(places(ops)[0], ['photo-2', 'row', undefined, 17, 18])
+  assert.deepEqual(places(paste(photo, { to: tree, selection: ['home'] }).ops)[0]!.slice(1, 3), ['home', undefined])
+})
+test('a copy keeps the tokens of its size, and those of its place where that is the same', () => {
+  const doc = make({ tokens: { brand: '#D6006C', big: 24, pad: 20 } })
+  Object.assign(doc.nodes.card!, { x: '$pad', w: '$pad' })
+  const tree = grow(doc), card = clipOf(tree, ['card'], on(tree), 'Shop'), first = (ops: Op[]) => { const { x, y, w } = (ops[0] as { node: Record<string, unknown> }).node; return [x, y, w] }
+  assert.deepEqual(first(paste(card, { to: tree }).ops), [30, 40, '$pad'])
+  const cut = applied(tree, [{ op: 'delete', id: 'card' }])
+  assert.deepEqual(first(paste(card, { to: { ...cut, taken: new Set(['home', 'g', 'g1']) } }).ops), ['$pad', 30, '$pad'], 'it was cut')
+  // Another design does not have it, or has another number there.
+  const none = (tokens: object) => grow(make({ tokens, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} }))
+  assert.deepEqual(first(paste(card, { to: none({}), design: 'Brand' }).ops), [20, 30, 20])
+  assert.deepEqual(first(paste(card, { to: none({ pad: 5 }), design: 'Brand' }).ops), [20, 30, '$pad'])
+})
+test('a free layer that was cut out of a row comes back exactly to where it was', () => {
+  const hero = (children: string[]) => {
+    const doc = make(), row = doc.nodes.row as unknown as { children: string[] }
+    row.children = children
+    Object.assign(doc.nodes, { photo: frame('photo', [], { free: true }), shade: frame('shade', [], { free: true }) })
+    return grow(doc)
+  }
+  const tree = hero(['photo', 'shade', 'r1', 'r-2'])
+  const back = (...ids: string[]) => {
+    const left = applied(tree, ids.map((id) => ({ op: 'delete', id }))), cut = { ...left, taken: new Set([...left.taken].filter((id) => !ids.includes(id))) }
+    const { ops } = paste(clipOf(tree, ids, on(tree), 'Shop'), { to: cut })
+    return [places(ops).map(([id, , , x, y]) => [id, x, y]), applied(cut, ops).branches.get('row')!.children.map(({ node }) => node.id)]
+  }
+  assert.deepEqual(back('photo'), [[['photo', 0, 0]], ['photo', 'shade', 'r1', 'r-2']], 'under the others, and not moved because they are at 0 too')
+  assert.deepEqual(back('shade', 'r1')[1], ['photo', 'shade', 'r1', 'r-2'])
+  // The place that is saved for one in the row says nothing.
+  const one = hero(['photo', 'r1']), other = clipOf(tree, ['loose'], on(tree), 'Shop')
+  Object.assign(other.layers[0]!.branch.node, { free: true })
+  const { x, y } = one.branches.get('r1')!.node
+  assert.deepEqual([x, y], [0, 0])
+  assert.deepEqual(places(paste(clipOf(one, ['photo'], on(one), 'Shop'), { to: one }).ops)[0]!.slice(3), [10, 10], 'but a copy lies next to the original')
+})
+test('a copy in a row comes after the original, not after a free layer that is copied too', () => {
+  const doc = make()
+  ;(doc.nodes.row as unknown as { children: string[] }).children = ['r1', 'r-2', 'badge']
+  Object.assign(doc.nodes, { badge: frame('badge', [], { free: true, x: 3 }) })
+  const tree = grow(doc), after = applied(tree, paste(clipOf(tree, ['r1', 'badge'], on(tree), 'Shop'), { to: tree }).ops)
+  assert.deepEqual(after.branches.get('row')!.children.map(({ node }) => node.id), ['r1', 'r1-2', 'r-2', 'badge', 'badge-2'])
 })

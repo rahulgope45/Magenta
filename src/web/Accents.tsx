@@ -1,10 +1,10 @@
 import { paint, places, type Look, type Range } from './accents.ts'
 import type { Change } from './Editor.tsx'
 import { LETTERS, type Field } from './fields.ts'
-import type { TextNode } from './generated/TextNode.ts'
 import { Row } from './Row.tsx'
 import { letters, type Styles, type Tokens } from './token.ts'
 import type { Preview } from './tree.ts'
+import type { TextNode } from './node.ts'
 
 const LOOK: Record<keyof Look, Field> = { font: LETTERS.font, weight: LETTERS.weight, italic: LETTERS.italic, color: { kind: 'color', label: 'Color' } }
 

@@ -40,7 +40,8 @@ A text follows one style, and some of its words look different: `{ "words": "cal
 Changing a brand color or heading style updates every use, on the canvas and in exports.
 
 ## Notes
-- Width, height, position, font family, weight and line height do not accept tokens.
+- **Places and sizes** (x, y, width, height) accept number tokens too, so what lines up with the padding of its frame stays in line when that changes. Dragging, resizing or scaling replaces the token with a number, only on the sides that change. Tokens are not below 0, so neither is such a place. A group has only numbers, because Magenta measures it.
+- Font family, weight and line height do not accept tokens.
 - `accent.rs` in `crates/core` checks accents, and `accents.ts` in `src/web` places them, changes a part of one, and moves them while someone types.
 - `Doc::letters` in `crates/core/src/doc.rs` and `letters` in `src/web/token.ts` are the only places that decide between a style and a text's own values.
 - `set_text_style` changes only the properties it is given, like `update`, so a person and an agent can change one style at the same time.

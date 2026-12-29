@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dropped, taker, under } from './drop.ts'
+import { dropped, holder, taker, under } from './drop.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Op } from './generated/Op.ts'
 import type { Where } from './group.ts'
@@ -9,7 +9,7 @@ import { applied, grow, inOrder } from './tree.ts'
 const EVERY = { x: 0, y: 0, w: 10, h: 10, rotation: 0, opacity: 1 }
 const node = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type: 'shape', kind: 'rectangle', ...more })
 const frame = (id: string, children: string[], more: object = {}) => node(id, { type: 'frame', layout: 'none', w: 100, h: 200, children, ...more })
-const doc = (roots: string[], ...nodes: { id: string }[]) => ({ version: 10, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots }], nodes: Object.fromEntries(nodes.map((one) => [one.id, one])) }) as unknown as Doc
+const doc = (roots: string[], ...nodes: { id: string }[]) => ({ version: 11, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots }], nodes: Object.fromEntries(nodes.map((one) => [one.id, one])) }) as unknown as Doc
 /** Two pages, with a group and a row in them. */
 const tree = grow(doc(['one', 'two', 'loose'],
   frame('one', ['a', 'g', 'b'], { x: 0 }), node('a', { x: 5, y: 6 }), node('b', { x: 50, y: 60, w: 'fill' }),
@@ -80,4 +80,36 @@ test('on another page a layer keeps its place on the canvas', () => {
     { op: 'move', id: 'g1', parent: 'page-2' }, { op: 'update', id: 'g1', props: { x: 20, y: 20, rotation: 0 } },
     { op: 'move', id: 'loose', parent: 'page-2' }, { op: 'update', id: 'loose', props: { x: 400, y: 0, rotation: 0 } },
   ])
+})
+test('a free layer is dropped at a place of its own, also next to others that go into the row', () => {
+  const free = grow(doc(['one', 'row'], frame('one', ['a', 'b']), node('a', { x: 5, y: 6, free: true }), node('b', { x: 50 }), frame('row', ['r1'], { layout: 'row', x: 200 }), node('r1')))
+  const at: Where = (id) => { const { x, y } = free.branches.get(id)!.node as unknown as Record<string, number>, parent = free.parents.get(id), home = parent ? at(parent) : { x: 0, y: 0 }; return { x: home.x + x!, y: home.y + y!, w: 10, h: 10, angle: 0 } }
+  const props = (ops: Op[]) => Object.fromEntries(ops.flatMap((op) => (op.op === 'update' ? [[op.id, op.props]] : [])))
+  assert.deepEqual(props(dropped(free, ['a'], { parent: 'row' }, { x: 200, y: 0 }, at)), { a: { x: 5, y: 6, rotation: 0 } })
+  assert.deepEqual(props(dropped(free, ['a', 'b'], { parent: 'row', index: 1 }, { x: 200, y: 0 }, at)), { a: { x: 5, y: 6, rotation: 0 }, b: { rotation: 0 } })
+})
+test('what is dropped on a background goes into the frame that has it', () => {
+  const photo = (more: object = {}, children: string[] = []) => grow(doc(['hero'], frame('hero', ['photo', 'title'], { layout: 'column' }), frame('photo', children, { w: 'fill', h: 'fill', free: true, ...more }), node('title'), ...children.map((id) => node(id))))
+  const on = (tree: ReturnType<typeof photo>) => taker(tree, 'photo', ['title'], 'hero', (id) => (id === 'title' ? 1 : 100))
+  assert.equal(on(photo()), 'hero')
+  assert.equal(on(photo({ w: 50 })), 'photo', 'a card that is smaller')
+  assert.equal(on(photo({ free: false })), 'photo', 'one that shares the room with others')
+  assert.equal(on(photo({}, ['in'])), 'photo', 'one that holds something already')
+})
+test('what is drawn on a background goes into the frame that has it', () => {
+  const photo = (id: string) => frame(id, [], { w: 'fill', h: 'fill', free: true })
+  const tree = grow(doc(['hero', 'page'], frame('hero', ['photo', 'title', 'card'], { layout: 'column' }), photo('photo'), node('title'), frame('card', []), frame('page', [])))
+  assert.deepEqual(['photo', 'title', 'card', 'hero', 'page', null].map((id) => holder(tree, id)), ['hero', 'hero', 'card', 'hero', 'page', null])
+})
+test('a frame that is as large as the one around it, but not in the same place, is no background', () => {
+  for (const more of [{ x: 200 }, { y: -5 }, { rotation: 10 }]) {
+    const tree = grow(doc(['page'], frame('page', ['panel', 'a']), frame('panel', [], { w: 'fill', h: 'fill', ...more }), node('a')))
+    assert.deepEqual([holder(tree, 'panel'), taker(tree, 'panel', ['a'], 'page', (id) => (id === 'a' ? 1 : 100))], ['panel', 'panel'], JSON.stringify(more))
+  }
+})
+test('a layer that is dropped keeps the token of a side that comes out the same', () => {
+  const tree = grow({ ...doc(['one', 'two'], frame('one', ['a']), node('a', { x: '$m', y: '$m' }), frame('two', [], { x: 200 })), tokens: { m: 20 } } as unknown as Doc)
+  const at: Where = (id) => { const { x, y } = tree.branches.get(id)!.node, parent = tree.parents.get(id), home = parent ? at(parent) : { x: 0, y: 0 }; return { x: home.x + x, y: home.y + y, w: 10, h: 10, angle: 0 } }
+  const [, update] = dropped(tree, ['a'], { parent: 'two' }, { x: 230, y: 0 }, at)
+  assert.deepEqual((update as { props: unknown }).props, { x: 50, rotation: 0 })
 })

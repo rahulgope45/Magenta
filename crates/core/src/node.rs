@@ -5,6 +5,7 @@ use crate::accent::{self, Accent, accents, lines};
 use crate::clip::Clip;
 use crate::fill::Fill;
 use crate::json::{Object, located, word};
+use crate::padding::Padding;
 use crate::picture::Picture;
 use crate::value::{Color, HexColor, Id, Measure, Number, Size, SizeWord, StyleName, shown};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
@@ -33,11 +34,14 @@ pub struct FrameNode {
     pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
-    /// Used at the top level, or inside a frame whose layout is "none".
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    /// Used at the top level, in a frame whose layout is "none", or when it is free.
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
+    /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+    #[serde(default, deserialize_with = "yes_or_no")]
+    pub(crate) free: bool,
     #[serde(default)]
     pub(crate) w: Size,
     #[serde(default)]
@@ -71,7 +75,7 @@ pub struct FrameNode {
     #[serde(default)]
     pub(crate) gap: Measure,
     #[serde(default)]
-    pub(crate) padding: Measure,
+    pub(crate) padding: Padding,
     #[serde(default, deserialize_with = "word")]
     pub(crate) align: Align,
     #[serde(default, deserialize_with = "word")]
@@ -118,10 +122,13 @@ pub struct TextNode {
     pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
+    /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+    #[serde(default, deserialize_with = "yes_or_no")]
+    pub(crate) free: bool,
     #[serde(default)]
     pub(crate) w: Size,
     #[serde(default)]
@@ -252,10 +259,13 @@ pub struct VectorNode {
     pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
+    /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+    #[serde(default, deserialize_with = "yes_or_no")]
+    pub(crate) free: bool,
     #[serde(default)]
     pub(crate) w: Size,
     #[serde(default)]
@@ -298,10 +308,13 @@ pub struct ShapeNode {
     pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
+    /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+    #[serde(default, deserialize_with = "yes_or_no")]
+    pub(crate) free: bool,
     #[serde(default = "hundred", deserialize_with = "side")]
     pub(crate) w: Size,
     #[serde(default = "hundred", deserialize_with = "side")]
@@ -342,10 +355,13 @@ pub struct LineNode {
     pub(crate) id: Id,
     #[serde(deserialize_with = "name")]
     pub(crate) name: String,
-    #[serde(default)]
-    pub(crate) x: Number,
-    #[serde(default)]
-    pub(crate) y: Number,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) x: Measure,
+    #[serde(default, deserialize_with = "place")]
+    pub(crate) y: Measure,
+    /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+    #[serde(default, deserialize_with = "yes_or_no")]
+    pub(crate) free: bool,
     /// How long it is.
     #[serde(default = "hundred", deserialize_with = "side")]
     pub(crate) w: Size,
@@ -382,6 +398,9 @@ pub struct GroupNode {
     pub(crate) x: Number,
     #[serde(default)]
     pub(crate) y: Number,
+    /// Takes no part in the row or column it is in: `x` and `y` place it in that frame. Does nothing elsewhere.
+    #[serde(default, deserialize_with = "yes_or_no")]
+    pub(crate) free: bool,
     /// The box around what is in it. Only the window can measure that, so it is given.
     #[serde(deserialize_with = "length")]
     pub(crate) w: Number,
@@ -600,6 +619,18 @@ impl Node {
         }
     }
 
+    /// Whether it is placed by its own `x` and `y`, also in a row or column.
+    pub(crate) fn is_free(&self) -> bool {
+        match self {
+            Self::Frame(node) => node.free,
+            Self::Text(node) => node.free,
+            Self::Vector(node) => node.free,
+            Self::Shape(node) => node.free,
+            Self::Line(node) => node.free,
+            Self::Group(node) => node.free,
+        }
+    }
+
     pub(crate) fn rotation(&self) -> f64 {
         match self {
             Self::Frame(node) => node.rotation.get(),
@@ -688,26 +719,26 @@ impl Node {
     pub fn property_names(&self) -> &'static [&'static str] {
         match self {
             Self::Frame(_) => &[
-                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "picture", "stroke", "strokeWidth", "radius", "layout",
+                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "picture", "stroke", "strokeWidth", "radius", "layout",
                 "gap", "padding", "align", "justify", "clip", "glass", "shadows", "children",
             ],
             Self::Text(_) => &[
-                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "text", "color", "style", "font", "size",
+                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "text", "color", "style", "font", "size",
                 "weight", "lineHeight", "letterSpacing", "italic", "textAlign", "accents",
             ],
             Self::Vector(_) => &[
-                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "strokeCap", "viewBox", "path",
+                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "fill", "stroke", "strokeWidth", "strokeCap", "viewBox", "path",
                 "fillRule",
             ],
             Self::Shape(_) => &[
-                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "kind", "fill", "stroke", "strokeWidth", "radius",
+                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "kind", "fill", "stroke", "strokeWidth", "radius",
                 "shadows",
             ],
             Self::Line(_) => &[
-                "id", "name", "type", "x", "y", "w", "opacity", "blur", "blend", "rotation", "stroke", "strokeWidth", "start", "end",
+                "id", "name", "type", "x", "y", "free", "w", "opacity", "blur", "blend", "rotation", "stroke", "strokeWidth", "start", "end",
             ],
             Self::Group(_) => &[
-                "id", "name", "type", "x", "y", "w", "h", "opacity", "blur", "blend", "rotation", "children",
+                "id", "name", "type", "x", "y", "free", "w", "h", "opacity", "blur", "blend", "rotation", "children",
             ],
         }
     }
@@ -749,7 +780,7 @@ fn one() -> Number {
     Number::new(1.0)
 }
 fn hundred() -> Size {
-    Size::Px(Number::new(100.0))
+    Size::Measure(Measure::Px(Number::new(100.0)))
 }
 pub(crate) fn one_px() -> Measure {
     Measure::Px(one())
@@ -813,15 +844,29 @@ pub(crate) fn number_where<'de, D: Deserializer<'de>>(
 }
 
 /// A width or height of a layer that nothing goes into.
+/// A place in a frame, which can also be to the left of it or above it.
+fn place<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Measure, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    if let Ok(number) = Number::deserialize(&value) {
+        return Ok(Measure::Px(number));
+    }
+    Measure::deserialize(&value).map_err(|_| {
+        D::Error::custom(format!(
+            "{} is not a place; use a number or a token such as $margin",
+            shown(&value)
+        ))
+    })
+}
+
 fn side<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D::Error> {
     let value = Value::deserialize(deserializer)?;
     match Size::deserialize(&value) {
         Ok(Size::Word(SizeWord::Hug)) => Err(D::Error::custom(
-            "there is nothing in it to hug; use a number from 0 or \"fill\"",
+            "there is nothing in it to hug; use a number from 0, a token such as $width or \"fill\"",
         )),
         Ok(size) => Ok(size),
         Err(_) => Err(D::Error::custom(format!(
-            "{} is not a size here; use a number from 0 or \"fill\"",
+            "{} is not a size here; use a number from 0, a token such as $width or \"fill\"",
             shown(&value)
         ))),
     }
@@ -956,15 +1001,15 @@ mod tests {
     }
 
     fn full_nodes() -> [Value; 5] {
-        let shape = json!({ "x": 1.5, "y": -2, "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
+        let shape = json!({ "x": 1.5, "y": -2, "free": true, "w": 300, "h": "fill", "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30, "fill": "$brand", "stroke": "#11223344", "strokeWidth": 2 });
         let frame = json!({
-            "radius": "$radius", "layout": "row", "gap": 8, "padding": 12, "align": "center", "justify": "between", "glass": 12,
+            "radius": "$radius", "layout": "row", "gap": 8, "padding": [12, "$space"], "align": "center", "justify": "between", "glass": 12,
             "picture": { "file": "beach.jpg", "x": 0.25, "y": 1, "zoom": 1.5 },
             "clip": { "path": "M0 0h1v1z", "viewBox": [0, 0, 1, 1] },
             "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }], "children": ["a", "b"],
         });
         let text = json!({
-            "x": 1, "y": 2, "w": "fill", "h": "hug", "opacity": 1, "blur": 0.5, "blend": "plus-lighter", "rotation": 90, "text": "Hello", "color": "$ink", "font": "Noto Sans",
+            "x": 1, "y": 2, "free": true, "w": "fill", "h": "hug", "opacity": 1, "blur": 0.5, "blend": "plus-lighter", "rotation": 90, "text": "Hello", "color": "$ink", "font": "Noto Sans",
             "size": "$body", "weight": 700, "lineHeight": 1.25, "letterSpacing": -0.02, "italic": true, "textAlign": "right",
             "accents": [{ "words": "llo", "nth": 1, "font": "Lora", "weight": 300, "italic": false, "color": "$brand" }],
         });
@@ -976,11 +1021,11 @@ mod tests {
         vector["fillRule"] = json!("evenodd");
         vector["strokeCap"] = json!("round");
         let ellipse = json!({
-            "x": 1, "y": 2, "w": "fill", "h": 80, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": 12.5, "kind": "ellipse", "fill": "$brand", "stroke": "#112233",
+            "x": 1, "y": 2, "free": true, "w": "fill", "h": 80, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": 12.5, "kind": "ellipse", "fill": "$brand", "stroke": "#112233",
             "strokeWidth": 2, "radius": "$radius", "shadows": [{ "x": 0, "y": 4, "blur": 16, "spread": -2, "color": "#00000033" }],
         });
         let line = json!({
-            "x": 1, "y": 2, "w": 240.5, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30.25, "stroke": "$brand", "strokeWidth": "$thin", "start": "arrow", "end": "arrow",
+            "x": 1, "y": 2, "free": true, "w": 240.5, "opacity": 0.5, "blur": 4, "blend": "screen", "rotation": -30.25, "stroke": "$brand", "strokeWidth": "$thin", "start": "arrow", "end": "arrow",
         });
         [
             full_frame,
@@ -997,7 +1042,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(node).expect("serializes"),
             json!({
-                "id": "n", "name": "N", "type": "text", "x": 0, "y": 0, "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
+                "id": "n", "name": "N", "type": "text", "x": 0, "y": 0, "free": false, "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "text": "Hello",
                 "color": "#1A1A1A", "font": "Inter", "size": 16, "weight": 400, "lineHeight": 1.4, "letterSpacing": 0, "italic": false, "textAlign": "left", "accents": [],
             })
@@ -1010,7 +1055,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(node).expect("serializes"),
             json!({
-                "id": "n", "name": "N", "type": "frame", "x": 0, "y": 0, "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
+                "id": "n", "name": "N", "type": "frame", "x": 0, "y": 0, "free": false, "w": "hug", "h": "hug", "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "strokeWidth": 1,
                 "radius": 0, "layout": "none", "gap": 0, "padding": 0, "align": "start", "justify": "start", "clip": false, "glass": 0,
                 "shadows": [{ "x": 0, "y": 0, "blur": 0, "spread": 0, "color": "$brand" }], "children": [],
@@ -1027,14 +1072,14 @@ mod tests {
         assert_eq!(
             written("shape"),
             json!({
-                "id": "n", "name": "N", "type": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "opacity": 1, "blur": 0, "blend": "normal",
+                "id": "n", "name": "N", "type": "shape", "x": 0, "y": 0, "free": false, "w": 100, "h": 100, "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "kind": "rectangle", "strokeWidth": 1, "radius": 0, "shadows": [],
             })
         );
         assert_eq!(
             written("line"),
             json!({
-                "id": "n", "name": "N", "type": "line", "x": 0, "y": 0, "w": 100, "opacity": 1, "blur": 0, "blend": "normal",
+                "id": "n", "name": "N", "type": "line", "x": 0, "y": 0, "free": false, "w": 100, "opacity": 1, "blur": 0, "blend": "normal",
                 "rotation": 0, "stroke": "#1A1A1A", "strokeWidth": 1, "start": "none", "end": "none",
             })
         );
@@ -1068,7 +1113,7 @@ mod tests {
             (
                 "frame",
                 json!({ "w": "big" }),
-                vec![r#"w: "big" is not a size; use a number from 0, "hug" or "fill""#],
+                vec![r#"w: "big" is not a size; use a number from 0, a token such as $width, "hug" or "fill""#],
             ),
             (
                 "frame",
@@ -1090,7 +1135,7 @@ mod tests {
             (
                 "shape",
                 json!({ "h": "hug" }),
-                vec![r#"h: there is nothing in it to hug; use a number from 0 or "fill""#],
+                vec![r#"h: there is nothing in it to hug; use a number from 0, a token such as $width or "fill""#],
             ),
             ("line", json!({ "w": "hug" }), vec!["w", "nothing in it to hug"]),
             ("shape", json!({ "w": -1 }), vec!["w", "number from 0"]),
@@ -1108,6 +1153,7 @@ mod tests {
                 vec!["letterSpacing", "-0.5 to 2"],
             ),
             ("text", json!({ "italic": "yes" }), vec!["italic", "true or false"]),
+            ("shape", json!({ "free": 1 }), vec!["free", "true or false"]),
             ("text", json!({ "font": "Inter; color: red" }), vec!["font"]),
             ("frame", json!({ "fill": null }), vec!["fill", "null is not a color"]),
             (

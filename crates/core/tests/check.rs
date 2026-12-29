@@ -626,6 +626,53 @@ fn a_drawing_that_was_placed_freely_may_be_cut_off() {
     assert_eq!(line(100.0, 20.0).len(), 1, "it only touches the page");
 }
 
+#[test]
+fn a_free_drawing_in_a_row_may_be_cut_off_too() {
+    let cut = |free: bool| {
+        let page = frame(
+            "page",
+            None,
+            json!({ "layout": "row", "clip": true, "fill": "#FFFFFF" }),
+        );
+        let glow = node(
+            "shape",
+            "glow",
+            Some("page"),
+            json!({ "fill": "#FF0000", "free": free }),
+        );
+        let boxes = json!({ "page": [0, 0, 400, 300], "glow": [300, 100, 200, 100] });
+        found_in(vec![page, glow], boxes, json!({}))
+    };
+    assert_eq!(cut(true), Vec::<String>::new());
+    assert_eq!(cut(false).len(), 1);
+}
+
+/// In a group, the free of a layer does nothing. Its group is what the row has.
+#[test]
+fn in_a_group_it_counts_whether_the_group_is_free() {
+    let cut = |group: bool, card: bool| {
+        let ops = vec![
+            frame(
+                "page",
+                None,
+                json!({ "layout": "row", "clip": true, "fill": "#FFFFFF" }),
+            ),
+            node(
+                "group",
+                "outer",
+                Some("page"),
+                json!({ "free": group, "w": 200, "h": 100 }),
+            ),
+            node("group", "inner", Some("outer"), json!({ "w": 200, "h": 100 })),
+            frame("card", Some("inner"), json!({ "fill": "#FF0000", "free": card })),
+        ];
+        let at = [300, 100, 200, 100];
+        let boxes = json!({ "page": [0, 0, 400, 300], "outer": at, "inner": at, "card": at });
+        found_in(ops, boxes, json!({})).len()
+    };
+    assert_eq!([cut(true, false), cut(false, true)], [0, 1]);
+}
+
 /// A radius of 8 says nothing about a gap of 8.
 #[test]
 fn a_token_is_only_named_for_what_it_is_used_for() {
@@ -892,6 +939,24 @@ fn values_that_have_a_token_are_found() {
 }
 
 /// Nobody chose a default value, and an agent does not even see it when it reads the design.
+/// Most of these numbers are measured, and people drag layers to them.
+#[test]
+fn a_place_or_size_with_the_number_of_a_token_is_no_finding() {
+    let box_ = json!({ "x": 48, "y": 48, "w": 48, "h": 48, "layout": "row", "gap": 48 });
+    let ops = vec![
+        frame("a", None, box_),
+        frame("b", None, json!({ "x": "$margin", "w": "$width" })),
+    ];
+    let doc = build(&json!({ "margin": 48, "width": 48 }), ops);
+    let boxes = json!({ "a": [48, 48, 48, 48], "b": [200, 0, 48, 0] });
+    let found = found(&check(&doc, None, &drawn(boxes, json!({}))));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("gap") && found[0].contains("$margin") && !found[0].contains("$width"),
+        "{found:?}"
+    );
+}
+
 #[test]
 fn a_default_value_is_not_a_fixed_one() {
     let of = |more: Value| {

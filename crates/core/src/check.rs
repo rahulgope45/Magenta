@@ -79,6 +79,8 @@ struct Seen<'doc> {
     asked_for: bool,
     /// It is tilted, or a frame around it is.
     tilted: bool,
+    /// It has a place of its own in a row or column, or the group has that it is in there.
+    free: bool,
 }
 
 /// A node that is compared with the others in the same frame.
@@ -161,8 +163,8 @@ impl Doc {
         let seen = self.seen(only);
         let layers = Layers::new(self, drawing);
         let asked_for = || seen.iter().filter(|seen| seen.asked_for);
-        for Seen { node, parent, .. } in asked_for() {
-            self.overflow(node, *parent, drawing, &mut findings);
+        for seen in asked_for() {
+            self.overflow(seen, drawing, &mut findings);
         }
         self.overlaps(&seen, drawing, &mut findings);
         for Seen { node, .. } in asked_for() {
@@ -222,30 +224,52 @@ impl Doc {
 
     /// Every node that is not made invisible by its opacity, in drawing order.
     fn seen(&self, only: Option<&Id>) -> Vec<Seen<'_>> {
+        /// What a node has from those around it.
+        #[derive(Clone, Copy)]
+        struct Around<'doc> {
+            parent: Option<&'doc Node>,
+            asked_for: bool,
+            tilted: bool,
+            /// Whether the group is free that it is in, if it is in one.
+            group: Option<bool>,
+        }
+        let canvas = Around {
+            parent: None,
+            asked_for: only.is_none(),
+            tilted: false,
+            group: None,
+        };
         let mut seen = Vec::with_capacity(self.nodes.len());
-        let mut left: Vec<(&Id, Option<&Node>, bool, bool)> = Vec::new();
-        left.extend(self.roots().iter().rev().map(|id| (id, None, only.is_none(), false)));
-        while let Some((id, parent, asked_for, tilted)) = left.pop() {
+        let mut left: Vec<(&Id, Around<'_>)> = self.roots().iter().rev().map(|id| (id, canvas)).collect();
+        while let Some((id, around)) = left.pop() {
             let node = &*self.nodes[id];
-            let asked_for = asked_for || only == Some(id);
             if node.opacity() == 0.0 {
                 continue;
             }
-            let tilted = tilted || node.is_tilted();
+            let asked_for = around.asked_for || only == Some(id);
+            let tilted = around.tilted || node.is_tilted();
+            let free = around.group.unwrap_or(node.is_free());
             seen.push(Seen {
                 node,
-                parent,
+                parent: around.parent,
                 asked_for,
                 tilted,
+                free,
             });
-            let around = if node.is_plain_group() { parent } else { Some(node) };
-            let children = node.children().iter().rev();
-            left.extend(children.map(|child| (child, around, asked_for, tilted)));
+            let is_group = node.is_plain_group();
+            let around = Around {
+                parent: if is_group { around.parent } else { Some(node) },
+                asked_for,
+                tilted,
+                group: is_group.then_some(free),
+            };
+            left.extend(node.children().iter().rev().map(|child| (child, around)));
         }
         seen
     }
 
-    fn overflow(&self, node: &Node, parent: Option<&Node>, drawing: &Drawing, findings: &mut Findings) {
+    fn overflow(&self, seen: &Seen<'_>, drawing: &Drawing, findings: &mut Findings) {
+        let Seen { node, parent, free, .. } = *seen;
         let Some(area) = self.area(node.id(), drawing) else {
             return;
         };
@@ -261,7 +285,7 @@ impl Doc {
         if let Some((frame, room)) = frame.and_then(|frame| Some((frame, self.area(&frame.id, drawing)?))) {
             let beyond = room.beyond(area);
             // A drawing may be cut off, but not words. In a row or column it is more likely that there is no room.
-            let placed = frame.layout == Layout::None && frame.clip.cuts() && room.shows_some_of(area);
+            let placed = (frame.layout == Layout::None || free) && frame.clip.cuts() && room.shows_some_of(area);
             let on_purpose = || (node.is_artwork() || placed) && self.painted_in(node, 1.0, drawing).words.is_empty();
             if beyond != [None; 4] && !on_purpose() {
                 findings.add(Check::Overflow, node.id(), || {
@@ -585,7 +609,9 @@ fn named(words: Option<&str>, text: &TextNode) -> String {
 /// What a measure is for. A radius says nothing about a gap of the same size.
 fn purpose(property: &str) -> &str {
     match property {
-        "gap" | "padding" => "space",
+        "gap" | "x" | "y" => "space",
+        "w" | "h" => "side",
+        side if side.starts_with("padding") => "space",
         other => other,
     }
 }
@@ -630,6 +656,10 @@ impl<'doc> Tokens<'doc> {
 
     fn fixed_values(&self, node: &Node, findings: &mut Findings) {
         for Style { property, value } in styles(node) {
+            // Where a layer is and how large says little: most of those numbers are measured, and only happen to be the same.
+            if matches!(&*property, "x" | "y" | "w" | "h") {
+                continue;
+            }
             // Nobody chose a default, and it is left out when an agent reads the design.
             let is_default = match value {
                 StyleValue::Color(color) => {

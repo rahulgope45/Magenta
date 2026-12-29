@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { fields, fitting, FONTS, typed, type Field } from './fields.ts'
-import type { FrameNode } from './generated/FrameNode.ts'
-import type { Node } from './generated/Node.ts'
+import { fields, fitting, FONTS, inShort, typed, type Field } from './fields.ts'
+import type { FrameNode, Node } from './node.ts'
 
-const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0 } as const
+const base = { id: 'a', name: 'A', x: 0, y: 0, w: 'hug', h: 'hug', opacity: 1, blur: 0, blend: 'normal', rotation: 0, free: false } as const
 const frame = (more: Partial<FrameNode> = {}): Node => ({
   ...base, type: 'frame', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0, align: 'start', justify: 'start', clip: false, glass: 0, shadows: [], children: [], ...more,
 })
@@ -25,7 +24,7 @@ test('a frame has the properties of a layout only with a layout', () => {
 test('a position only shows where it does something', () => {
   for (const node of [frame(), text, vector]) {
     assert.deepEqual(keys(node).slice(0, 3), ['name', 'x', 'y'])
-    for (const parent of ['row', 'column'] as const) assert.deepEqual(keys(node, parent).slice(0, 3), ['name', 'w', 'h'])
+    for (const parent of ['row', 'column'] as const) assert.deepEqual(keys(node, parent).slice(0, 4), ['name', 'free', 'w', 'h'])
   }
 })
 test('a fill and stroke that are not there can still be added', () => {
@@ -84,7 +83,7 @@ test('only tokens that fit a field are offered', () => {
   const tokens = { ink: '#111111', space: 8 }, fit = (kind: Exclude<Field['kind'], 'choice'>) => fitting({ kind, label: '' }, tokens)
   for (const kind of ['color', 'fill'] as const) assert.deepEqual(fit(kind), [['$ink', '#111111']])
   assert.deepEqual(fit('measure'), [['$space', 8]])
-  assert.deepEqual([...fit('number'), ...fit('size'), ...fit('text')], [])
+  assert.deepEqual([...fit('number'), ...fit('text')], [])
 })
 
 test('every font in the list comes with the app, and the other way around', () => {
@@ -105,4 +104,22 @@ test('in a group nothing can fill what is around it, because the group is as lar
 test('the ends of a stroke are only there with a stroke', () => {
   assert.equal(keys(vector).includes('strokeCap'), false)
   assert.equal(keys({ ...vector, stroke: '#000000' }).includes('strokeCap'), true)
+})
+test('padding is typed as one value, two or four', () => {
+  assert.deepEqual(['12', ' $space ', '96 $margin', '96, 48', '1 2 3 $m', ''].map((draft) => of('padding', draft)), [12, '$space', [96, '$margin'], [96, 48], { top: 1, right: 2, bottom: 3, left: '$m' }, null])
+  assert.equal(of('padding', '1 2 3'), '1 2 3', 'Rust says what is wrong with it')
+  for (const draft of ['12', '96 $margin', '1 2 3 $m']) assert.equal(inShort(of('padding', draft) as Parameters<typeof inShort>[0]), draft)
+})
+test('in a row or column a layer can be free, and then its position shows', () => {
+  for (const node of [frame({ free: true }), { ...text, free: true }]) {
+    assert.deepEqual(keys(node, 'row').slice(0, 4), ['name', 'x', 'y', 'free'])
+    for (const parent of ['none', 'group'] as const) assert.equal(keys(node, parent).includes('free'), false, 'it does nothing there')
+  }
+})
+test('a place and a size can be a token, except in what is measured', () => {
+  const kinds = (node: Node) => ['x', 'w'].map((key) => field(node, key).kind)
+  assert.deepEqual([frame(), shape('ellipse'), text].map(kinds), [['measure', 'size'], ['measure', 'side'], ['measure', 'size']])
+  assert.deepEqual((['size', 'side', 'content', 'number'] as const).map((kind) => fitting({ kind, label: '' }, { ink: '#111111', space: 8 }).length), [1, 1, 1, 0])
+  const group = { ...base, type: 'group', w: 10, h: 10, children: [] } as Node
+  assert.deepEqual(kinds(group), ['number', 'number'])
 })

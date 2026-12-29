@@ -1,18 +1,17 @@
 import { createContext, memo, use, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { Fill } from './generated/Fill.ts'
-import type { Node } from './generated/Node.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shape } from './generated/Shape.ts'
-import type { TextNode } from './generated/TextNode.ts'
 import { head, silhouette } from './arrow.ts'
 import { pieces, type Writing } from './accents.ts'
 import { css, even, line } from './gradient.ts'
 import type { New } from './draw.ts'
 import { address } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
-import { letters, resolve, type Styles, type Tokens } from './token.ts'
+import { letters, padded, resolve, type Styles, type Tokens } from './token.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
 import type { Branch } from './tree.ts'
+import type { Node, TextNode } from './node.ts'
 
 type Layout = 'none' | 'row' | 'column'
 type Size = number | 'hug' | 'fill'
@@ -181,7 +180,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   if (node.type === 'group') return mixed(<div {...own} data-group="" style={{ ...style, pointerEvents: 'none' }}>{children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} />)}</div>)
   const shape = typeof node.clip === 'object' ? node.clip : null
   const inside: CSSProperties = {
-    background: css(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: resolve(tokens, node.padding),
+    background: css(tokens, node.fill), borderRadius: resolve(tokens, node.radius), padding: padded(tokens, node.padding),
     // Not `hidden`, which the browser scrolls to follow someone typing.
     overflow: node.clip === true ? 'clip' : 'visible', boxShadow: boxShadow(node, tokens),
     ...(shape && { clipPath: `url(#clip-${node.id})` }), ...(node.glass && { backdropFilter: `blur(${node.glass}px)` }),
@@ -195,7 +194,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
       {node.picture && <Photo key={node.picture.file} picture={node.picture} />}
       {stroke}
-      {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={node.layout} />)}
+      {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={c.node.free ? 'none' : node.layout} />)}
     </>
   )
   // CSS blurs an element before it cuts it, which leaves hard edges. So what is cut is in a box that is blurred.

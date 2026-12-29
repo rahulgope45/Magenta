@@ -1,6 +1,5 @@
-import type { FrameNode } from './generated/FrameNode.ts'
-import type { ShapeNode } from './generated/ShapeNode.ts'
 import { resolve, type Tokens } from './token.ts'
+import type { FrameNode, ShapeNode } from './node.ts'
 
 /** Whether the stroke is a box of its own. A shadow has no gradient, and is under a picture. */
 export const needsBox = (box: FrameNode | ShapeNode) => box.stroke !== undefined && (typeof box.stroke === 'object' || ('picture' in box && box.picture !== undefined))

@@ -1,5 +1,5 @@
 import { between, type Box, type Point } from './drag.ts'
-import type { Node } from './generated/Node.ts'
+import type { Node } from './node.ts'
 
 /** What is drawn with a drag. */
 export type Drawable = 'frame' | 'rectangle' | 'ellipse' | 'line' | 'arrow'
@@ -82,7 +82,7 @@ export function words(text: string): string {
 }
 
 /** What every layer has. */
-export const EVERY = { opacity: 1, blur: 0, blend: 'normal', rotation: 0 } as const
+export const EVERY = { opacity: 1, blur: 0, blend: 'normal', rotation: 0, free: false } as const
 
 export const frame = (id: string, name: string, box: Box): Node => ({
   ...EVERY, id, name, type: 'frame', ...box, fill: '#FFFFFF', strokeWidth: 1, radius: 0, layout: 'none', gap: 0, padding: 0,

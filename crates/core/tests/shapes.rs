@@ -81,5 +81,40 @@ fn a_design_of_version_6_still_opens() {
     let old = r##"{ "version": 6, "name": "T", "tokens": {}, "textStyles": {}, "roots": ["a"], "nodes": { "a": { "type": "frame", "id": "a", "name": "A" } } }"##;
     let doc = Doc::from_json(old).expect("opens");
     assert!(doc.contains("a"));
-    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 10);
+    assert_eq!(serde_json::to_value(doc).expect("serializes")["version"], 11);
+}
+
+#[test]
+fn places_and_sizes_can_be_tokens() {
+    let at = |id: &str, more: Value| -> Value {
+        let mut node = json!({ "id": id, "name": id, "type": "frame", "x": "$margin", "y": -5, "w": "$margin" });
+        node.as_object_mut()
+            .expect("is an object")
+            .extend(more.as_object().expect("is an object").clone());
+        json!({ "op": "create", "parent": null, "node": node })
+    };
+    let margin = json!({ "op": "set_token", "name": "margin", "value": 48 });
+    let doc = build(json!([margin, at("a", json!({}))]));
+    let node = &serde_json::to_value(&doc).expect("serializes")["nodes"]["a"];
+    assert_eq!(
+        [&node["x"], &node["y"], &node["w"], &node["h"]],
+        [&json!("$margin"), &json!(-5), &json!("$margin"), &json!("hug")]
+    );
+
+    let refused = |op: Value| edit(&doc, json!([op])).expect_err("refused");
+    assert!(
+        refused(json!({ "op": "set_token", "name": "margin", "value": null })).contains("x"),
+        "it is in use"
+    );
+    assert!(refused(at("b", json!({ "h": "$gone" }))).contains("$gone"));
+    let ink = json!([{ "op": "set_token", "name": "ink", "value": "#111111" }, at("b", json!({ "x": "$ink" }))]);
+    assert!(edit(&doc, ink).expect_err("refused").contains("number"));
+    let place = refused(at("b", json!({ "x": "left" })));
+    assert!(
+        place.contains("x: \"left\" is not a place; use a number or a token such as $margin"),
+        "{place}"
+    );
+    assert!(refused(at("b", json!({ "w": -1 }))).contains("is not a size"));
+    let group = refused(at("b", json!({ "type": "group", "w": 1, "h": 1 })));
+    assert!(group.contains("x: "), "the box of a group is measured: {group}");
 }

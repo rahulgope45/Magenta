@@ -1,8 +1,8 @@
 import { around, type Box, type Point } from './drag.ts'
-import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
 import type { Update } from './generated/Update.ts'
-import { applied, inOrder, layoutAround, type Branch, type Preview, type Tree } from './tree.ts'
+import { applied, inOrder, layoutAround, layoutOf, type Branch, type Preview, type Tree } from './tree.ts'
+import { kept, type Node } from './node.ts'
 
 /** The groups and frames around a layer, from the inside out. */
 function* outside(tree: Tree, id: string | null): Generator<string> {
@@ -58,18 +58,31 @@ export const changed = (node: Node, { x, y, w, h, rotation }: Box & { rotation: 
   props: { x: hundredth(x), y: hundredth(y), rotation, ...numbers(node, { w, h }) },
 })
 
-/** Puts layers in a new group, in the frame and at the place of the front one. */
+/** What a layer of a row or column needs to stay where it is and as large as it is, once it is free. */
+export function unbound(tree: Tree, id: string, where: Where): object {
+  const { rotation: _, ...place } = changed(tree.branches.get(id)!.node, moved(where, id, tree.parents.get(id) ?? null)).props
+  return place
+}
+
+/**
+ * Puts layers in a new group, in the frame and at the place of the front one. In a row or column that is the front one of
+ * those in the layout, so that a card with its badge stays in it. Only free layers make a free group.
+ */
 export function grouped(tree: Tree, ids: readonly string[], id: string, where: Where): Op[] {
   const order = inOrder(tree, ids), front = order.at(-1)
   if (!front) return []
   const parent = tree.parents.get(front) ?? null, list = parent ? tree.branches.get(parent)!.children : tree.roots
+  const inLine = order.findLast((one) => (tree.parents.get(one) ?? null) === parent && layoutAround(tree, one) !== 'none'), free = !inLine && layoutOf(tree, front) !== 'none'
   const at = order.map((one) => ({ id: one, ...moved(where, one, parent) })), { x, y, w, h } = rounded(bounds(at.map((one) => ({ ...one, middle: middle(one) })))!)
-  const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, children: [] }
+  const node: Node = { type: 'group', id, name: id.slice(0, 1).toUpperCase() + id.slice(1).replaceAll('-', ' '), x, y, w, h, opacity: 1, blur: 0, blend: 'normal', rotation: 0, free, children: [] }
   return [
-    { op: 'create', parent, index: list.findIndex((branch) => branch.node.id === front) + 1, node },
+    { op: 'create', parent, index: list.findIndex((branch) => branch.node.id === (inLine ?? front)) + 1, node },
     ...at.flatMap((one, index): Op[] => [{ op: 'move', id: one.id, parent: id, index }, changed(tree.branches.get(one.id)!.node, { ...one, x: one.x - x, y: one.y - y })]),
   ]
 }
+
+/** What was in a free group is free without it too, or the row or column would move it. */
+const alike = (op: ReturnType<typeof changed>, child: Node, group: Node) => (group.free && !child.free ? { ...op, props: { ...op.props, free: true } } : op)
 
 /** Takes groups apart. Also gives what is selected then: what was in them, and the other layers. */
 export function ungrouped(tree: Tree, ids: readonly string[], where: Where): { ops: Op[]; ids: string[] } {
@@ -80,7 +93,7 @@ export function ungrouped(tree: Tree, ids: readonly string[], where: Where): { o
     if (node.type !== 'group') return [id]
     const parent = tree.parents.get(id) ?? null, list = parent ? now.branches.get(parent)!.children : now.roots, place = list.findIndex((branch) => branch.node.id === id)
     const own = children.flatMap(({ node: child }, i): Op[] => [
-      { op: 'move', id: child.id, parent, index: place + i }, changed(child, moved(where, child.id, parent)),
+      { op: 'move', id: child.id, parent, index: place + i }, alike(changed(child, moved(where, child.id, parent)), child, node),
       // As much of the look of the group as each of them can have.
       ...(node.opacity !== 1 ? [{ op: 'update' as const, id: child.id, props: { opacity: hundredth(child.opacity * node.opacity) } }] : []),
     ])
@@ -118,7 +131,7 @@ export function stretched(tree: Tree, id: string, to: Partial<Box> & { rotation?
   const { node, children } = tree.branches.get(id)!
   if (node.type !== 'group' || !Object.keys(to).length) return []
   const across = (to.w ?? node.w) / (node.w || 1), down = (to.h ?? node.h) / (node.h || 1)
-  return [{ id, props: to }, ...children.flatMap(({ node: child }): Preview[] => {
+  return [{ id, props: to }, ...children.flatMap(({ node: child, saved }): Preview[] => {
     const angle = child.rotation * Math.PI / 180, [cos, sin] = [Math.cos(angle), Math.sin(angle)], size = sizeOf(child, where)
     // Along its own sides, which can be turned.
     const w = size.w * Math.hypot(cos * across, sin * down), h = size.h * Math.hypot(sin * across, cos * down)
@@ -131,7 +144,7 @@ export function stretched(tree: Tree, id: string, to: Partial<Box> & { rotation?
       ...(grows(child.w) && child.w !== 'fill' && { w: next.w }), ...(grows(tall) && tall !== 'fill' && { h: next.h }),
       ...(child.type === 'line' && child.rotation && { rotation: hundredth(Math.atan2(sin * down, cos * across) * 180 / Math.PI) }),
     }
-    return child.type === 'group' ? stretched(tree, child.id, props, where) : [{ id: child.id, props }]
+    return child.type === 'group' ? stretched(tree, child.id, props, where) : [{ id: child.id, props: kept(tree.tokens, saved, props) }]
   })]
 }
 

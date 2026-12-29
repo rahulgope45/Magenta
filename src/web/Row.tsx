@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Writing } from './accents.ts'
-import { fitting, FONTS, SHADOW, typed, type Field } from './fields.ts'
+import { fitting, FONTS, inShort, SHADOW, typed, type Field } from './fields.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import type { Shadow } from './generated/Shadow.ts'
 import { css } from './gradient.ts'
 import { FillEditor, nameOf } from './Gradients.tsx'
 import { Picker } from './Picker.tsx'
-import { resolve, type Styles, type Tokens } from './token.ts'
+import { resolve, SIDES, sidesOf, type Styles, type Tokens } from './token.ts'
 import { isHistory, isUndo, undoTyping } from './typing.ts'
+import type { FrameNode } from './node.ts'
 
 type Save = (value: unknown) => Promise<boolean>
 type Control = {
@@ -82,7 +83,7 @@ export function Typed({ field, label, value, usual, writing, save }: Pick<Contro
 /** What a size can be besides a number. */
 const WORDS: { [kind in Field['kind']]?: string[] } = { size: ['hug', 'fill'], side: ['fill'], content: ['hug'] }
 
-/** A short list next to a field: its tokens, the fonts that come with the app, or hug and fill. */
+/** A short list next to a field: hug and fill, its tokens, or the fonts that come with the app. */
 function Choices({ field, label, value, tokens, save }: Control) {
   if (field.kind === 'font') {
     const chosen = FONTS.find((font) => font === value) ?? ''
@@ -95,13 +96,13 @@ function Choices({ field, label, value, tokens, save }: Control) {
   }
   const fit = fitting(field, tokens), words = WORDS[field.kind] ?? [], size = words.length > 0
   if (!size && !fit.length) return null
-  const chosen = typeof value === 'string' && (size ? words.includes(value) : value.startsWith('$')) ? value : ''
+  const chosen = typeof value === 'string' && (words.includes(value) || value.startsWith('$')) ? value : '', all = fit.length ? [...words, 'token'] : words
   return (
-    <select className="more" aria-label={size ? `${label}: ${words.join(' or ')}` : `${label}: token`} title={!size ? 'Tokens' : words.join(' or ').replace(/^./, (first) => first.toUpperCase())} value={chosen}
+    <select className="more" aria-label={`${label}: ${all.join(' or ')}`} title={!size ? 'Tokens' : all.join(' or ').replace(/^./, (first) => first.toUpperCase())} value={chosen}
       onChange={(e) => void save(e.currentTarget.value || resolve(tokens, chosen))}>
-      {(!size || !chosen) && <option value="">{size ? 'Fixed' : 'No token'}</option>}
-      {size ? words.map((word) => <option key={word}>{word}</option>)
-        : fit.map(([name, held]) => <option key={name} value={name}>{`${name}  ${held}`}</option>)}
+      {!words.includes(chosen) && <option value="">{size ? 'Fixed' : 'No token'}</option>}
+      {words.map((word) => <option key={word}>{word}</option>)}
+      {fit.map(([name, held]) => <option key={name} value={name}>{`${name}  ${held}`}</option>)}
     </select>
   )
 }
@@ -126,11 +127,40 @@ function Shadows({ value, tokens, styles, save, show }: Control) {
   )
 }
 
+/** One field for all of it, such as `96 48`, and one for each side when that is open. */
+function PaddingRows({ children, ...control }: Control & { children?: ReactNode }) {
+  const { field, label, value, tokens, styles, save, show } = control, padding = value as FrameNode['padding'], sides = sidesOf(padding)
+  const [open, setOpen] = useState(false), rows = useId()
+  const plain = typeof padding === 'object' ? inShort(padding) : padding
+  return (
+    <>
+      <div className="field">
+        <span aria-hidden="true" title={field.label}>{field.label}</span>
+        <Typed {...control} value={plain} />
+        <Choices {...control} field={{ kind: 'measure', label: field.label }} value={plain} />
+        <button aria-label={`${label}: each side`} title="Each side" aria-expanded={open} aria-controls={open ? rows : undefined} onClick={() => setOpen(!open)}>
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M5 2.5h6M5 13.5h6M2.5 5v6M13.5 5v6" /></svg>
+        </button>
+        {children}
+      </div>
+      {open && (
+        <div id={rows} role="group" aria-label={`${label} of each side`} className="sides">
+          {SIDES.map((side) => {
+            const put = (next: unknown) => ({ ...sides, [side]: next ?? 0 }), name = side.replace(/^./, (first) => first.toUpperCase())
+            return <Row key={side} field={{ kind: 'measure', label: name }} label={`${label} ${side}`} value={sides[side]} tokens={tokens} styles={styles} save={(next) => save(put(next))} show={(next) => show(next === null ? null : put(next))} />
+          })}
+        </div>
+      )}
+    </>
+  )
+}
+
 /** One property: its name, what it is edited with, and `children` after that. */
 export function Row({ children, open: first = false, ...control }: Control & { children?: ReactNode; open?: boolean }) {
   const { field, label, value, save, show, tokens } = control
   const [open, setOpen] = useState(first), picker = useId(), swatch = useRef<HTMLButtonElement>(null)
   if (field.kind === 'shadows') return <Shadows {...control} />
+  if (field.kind === 'padding') return <PaddingRows {...control}>{children}</PaddingRows>
   // The color itself, also when the value is a token. Choosing another one replaces the token.
   const paint = field.kind === 'color' || field.kind === 'fill' ? String(css(tokens, value as Fill | undefined) ?? '') : null
   const gradient = paint !== null && typeof value === 'object'
@@ -145,6 +175,12 @@ export function Row({ children, open: first = false, ...control }: Control & { c
           {typeof value === 'object' && <option value="shape">to a shape</option>}
         </select>
       )
+        : field.kind === 'free' ? (
+          <select aria-label={label} title="Freely: X and Y place it in the frame, and the others close up" value={String(value)} onChange={(e) => void save(e.currentTarget.value === 'true')}>
+            <option value="false">in the layout</option>
+            <option value="true">freely</option>
+          </select>
+        )
         : field.kind === 'yes' ? (
           <select aria-label={label} value={String(value ?? '')} onChange={(e) => void save(e.currentTarget.value ? e.currentTarget.value === 'true' : null)}>
             {control.usual !== undefined && <option value="">like the rest</option>}

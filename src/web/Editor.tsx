@@ -8,11 +8,9 @@ import { closeDesign, edit, redo, select, undo, type Shown } from './design.ts'
 import type { Point } from './drag.ts'
 import { beside, frame, freeId, isPen, next as another, toolFor, type New, type Tool } from './draw.ts'
 import type { Accent } from './generated/Accent.ts'
-import type { Node } from './generated/Node.ts'
-import type { GroupNode } from './generated/GroupNode.ts'
 import type { Move } from './generated/Move.ts'
 import type { Op } from './generated/Op.ts'
-import { affects, bounds, fitted, grouped, snug, stretched, ungrouped } from './group.ts'
+import { affects, bounds, fitted, grouped, snug, stretched, unbound, ungrouped } from './group.ts'
 import { LOOKS, type Look, type Pen } from './pen.ts'
 import { PHOTOS, usePhotos } from './photos.ts'
 import { photoOps } from './picture.ts'
@@ -29,6 +27,7 @@ import { anchor, scaled } from './scale.ts'
 import { outermost, toggled } from './several.ts'
 import { applied, ids as taken, overlay, withNew, type Preview, type Tree } from './tree.ts'
 import { zoomFor, type Zoom } from './zoom.ts'
+import type { GroupNode, Node } from './node.ts'
 
 /** Does an action, and shows why if it fails. Says whether it worked. */
 export type Run = (action: Promise<unknown>) => Promise<boolean>
@@ -159,7 +158,9 @@ export function Editor({ design, revision, run, left }: Props) {
       const typed = written.current?.node === node ? written.current.field.accents(props.text) : null
       accents.accents = typed ?? moved(node.text, props.text, node.accents)
     }
-    const changed = Object.entries({ ...accents, ...props })
+    // Out of its row or column, a layer stays where it is and as large as it is.
+    const own = props.free === true && node && !node.free && view.current ? unbound(saved.current, id, view.current.where) : {}
+    const changed = Object.entries({ ...own, ...accents, ...props })
     if (!changed.length) { setPending(null); return true }
     const { w, h } = props
     if (node?.type === 'group' && [w, h].some((side) => typeof side === 'number' && side > 0)) {

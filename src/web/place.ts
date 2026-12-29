@@ -1,9 +1,9 @@
 import { pieces } from './accents.ts'
 import type { Box } from './drag.ts'
-import type { VectorNode } from './generated/VectorNode.ts'
 import type { Placed, Run } from './svg.ts'
 import { resolve } from './token.ts'
 import type { Branch, Sides, Tree } from './tree.ts'
+import type { VectorNode } from './node.ts'
 
 /** Where each layer is in the one around it, and each line of text, for a file. It takes the turns out of the page for a moment, because only an upright box can be measured. */
 export function place(tree: Tree, world: HTMLElement): Record<string, Placed> {

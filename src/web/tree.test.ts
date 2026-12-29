@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import type { Node } from './generated/Node.ts'
 import type { Op } from './generated/Op.ts'
-import { alone, applied, beyond, blends, grow, ids, isSlow, overlay, turn, withNew, type Tree } from './tree.ts'
+import { alone, applied, beyond, blends, grow, ids, isSlow, layoutAround, layoutOf, overlay, placeAmong, turn, withNew, type Tree } from './tree.ts'
+import type { Node } from './node.ts'
 
 const frame = (id: string, children: string[], props = {}) => ({ id, name: id, type: 'frame', children, ...props })
 const make = (props: object = {}, tokens = { brand: '#D6006C' }, textStyles = { body: { font: 'Inter', size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, italic: false } }) => ({
-  version: 10, name: 'T', tokens, textStyles, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a', 'b'] }],
+  version: 11, name: 'T', tokens, textStyles, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a', 'b'] }],
   nodes: { a: frame('a', ['a1', 'a2']), a1: frame('a1', []), a2: frame('a2', [], props), b: frame('b', []) },
 }) as unknown as Doc
 
@@ -127,7 +127,7 @@ test('knows how the design will be after operations, as Rust does them', () => {
   assert.deepEqual(applied(tree, []).branches.get('a')!.node, at(tree, a).node)
 })
 test('a property that is cleared gets the default of Rust, and one that has none goes away', () => {
-  const tree = grow({ version: 10, name: 'T', tokens: {}, textStyles: { body: { font: 'Lora', size: 40, weight: 600 } }, pages: [{ id: 'canvas', name: 'Page 1', roots: ['s', 't'] }], nodes: { s: { id: 's', name: 's', type: 'shape', x: 5, w: 20, strokeWidth: 9, stroke: '#000000' }, t: { id: 't', name: 't', type: 'text', text: 'Hi', w: 40, style: 'body' } } } as unknown as Doc)
+  const tree = grow({ version: 11, name: 'T', tokens: {}, textStyles: { body: { font: 'Lora', size: 40, weight: 600 } }, pages: [{ id: 'canvas', name: 'Page 1', roots: ['s', 't'] }], nodes: { s: { id: 's', name: 's', type: 'shape', x: 5, w: 20, strokeWidth: 9, stroke: '#000000' }, t: { id: 't', name: 't', type: 'text', text: 'Hi', w: 40, style: 'body' } } } as unknown as Doc)
   const after = applied(tree, [{ op: 'update', id: 's', props: { x: null, w: null, strokeWidth: null, stroke: null, name: null } }, { op: 'update', id: 't', props: { w: null, style: null, text: null } }])
   const s = after.branches.get('s')!.node as unknown as Record<string, unknown>, t = after.branches.get('t')!.node as unknown as Record<string, unknown>
   assert.deepEqual([s.x, s.w, s.strokeWidth, 'stroke' in s, s.name], [0, 100, 1, false, 's'])
@@ -141,7 +141,7 @@ test('a new layer has the defaults for what it does not say', () => {
   assert.deepEqual([after.x, after.w, after.layout, after.shadows], [0, 30, 'none', []])
 })
 test('a layer that is exported alone keeps its size, but not its place or anything around it', () => {
-  const tree = grow({ version: 10, name: 'T', tokens: { c: '#000000' }, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page'] }], nodes: { page: frame('page', ['row'], { opacity: 0.5, rotation: 10 }), row: frame('row', ['a'], { x: 10.4, y: 3, w: 'fill', h: 'hug', rotation: 5 }), a: frame('a', []) } } as unknown as Doc)
+  const tree = grow({ version: 11, name: 'T', tokens: { c: '#000000' }, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page'] }], nodes: { page: frame('page', ['row'], { opacity: 0.5, rotation: 10 }), row: frame('row', ['a'], { x: 10.4, y: 3, w: 'fill', h: 'hug', rotation: 5 }), a: frame('a', []) } } as unknown as Doc)
   const one = alone(tree, 'row', { w: 320.5, h: 40 }), { node, children } = one.roots[0]!
   assert.deepEqual([one.roots.length, node.w, (node as { h: unknown }).h, node.rotation, children.length], [1, 320.5, 'hug', 5, 1])
   // A box that is not on a whole pixel would have an edge that can be seen through.
@@ -150,14 +150,14 @@ test('a layer that is exported alone keeps its size, but not its place or anythi
 })
 test('knows how far a layer paints beyond each side of its box', () => {
   const shadow = { x: -2, y: 4, blur: 16, spread: 1, color: '#000000' }
-  const tree = grow({ version: 10, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a', 'l', 'plain', 't'] }], nodes: { a: frame('a', [], { blur: 9, shadows: [shadow, { ...shadow, x: 30, blur: 0, spread: -50 }] }), l: { id: 'l', type: 'line', strokeWidth: 2, end: 'arrow' }, plain: { id: 'plain', type: 'line', strokeWidth: 2, start: 'none', end: 'none' }, t: { id: 't', type: 'text' } } } as unknown as Doc)
+  const tree = grow({ version: 11, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['a', 'l', 'plain', 't'] }], nodes: { a: frame('a', [], { blur: 9, shadows: [shadow, { ...shadow, x: 30, blur: 0, spread: -50 }] }), l: { id: 'l', type: 'line', strokeWidth: 2, end: 'arrow' }, plain: { id: 'plain', type: 'line', strokeWidth: 2, start: 'none', end: 'none' }, t: { id: 't', type: 'text' } } } as unknown as Doc)
   // An arrow on a line of 2 is 10 high, and a line without one has nothing outside it. Rust counts the blur itself.
   assert.deepEqual(['a', 'l', 'plain', 't'].map((id) => beyond(tree, id)), [[19, 13, 15, 21], [0, 4, 0, 4], [0, 0, 0, 0], [0, 0, 0, 0]])
   // What the window has seen of the letters or the lines of it.
   assert.deepEqual(beyond(tree, 't', { ink: [0, 1, 2, 3] }), [0, 1, 2, 3])
 })
 test('how far a layer paints beyond its box turns with it and with the frames around it', () => {
-  const tree = grow({ version: 10, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page'] }], nodes: { page: frame('page', ['a'], { rotation: 45 }), a: frame('a', [], { rotation: 45, shadows: [{ x: 20, y: 5, blur: 0, spread: 0, color: '#000000' }] }) } } as unknown as Doc)
+  const tree = grow({ version: 11, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['page'] }], nodes: { page: frame('page', ['a'], { rotation: 45 }), a: frame('a', [], { rotation: 45, shadows: [{ x: 20, y: 5, blur: 0, spread: 0, color: '#000000' }] }) } } as unknown as Doc)
   // A quarter turn: what was on the right is below now.
   assert.deepEqual(beyond(tree, 'a').map(Math.round), [5, 0, 0, 20])
   assert.deepEqual(beyond(tree, 'a', { angle: 0 }), [0, 0, 20, 5])
@@ -183,4 +183,39 @@ test('a layer that goes to another page is no longer in the tree', () => {
 })
 test('a new layer that is saved already on another page is not drawn on this one', () => {
   assert.equal(withNew(grow(two), [{ id: 'b', props: { name: 'B' }, place: { parent: null } }]).roots.length, 1)
+})
+test('no layout decides where a free layer is, but it is still in that row', () => {
+  const doc = make({ free: true })
+  Object.assign(doc.nodes.a!, { layout: 'row' })
+  const tree = grow(doc)
+  assert.deepEqual(['a1', 'a2', 'b'].map((id) => layoutAround(tree, id)), ['row', 'none', 'none'])
+  assert.deepEqual(['a1', 'a2', 'b'].map((id) => layoutOf(tree, id)), ['row', 'row', 'none'])
+})
+test('a place in a row does not count the free layers', () => {
+  const list = [true, false, true, false, true].map((free, i) => ({ id: `${i}`, free })) as unknown as Node[]
+  assert.deepEqual([0, 1, 2].map((place) => placeAmong(list, place)), [1, 3, 4], 'the last one goes under the free layer on top')
+  assert.deepEqual([placeAmong([], 0), placeAmong(list.slice(0, 1), 0)], [0, 1], 'a background stays at the back')
+})
+const spaced = (margin = 48, more: object = {}) => grow(make({ x: '$margin', y: 5, w: '$margin', ...more }, { margin } as never))
+const boxOf = (tree: Tree, id = 'a2') => { const { node, saved } = tree.branches.get(id)! as unknown as Record<'node' | 'saved', Record<string, unknown>>; return [node.x, node.w, saved.x, saved.w] }
+test('tokens of a place and a size are numbers in the tree, which also keeps what was saved', () => {
+  assert.deepEqual(boxOf(spaced()), [48, 48, '$margin', '$margin'])
+  const plain = grow(make()).branches.get('a1')!
+  assert.equal(plain.node, plain.saved, 'nothing is copied without a token')
+})
+test('another value of a token moves the layers that use it, and no others', () => {
+  const first = spaced(), same = grow(make({ x: '$margin', y: 5, w: '$margin' }, { margin: 48 } as never), first), second = grow(make({ x: '$margin', y: 5, w: '$margin' }, { margin: 64 } as never), first)
+  assert.equal(same.roots, first.roots)
+  assert.deepEqual(boxOf(second), [64, 64, '$margin', '$margin'])
+  assert.notEqual(second.branches.get('a'), first.branches.get('a'), 'the frame around it is drawn again')
+  assert.equal(second.branches.get('a1'), first.branches.get('a1'))
+})
+test('a change that is not saved yet can use a token, or take one away', () => {
+  assert.deepEqual(boxOf(overlay(spaced(), { id: 'a2', props: { x: 7 } })), [7, 48, 7, '$margin'])
+  assert.deepEqual(boxOf(overlay(spaced(48, { x: 1 }), { id: 'a2', props: { x: '$margin' } })), [48, 48, '$margin', '$margin'])
+  assert.deepEqual(boxOf(overlay(spaced(), { id: 'c', props: { x: '$margin', w: 3 }, place: { parent: 'a' } }), 'c'), [48, 3, '$margin', 3])
+})
+test('after an operation the other sides keep their tokens', () => {
+  assert.deepEqual(boxOf(applied(spaced(), [{ op: 'update', id: 'a2', props: { x: 7 } }])), [7, 48, 7, '$margin'])
+  assert.deepEqual(boxOf(applied(spaced(48, { x: 1 }), [{ op: 'update', id: 'a2', props: { x: '$margin' } }])), [48, 48, '$margin', '$margin'])
 })

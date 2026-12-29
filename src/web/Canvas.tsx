@@ -3,13 +3,11 @@ import { flushSync } from 'react-dom'
 import type { Writing } from './accents.ts'
 import { CropBar } from './CropBar.tsx'
 import { around, between, dropIndex, dropLine, far, moved, resized, tips, together, turned, type Box, type Handle, type Point } from './drag.ts'
-import { dropped, taker, under as frameOf, type Goal } from './drop.ts'
+import { dropped, holder, taker, under as frameOf, type Goal } from './drop.ts'
 import { draw, freeId, isPen, picks, text as blank, UNSAVED, words, type Drawable, type New, type Pen, type Place, type Tool } from './draw.ts'
 import type { Change, ChangeAll, Create, Save } from './Editor.tsx'
 import type { Gradient } from './generated/Gradient.ts'
-import type { GroupNode } from './generated/GroupNode.ts'
 import type { Layout } from './generated/Layout.ts'
-import type { Node } from './generated/Node.ts'
 import type { Move } from './generated/Move.ts'
 import type { Picture } from './generated/Picture.ts'
 import { aim, css, ends } from './gradient.ts'
@@ -18,14 +16,15 @@ import { Editing, NodeView, type TextEdit } from './NodeView.tsx'
 import { boxOf } from './measure.ts'
 import { drawRuler, RULER, screenAround } from './ruler.ts'
 import { alike, anchor, factor, scaled } from './scale.ts'
-import { gathered, isEmpty, joined, outermost, toggled, touched } from './several.ts'
+import { gatheredInLine, isEmpty, joined, outermost, toggled, touched } from './several.ts'
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
 import { drawn, LOOKS, usable, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
 import { panned, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
-import { ids as taken, inOrder, isSlow, layoutAround, overlay, turn, type Preview, type Tree } from './tree.ts'
+import { ids as taken, inOrder, isSlow, layoutAround, overlay, placeAmong, turn, type Preview, type Tree } from './tree.ts'
 import { fitting, next as nextSize, TOOLS, zoomedTo, type Lens, type Zoom } from './zoom.ts'
+import { kept, type GroupNode, type Node, type Saved } from './node.ts'
 
 const START: Lens = { x: 48, y: 48, zoom: 1 }
 /** How long after its last move the canvas counts as still, in milliseconds. */
@@ -64,7 +63,7 @@ type Press = {
   view: Lens
   /** The layer under the pointer, which a click selects. */
   under: string | null
-  drag: { id: string; parent: string | null; layout: Layout; box: Box; handle: Handle | null; end: End | null; /** Where it was turned to, when that is what is dragged. */ turned: number | null; /** The picture in it, when that is. */ crop: Picture | null; /** The end of a line that is dragged. */ tip: -1 | 1 | null; /** How it was turned before. */ angle: number; /** The design as it was with a box that fits, when a group is resized or turned. */ fitting: Tree | null } | null
+  drag: { id: string; parent: string | null; layout: Layout; box: Box; /** The layer as it was saved. */ saved: Saved; handle: Handle | null; end: End | null; /** Where it was turned to, when that is what is dragged. */ turned: number | null; /** The picture in it, when that is. */ crop: Picture | null; /** The end of a line that is dragged. */ tip: -1 | 1 | null; /** How it was turned before. */ angle: number; /** The design as it was with a box that fits, when a group is resized or turned. */ fitting: Tree | null } | null
   /** Several layers that are dragged: all that are selected, and those that move, which are either in one row or column or where they can be anywhere. */
   several: { all: string[]; /** The one that was pressed. */ main: string; flow: { parent: string; layout: 'row' | 'column'; ids: string[] } | null; free: { id: string; parent: string | null; x: number; y: number }[] } | null
   /** Where the layers that move were when the drag began, on the canvas. Null for a drag that changes something else. */
@@ -288,12 +287,12 @@ export function Canvas(props: Props) {
   const slot = (parent: string, layout: 'row' | 'column', at: Point, without: readonly string[] = []) => {
     const { shown } = now.current, outside = turn(shown, parent)
     // As if the frame was upright, because then a row goes to the right and a column down.
-    const siblings = shown.branches.get(parent)!.children.filter(({ node }) => !without.includes(node.id)).map(({ node }) => {
+    const rest = shown.branches.get(parent)!.children.map(({ node }) => node).filter(({ id }) => !without.includes(id)), siblings = rest.filter(({ free }) => !free).map((node) => {
       const { w, h, ...from } = upright(element(node.id)!, node.id), { x, y } = around(middle({ ...from, w, h }), ZERO, -outside)
       return { x: x - w / 2, y: y - h / 2, w, h }
     })
     const index = dropIndex(siblings, around(at, ZERO, -outside), layout), line = dropLine(siblings, index, layout), back = around(middle(line), ZERO, outside)
-    return { index, line: { ...line, x: back.x - line.w / 2, y: back.y - line.h / 2 }, outside }
+    return { index: placeAmong(rest, index), /** The same, counting only those in the layout. */ among: index, line: { ...line, x: back.x - line.w / 2, y: back.y - line.h / 2 }, outside }
   }
   /** The nearest frame around a layer, or that layer itself. */
   const frameAt = (id: string | null): string | null => (!id || now.current.shown.branches.get(id)?.node.type === 'frame' ? id : frameAt(now.current.shown.parents.get(id) ?? null))
@@ -324,8 +323,8 @@ export function Canvas(props: Props) {
     if (!id) return { parent: shown.page, x, y, room: null }
     const el = upright(element(id)!, id), parent = shown.branches.get(id)!.node as Extract<Node, { type: 'frame' }>
     // Only a row or column keeps its padding free. One that hugs grows with the photo.
-    const padding = parent.layout === 'none' ? 0 : 2 * parseFloat(getComputedStyle(element(id)!).paddingLeft)
-    const room = { w: parent.w === 'hug' ? null : el.w / v.zoom - padding, h: parent.h === 'hug' ? null : el.h / v.zoom - padding }
+    const css = getComputedStyle(element(id)!), kept = (...sides: string[]) => (parent.layout === 'none' ? 0 : sides.reduce((all, side) => all + parseFloat(side), 0))
+    const room = { w: parent.w === 'hug' ? null : el.w / v.zoom - kept(css.paddingLeft, css.paddingRight), h: parent.h === 'hug' ? null : el.h / v.zoom - kept(css.paddingTop, css.paddingBottom) }
     return { ...place, x, y, room }
   }
   /** What is drawn so far. */
@@ -344,7 +343,7 @@ export function Canvas(props: Props) {
   /** What changes in a group with these properties, whose box was `box`. */
   const stretch = (fitting: Tree, id: string, box: Box, props: Partial<Box> & { rotation?: number }) => (Object.keys(props).length ? stretched(fitting, id, { ...box, ...props }, sizes.current) : [])
   /** What a drag has changed so far: a place in a row or column, or properties. */
-  const result = (p: Press, { id, parent, layout, box, handle, end, turned: start, crop, tip, fitting }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
+  const result = (p: Press, { id, parent, layout, box, saved, handle, end, turned: start, crop, tip, fitting }: NonNullable<Press['drag']>, drawn?: { w: number; h: number }) => {
     const { shown } = now.current, { node } = shown.branches.get(id)!
     if (end) {
       const whole = upright(element(id)!, id), at = area(node, whole), to = around(p.at, middle(whole), -whole.angle)
@@ -357,7 +356,7 @@ export function Canvas(props: Props) {
     if (tip) {
       const outside = parent ? turn(shown, parent) : 0, [left, right] = tips(box, node.type === 'line' ? p.drag!.angle : 0), by = around(went(p), ZERO, -outside)
       const [stays, goes] = tip === 1 ? [left, right] : [right, left]
-      return { props: between(stays, { x: Math.round(goes.x + by.x), y: Math.round(goes.y + by.y) }, box.h, tip, p.even) }
+      return { props: kept(shown.tokens, saved, between(stays, { x: Math.round(goes.x + by.x), y: Math.round(goes.y + by.y) }, box.h, tip, p.even)) }
     }
     if (start !== null) {
       const { x, y } = canvas.current!.getBoundingClientRect(), v = view.current, went = distance(p)
@@ -368,13 +367,13 @@ export function Canvas(props: Props) {
     }
     // What the frame decides stays where it is: there, a turned layer does not hold on to its other corner.
     if (handle) {
-      const props = resized(box, around(went(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn)
+      const props = kept(shown.tokens, saved, resized(box, around(went(p), ZERO, -turn(shown, id)), handle, layout === 'none' ? node.rotation : 0, drawn))
       return { props, all: fitting ? stretch(fitting, id, box, props) : undefined }
     }
     const outside = parent ? turn(shown, parent) : 0
     if (layout === 'none' || !parent) return { props: moved(box, around(went(p), ZERO, -outside)) }
     const found = slot(parent, layout, p.at, [id])
-    return { ...found, moves: gathered(parent, shown.branches.get(parent)!.children.map(({ node }) => node.id), [id], found.index) }
+    return { ...found, moves: gatheredInLine(parent, shown.branches.get(parent)!.children.map(({ node }) => node), [id], found.among) }
   }
   /** The layers as large as they are by now. */
   const grown = (p: Press, { tree, ids, where, box, handle }: NonNullable<Press['scale']>): Preview[] =>
@@ -403,10 +402,12 @@ export function Canvas(props: Props) {
     if (parent === home) return p.copy ? spotIn(p, shown.parents.get(p.several?.main ?? ids[0]!) ?? null, []) : null
     return spotIn(p, parent, p.copy ? [] : ids)
   }
+  /** Whether all that is dragged is free, so that no row or column decides where it goes. */
+  const loose = (p: Press): boolean => { const ids = p.several?.all ?? (p.drag ? [p.drag.id] : []); return ids.length > 0 && ids.every((id) => now.current.shown.branches.get(id)?.node.free) }
   /** The place in a frame or on the canvas for what is dragged, not counting these layers. */
   const spotIn = (p: Press, parent: string | null, without: readonly string[]): Goal & { line: ReturnType<typeof slot> | null } => {
     const { shown } = now.current, node = parent ? shown.branches.get(parent)!.node : null
-    const layout = node?.type === 'frame' ? node.layout : 'none'
+    const layout = node?.type === 'frame' && !loose(p) ? node.layout : 'none'
     if (!parent || layout === 'none') return { parent, line: null }
     const line = slot(parent, layout, p.at, without)
     return { parent, index: line.index, line }
@@ -416,7 +417,7 @@ export function Canvas(props: Props) {
     const key = `${parent ?? ''} ${without.length}`
     if (p.there?.key === key) return p.there.sticks
     const { shown } = now.current, { node, children } = parent ? shown.branches.get(parent)! : { node: null, children: shown.roots }
-    const frame = parent && node!.type === 'group' ? frameOf(shown, parent) : parent, flows = node?.type === 'frame' && node.layout !== 'none', all = elements()
+    const frame = parent && node!.type === 'group' ? frameOf(shown, parent) : parent, flows = node?.type === 'frame' && node.layout !== 'none' && !loose(p), all = elements()
     const ids = flows ? [] : [...(frame ? [frame] : []), ...children.map(({ node }) => node.id).filter((id) => !without.includes(id))]
     p.there = { key, sticks: sticks(ids.flatMap((id) => (all.has(id) ? [onCanvas(boxOf(all.get(id)!))] : []))) }
     return p.there.sticks
@@ -498,7 +499,7 @@ export function Canvas(props: Props) {
       return { props: free.map(({ id }, i) => ({ id, props: went[i]! })).filter(({ props }) => Object.keys(props).length) }
     }
     const { parent, layout, ids } = flow, found = slot(parent, layout, p.at, ids)
-    return { ...found, moves: gathered(parent, shown.branches.get(parent)!.children.map(({ node }) => node.id), ids, found.index) }
+    return { ...found, moves: gatheredInLine(parent, shown.branches.get(parent)!.children.map(({ node }) => node), ids, found.among) }
   }
   /** What the box selects that is drawn, and where it is in the window. */
   const swept = (p: Press, before: readonly string[]) => {
@@ -667,7 +668,7 @@ export function Canvas(props: Props) {
       return canvas.current!.setPointerCapture(e.pointerId)
     }
     if (!picks(tool)) {
-      const frame = frameAt(under), { place, at } = placeAt(frame, start.from)
+      const frame = holder(shown, under), { place, at } = placeAt(frame, start.from)
       press.current = { ...start,
         fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0, dots: isPen(tool) ? [dotOf(e)] : [], look: now.current.look },
         // There a press draws at once.
@@ -687,7 +688,7 @@ export function Canvas(props: Props) {
         const parent = tree.parents.get(main) ?? null, layout = layoutAround(tree, main)
         press.current = { ...start, several: {
           all, main,
-          flow: parent && layout !== 'none' ? { parent, layout, ids: all.filter((id) => tree.parents.get(id) === parent) } : null,
+          flow: parent && layout !== 'none' ? { parent, layout, ids: all.filter((id) => tree.parents.get(id) === parent && layoutAround(tree, id) !== 'none') } : null,
           free: all.filter((id) => layoutAround(tree, id) === 'none').map((id) => { const { x, y } = shown.branches.get(id)!.node; return { id, parent: tree.parents.get(id) ?? null, x, y } }),
         } }
         return canvas.current!.setPointerCapture(e.pointerId)
@@ -715,7 +716,7 @@ export function Canvas(props: Props) {
         w: typeof node.w === 'number' ? node.w : Math.round(r.w / zoom * 100) / 100,
         h: 'h' in node && typeof node.h === 'number' ? node.h : Math.round(r.h / zoom * 100) / 100,
       }
-      dragged = { id, parent: tree.parents.get(id) ?? null, layout: layoutAround(tree, id), box, handle: grip ? { x, y } as Handle : null,
+      dragged = { id, parent: tree.parents.get(id) ?? null, layout: layoutAround(tree, id), box, saved: shown.branches.get(id)!.saved, handle: grip ? { x, y } as Handle : null,
         end: which && painted ? { which: Number(which) as 0 | 1, painted, fill: gradientOf(node, painted)! } : null, turned: turning ? node.rotation : null, crop, tip: tip ? Number(tip) as -1 | 1 : null, angle: node.rotation, fitting: turning && base === shown ? null : base }
     }
     press.current = { ...start, under: held ? selected : under, drag: dragged, more: e.shiftKey && !held }
