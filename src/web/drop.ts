@@ -18,6 +18,12 @@ const isBackground = (tree: Tree, id: string): boolean => {
   return node.type === 'frame' && node.w === 'fill' && node.h === 'fill' && !children.length && !!tree.parents.get(id) && layoutAround(tree, id) === 'none'
 }
 
+/** The frame for what is drawn over this layer. Not a background, which would hold something then and be none any more. */
+export function holder(tree: Tree, id: string | null): string | null {
+  const holds = !id || (tree.branches.get(id)?.node.type === 'frame' && !isBackground(tree, id))
+  return holds ? id : holder(tree, tree.parents.get(id) ?? null)
+}
+
 /**
  * The frame that takes layers that are dragged to `id`, which is what is under the pointer. It has to be larger than each
  * of them, or a page would go into the one next to it, and a card into a button. `home` is the frame that they are in,

@@ -1,6 +1,7 @@
 import type { Box } from './drag.ts'
 import type { Move } from './generated/Move.ts'
 import { around } from './layers.ts'
+import type { Node } from './node.ts'
 import type { Tree } from './tree.ts'
 
 /** The selection with more layers in it. One that is in another of them, or around it, goes out for the later one. */
@@ -55,4 +56,17 @@ export function gathered(parent: string, list: readonly string[], dragged: reado
     now.splice(at, 0, id)
     return [{ id, parent, index: at }]
   })
+}
+
+/**
+ * The same for a place that is counted among those in the layout. The free layers next to it stay on the side of the
+ * dragged ones that they were on, so that a badge stays over its card. The same order is no move.
+ */
+export function gatheredInLine(parent: string, list: readonly Node[], dragged: readonly string[], place: number): (Move & { index: number })[] {
+  const all = new Set(dragged), rest = list.filter(({ id }) => !all.has(id)), order = (nodes: readonly Node[]) => nodes.flatMap(({ id, free }) => (free ? [] : [id]))
+  const now = order(list), next = order(rest).toSpliced(place, 0, ...now.filter((id) => all.has(id)))
+  if (next.every((id, i) => id === now[i])) return []
+  const spots = rest.flatMap(({ free }, i) => (free ? [] : [i])), from = place ? spots[place - 1]! + 1 : 0
+  const before = new Set(list.slice(0, list.findIndex(({ id }) => all.has(id)))), under = rest.slice(from, spots[place] ?? rest.length).filter((node) => before.has(node)).length
+  return gathered(parent, list.map(({ id }) => id), dragged, from + under)
 }

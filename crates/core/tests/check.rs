@@ -647,6 +647,32 @@ fn a_free_drawing_in_a_row_may_be_cut_off_too() {
     assert_eq!(cut(false).len(), 1);
 }
 
+/// In a group, the free of a layer does nothing. Its group is what the row has.
+#[test]
+fn in_a_group_it_counts_whether_the_group_is_free() {
+    let cut = |group: bool, card: bool| {
+        let ops = vec![
+            frame(
+                "page",
+                None,
+                json!({ "layout": "row", "clip": true, "fill": "#FFFFFF" }),
+            ),
+            node(
+                "group",
+                "outer",
+                Some("page"),
+                json!({ "free": group, "w": 200, "h": 100 }),
+            ),
+            node("group", "inner", Some("outer"), json!({ "w": 200, "h": 100 })),
+            frame("card", Some("inner"), json!({ "fill": "#FF0000", "free": card })),
+        ];
+        let at = [300, 100, 200, 100];
+        let boxes = json!({ "page": [0, 0, 400, 300], "outer": at, "inner": at, "card": at });
+        found_in(ops, boxes, json!({})).len()
+    };
+    assert_eq!([cut(true, false), cut(false, true)], [0, 1]);
+}
+
 /// A radius of 8 says nothing about a gap of 8.
 #[test]
 fn a_token_is_only_named_for_what_it_is_used_for() {

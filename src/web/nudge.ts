@@ -1,7 +1,7 @@
 import { together, type Point } from './drag.ts'
 import type { Move } from './generated/Move.ts'
-import { gathered, outermost } from './several.ts'
-import { layoutAround, placeAmong, turn, type Preview, type Tree } from './tree.ts'
+import { gatheredInLine, outermost } from './several.ts'
+import { layoutAround, turn, type Preview, type Tree } from './tree.ts'
 
 const KEYS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
 /** How far a key goes with Shift. */
@@ -38,5 +38,5 @@ export function stepped(tree: Tree, ids: readonly string[], { x, y }: Point): Mo
   // The place is counted without them, from the one that goes first.
   const edge = step > 0 ? list.findLastIndex((id) => dragged.has(id)) : list.findIndex((id) => dragged.has(id))
   const place = list.slice(0, edge).filter((id) => !dragged.has(id)).length + step
-  return place < 0 || place > list.length - all.length ? [] : gathered(parent, nodes.map(({ id }) => id), all, placeAmong(nodes.filter(({ id }) => !dragged.has(id)), place))
+  return place < 0 || place > list.length - all.length ? [] : gatheredInLine(parent, nodes, all, place)
 }

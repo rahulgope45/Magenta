@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dropped, taker, under } from './drop.ts'
+import { dropped, holder, taker, under } from './drop.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Op } from './generated/Op.ts'
 import type { Where } from './group.ts'
@@ -95,4 +95,9 @@ test('what is dropped on a background goes into the frame that has it', () => {
   assert.equal(on(photo({ w: 50 })), 'photo', 'a card that is smaller')
   assert.equal(on(photo({ free: false })), 'photo', 'one that shares the room with others')
   assert.equal(on(photo({}, ['in'])), 'photo', 'one that holds something already')
+})
+test('what is drawn on a background goes into the frame that has it', () => {
+  const photo = (id: string) => frame(id, [], { w: 'fill', h: 'fill', free: true })
+  const tree = grow(doc(['hero', 'page'], frame('hero', ['photo', 'title', 'card'], { layout: 'column' }), photo('photo'), node('title'), frame('card', []), frame('page', [])))
+  assert.deepEqual(['photo', 'title', 'card', 'hero', 'page', null].map((id) => holder(tree, id)), ['hero', 'hero', 'card', 'hero', 'page', null])
 })

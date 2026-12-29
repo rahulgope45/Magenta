@@ -166,3 +166,32 @@ test('a copy keeps the tokens of its size, and those of its place where that is 
   assert.deepEqual(first(paste(card, { to: none({}), design: 'Brand' }).ops), [20, 30, 20])
   assert.deepEqual(first(paste(card, { to: none({ pad: 5 }), design: 'Brand' }).ops), [20, 30, '$pad'])
 })
+test('a free layer that was cut out of a row comes back exactly to where it was', () => {
+  const hero = (children: string[]) => {
+    const doc = make(), row = doc.nodes.row as unknown as { children: string[] }
+    row.children = children
+    Object.assign(doc.nodes, { photo: frame('photo', [], { free: true }), shade: frame('shade', [], { free: true }) })
+    return grow(doc)
+  }
+  const tree = hero(['photo', 'shade', 'r1', 'r-2'])
+  const back = (...ids: string[]) => {
+    const left = applied(tree, ids.map((id) => ({ op: 'delete', id }))), cut = { ...left, taken: new Set([...left.taken].filter((id) => !ids.includes(id))) }
+    const { ops } = paste(clipOf(tree, ids, on(tree), 'Shop'), { to: cut })
+    return [places(ops).map(([id, , , x, y]) => [id, x, y]), applied(cut, ops).branches.get('row')!.children.map(({ node }) => node.id)]
+  }
+  assert.deepEqual(back('photo'), [[['photo', 0, 0]], ['photo', 'shade', 'r1', 'r-2']], 'under the others, and not moved because they are at 0 too')
+  assert.deepEqual(back('shade', 'r1')[1], ['photo', 'shade', 'r1', 'r-2'])
+  // The place that is saved for one in the row says nothing.
+  const one = hero(['photo', 'r1']), other = clipOf(tree, ['loose'], on(tree), 'Shop')
+  Object.assign(other.layers[0]!.branch.node, { free: true })
+  const { x, y } = one.branches.get('r1')!.node
+  assert.deepEqual([x, y], [0, 0])
+  assert.deepEqual(places(paste(clipOf(one, ['photo'], on(one), 'Shop'), { to: one }).ops)[0]!.slice(3), [10, 10], 'but a copy lies next to the original')
+})
+test('a copy in a row comes after the original, not after a free layer that is copied too', () => {
+  const doc = make()
+  ;(doc.nodes.row as unknown as { children: string[] }).children = ['r1', 'r-2', 'badge']
+  Object.assign(doc.nodes, { badge: frame('badge', [], { free: true, x: 3 }) })
+  const tree = grow(doc), after = applied(tree, paste(clipOf(tree, ['r1', 'badge'], on(tree), 'Shop'), { to: tree }).ops)
+  assert.deepEqual(after.branches.get('row')!.children.map(({ node }) => node.id), ['r1', 'r1-2', 'r-2', 'badge', 'badge-2'])
+})

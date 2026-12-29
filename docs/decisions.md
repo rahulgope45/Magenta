@@ -350,7 +350,7 @@ In use, an agent placed whole sections of a page by hand, because a layout could
 - **Padding is still one property,** with one value, `[vertical, horizontal]`, or `top`, `right`, `bottom` and `left`. Rust saves the shortest of those that says the same, so older designs do not change.
 - **`free` on the layer, not a kind of frame.** It takes one layer out of the row or column, and `x` and `y` place it there. In a frame without layout it does nothing. The alternative, a frame around the photo and the row, needs one more frame each time, and that one cannot hug the row.
 - **A free layer that fills covers the frame with its padding,** which is what a background is for. A hugging frame does not count free layers.
-- **What is dropped on an empty frame that covers its whole parent goes to that parent.** Otherwise every layer dragged over a background photo would end up in it.
+- **What is dropped on an empty frame that covers its whole parent goes to that parent,** and so does what is drawn there. Otherwise every layer dragged over a background photo would end up in it.
 - **Places and sizes are numbers in the window.** The tree turns tokens into numbers where it is built, and keeps the saved node next to it for the side panel and for copies. So dragging, snapping and groups did not have to learn about tokens.
 - **`check` does not ask for a token for a place or size** that has the same number as one. Most of those numbers are measured, so it would mostly be wrong.
 - The description of the operations that agents read may be 14,900 characters long, where it was 14,000. It is 14,700 now.
