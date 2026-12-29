@@ -1476,3 +1476,29 @@ fn contrast_that_is_intended_is_not_looked_for_in_the_picture() {
     let of = |intended: Value| not_checked(&check(&build(&json!({}), ops(intended)), None, &drawing));
     assert_eq!((of(json!([])), of(json!(["contrast"]))), (json!(["word"]), json!([])));
 }
+
+/// The white of a shine on metal is not the white of the texts.
+#[test]
+fn a_color_in_a_gradient_only_has_a_token_that_is_used_in_one() {
+    let shine = |color: &str| json!({ "type": "linear", "stops": [{ "color": color, "at": 0 }, { "color": "#8899AA", "at": 1 }] });
+    let of = |used: Vec<Value>| {
+        let mut ops = vec![frame("metal", None, json!({ "fill": shine("#FFFFFF") }))];
+        ops.extend(used);
+        let doc = build(&json!({ "white": "#FFFFFF" }), ops);
+        let boxes = json!({ "metal": [0, 0, 10, 10], "other": [20, 0, 10, 10], "words": [40, 0, 40, 24] });
+        found(&check(&doc, None, &drawn(boxes, json!({}))))
+    };
+    let words = text("words", None, json!({ "color": "$white" }));
+    let card = frame("other", None, json!({ "fill": "$white" }));
+    let gradient = frame("other", None, json!({ "fill": shine("$white") }));
+    assert_eq!(of(vec![words.clone()]), NOTHING);
+    assert_eq!(of(vec![words.clone(), card]), NOTHING);
+    assert_eq!(of(vec![words, gradient]).len(), 1);
+    assert_eq!(of(vec![]).len(), 1, "nobody knows yet what it is for");
+    // The other way around, a plain color can still be that of a gradient.
+    let plain = frame("other", None, json!({ "fill": "#FFFFFF" }));
+    assert_eq!(
+        of(vec![frame("words", None, json!({ "fill": shine("$white") })), plain]).len(),
+        2
+    );
+}

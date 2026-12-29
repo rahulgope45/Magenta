@@ -666,19 +666,20 @@ fn named(words: Option<&str>, text: &TextNode) -> String {
     }
 }
 
-/// What a measure is for. A radius says nothing about a gap of the same size.
+/// What a value is for. A radius says nothing about a gap of the same size.
 fn purpose(property: &str) -> &str {
     match property {
         "gap" | "x" | "y" => "space",
         "w" | "h" => "side",
         side if side.starts_with("padding") => "space",
+        color if color.contains(".stops[") => "stop",
         other => other,
     }
 }
 
 /// The names of the tokens that hold each value.
 struct Tokens<'doc> {
-    /// What the tokens with numbers are used for.
+    /// What the tokens are used for.
     purposes: HashMap<&'doc TokenName, HashSet<String>>,
     colors: HashMap<String, Vec<&'doc TokenName>>,
     numbers: HashMap<u64, Vec<&'doc TokenName>>,
@@ -691,18 +692,21 @@ impl<'doc> Tokens<'doc> {
             colors: HashMap::new(),
             numbers: HashMap::new(),
         };
-        let mut used = |property: &str, measure: &'doc Measure| {
-            if let Measure::Token(name) = measure {
-                let purposes = tokens.purposes.entry(name).or_default();
-                purposes.insert(purpose(property).to_owned());
-            }
+        let mut used = |property: &str, name: &'doc TokenName| {
+            let purposes = tokens.purposes.entry(name).or_default();
+            purposes.insert(purpose(property).to_owned());
         };
         for style in doc.text_styles.values() {
-            used("size", &style.size);
+            if let Measure::Token(name) = &style.size {
+                used("size", name);
+            }
         }
         for Style { property, value } in doc.nodes.values().flat_map(|node| styles(node)) {
-            if let StyleValue::Measure(measure) = value {
-                used(&property, measure);
+            match value {
+                StyleValue::Measure(Measure::Token(name)) | StyleValue::Color(Color::Token(name)) => {
+                    used(&property, name);
+                }
+                StyleValue::Measure(Measure::Px(_)) | StyleValue::Color(Color::Hex(_)) => {}
             }
         }
         for (name, value) in &doc.tokens {
@@ -733,10 +737,17 @@ impl<'doc> Tokens<'doc> {
             if is_default {
                 continue;
             }
+            let purpose = purpose(&property);
+            let fits = |name: &&TokenName| {
+                let purposes = self.purposes.get(*name);
+                purposes.is_none_or(|purposes| purposes.contains(purpose))
+            };
             let (names, value): (Vec<&TokenName>, String) = match value {
                 StyleValue::Color(Color::Hex(hex)) => {
-                    let names = self.colors.get(&same(hex.as_str()));
-                    (names.cloned().unwrap_or_default(), hex.as_str().to_owned())
+                    let names = self.colors.get(&same(hex.as_str())).into_iter().flatten().copied();
+                    // Gradients draw light and metal, in colors that only happen to be those of a text or a card.
+                    let names = names.filter(|name| purpose != "stop" || fits(name));
+                    (names.collect(), hex.as_str().to_owned())
                 }
                 StyleValue::Measure(Measure::Px(number)) => {
                     let n = number.get();
@@ -745,10 +756,6 @@ impl<'doc> Tokens<'doc> {
                         continue;
                     }
                     let names = self.numbers.get(&n.to_bits()).into_iter().flatten().copied();
-                    let fits = |name: &&TokenName| {
-                        let purposes = self.purposes.get(*name);
-                        purposes.is_none_or(|purposes| purposes.contains(purpose(&property)))
-                    };
                     (names.filter(fits).collect(), n.to_string())
                 }
                 StyleValue::Color(Color::Token(_)) | StyleValue::Measure(Measure::Token(_)) => continue,
