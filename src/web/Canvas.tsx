@@ -442,7 +442,7 @@ export function Canvas(props: Props) {
   const unstick = (p: Press) => { p.pull = ZERO; guide([]) }
   /** The same for what is drawn: first where it begins, then where it ends. */
   const stickFresh = (p: Press, fresh: NonNullable<Press['fresh']>) => {
-    if (isPen(fresh.tool)) return
+    if (byHand(fresh.tool)) return
     const { place: { parent }, outside, from } = fresh
     if (p.loose || outside % 360) return unstick(p)
     const box = canvas.current!.getBoundingClientRect(), at = { x: (p.from.x - box.x - p.view.x) / p.view.zoom, y: (p.from.y - box.y - p.view.y) / p.view.zoom, w: 0, h: 0 }
@@ -727,7 +727,7 @@ export function Canvas(props: Props) {
     const { selected, tree } = now.current, found = selected && cropped(selected), { node } = tree.branches.get(selected ?? '') ?? {}, saved = node?.type === 'frame' && node.picture
     now.current.setPreview(null)
     if (!found || !saved) return now.current.fail('Select a photo first, then draw around the part of it that should be in front.')
-    const at = where(selected), front = traced(found.picture, found.photo, found.frame, dots.map((dot) => { const { x, y } = around(dot, middle(at), -at.angle); return { x: x - at.x, y: y - at.y } }))
+    const at = where(selected), front = traced(found.picture, found.photo, found.frame, dots.map((dot) => { const { x, y } = around(dot, middle(at), -at.angle); return { x: x - at.x, y: y - at.y } }), view.current.zoom)
     if (!front) return now.current.fail('Draw once around the part of the photo that should be in front.')
     void now.current.change(selected, { picture: { ...saved, front } })
   }

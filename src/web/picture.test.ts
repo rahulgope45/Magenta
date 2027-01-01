@@ -129,3 +129,18 @@ test('what is drawn around on the frame is an outline on the photo', () => {
   assert.equal(traced(whole, wide, square, [{ x: 0, y: 0 }, { x: 3, y: 1 }]), null)
   assert.equal(traced(whole, wide, square, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }]), null)
 })
+test('an outline is as careful as the hand was, however large the canvas is shown', () => {
+  const size = { w: 1000, h: 1000 }, ring = (r: (angle: number) => number) => Array.from({ length: 400 }, (_, i) => { const angle = i / 200 * Math.PI; return { x: 200 + r(angle) * Math.cos(angle), y: 200 + r(angle) * Math.sin(angle) } })
+  const numbers = (path: string) => path.match(/-?[\d.]+/g)!.length
+  // 30 pixels of the screen are fewer than 4 of the frame then.
+  const small = ring(() => 1.9)
+  assert.equal(traced(whole, size, size, small), null)
+  assert.ok(traced(whole, size, size, small, 8))
+  // Twelve waves, 6 pixels of the screen from top to bottom.
+  const hair = ring((angle) => 20 + 0.4 * Math.sin(12 * angle))
+  const far = (path: string) => { const all = path.replace('Z', '').split('C').slice(1).map((curve) => curve.split(' ').slice(-2).map((n) => Number(n) - 200)).map(([x, y]) => Math.hypot(x!, y!)); return Math.max(...all) - Math.min(...all) }
+  assert.ok(far(traced(whole, size, size, hair, 8)!.path) > 0.6, 'the waves are kept')
+  // From far away, the steps of the mouse are no detail.
+  const steps = ring((angle) => 200 + (Math.round(angle * 100) % 2) * 2)
+  assert.ok(numbers(traced(whole, size, size, steps, 0.2)!.path) < numbers(traced(whole, size, size, steps)!.path) / 2)
+})

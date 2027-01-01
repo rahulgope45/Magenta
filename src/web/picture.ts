@@ -87,14 +87,14 @@ export function laid({ viewBox: [left, top, w, h] }: Shape, on: Box): string {
   return `translate(${n(on.x)} ${n(on.y)}) scale(${n(on.w / w)} ${n(on.h / h)}) translate(${n(-left)} ${n(-top)})`
 }
 
-/** The smallest area that someone can mean to draw around, in pixels of the frame. */
+/** The smallest area that someone can mean to draw around, in pixels of the screen. */
 const SPECK = 16
-/** The outline on the photo of what the hand went around on its frame. Null if there is nothing in it. */
-export function traced(picture: Picture, photo: Size, frame: Size, dots: readonly Point[]): Shape | null {
+/** The outline on the photo of what the hand went around on its frame. Null if there is nothing in it. `zoom` is how large the canvas is shown, because the hand is as steady on any. */
+export function traced(picture: Picture, photo: Size, frame: Size, dots: readonly Point[], zoom = 1): Shape | null {
   const area = dots.reduce((all, a, i) => { const b = dots[(i + 1) % dots.length]!; return all + a.x * b.y - b.x * a.y }, 0) / 2
-  if (Math.abs(area) < SPECK) return null
+  if (Math.abs(area) * zoom ** 2 < SPECK) return null
   const on = sheet(picture, photo, frame), scale = photo.w / on.w
-  return { path: closed(dots.map(({ x, y }) => ({ x: (x - on.x) * scale, y: (y - on.y) * scale })), scale / 2), viewBox: [0, 0, photo.w, photo.h] }
+  return { path: closed(dots.map(({ x, y }) => ({ x: (x - on.x) * scale, y: (y - on.y) * scale })), scale / 2 / zoom), viewBox: [0, 0, photo.w, photo.h] }
 }
 
 const MOST_ZOOM = 10

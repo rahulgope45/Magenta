@@ -157,7 +157,7 @@ function outline(to: ReturnType<typeof writer>, knots: Knot[]) {
 
 /** What the hand went around, as a path that ends where it began. No further than `close` from where the hand went. */
 export function closed(points: readonly Point[], close: number): string {
-  const [first] = points, to = writer(10)
+  const [first] = points, to = writer(close < 0.25 ? 100 : 10)
   const knots = simplified(calm([...points, first!].map(({ x, y }) => ({ x, y, r: 0 }))), close).filter((at, i, all) => !i || apart(all[i - 1]!, at) > 0), all = ways(knots)
   to.start(knots[0]!)
   for (let i = 1; i < knots.length; i++) to.curve(all[i - 1]!.out, all[i]!.into, knots[i]!)
