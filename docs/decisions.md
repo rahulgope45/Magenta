@@ -418,6 +418,7 @@ A word that runs behind a person needed the photo twice, with the same crop, siz
 - **Not a mask on the word.** That would belong to the place of the word, so moving the word would move the hole too. And every layer behind the person would need its own.
 - **It covers all that is in the frame.** Which layers are behind is said by where they are, as everywhere, and not by a property of each.
 - **The window draws the photo a second time,** cut to the outline, with the grain and the stroke of the frame. WebKit keeps one copy of the pixels. The outline is placed when the photo has loaded and when the size changes, with the observer that gradients between points use.
+- **An agent cannot lose it by accident.** A picture is replaced as a whole, but `front` stays while the file is the same, until it is null. It was drawn by hand, and nobody who makes a photo lighter thinks of it.
 - **By hand** someone drags around the part once. A mask that fades, and finding the person by itself, are left for later.
 - The description of the operations may be 17,500 characters long now, where it was 16,800.
 

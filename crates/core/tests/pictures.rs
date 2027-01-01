@@ -228,3 +228,28 @@ fn a_picture_does_not_help_with_words_that_mix_or_are_not_in_it() {
     doc.check_on_picture(&mut findings, &drawing, &hidden, |_| Vec::new());
     assert_eq!(findings, before);
 }
+
+/// Someone drew it by hand, and an agent that makes the photo lighter seldom thinks of it.
+#[test]
+fn the_part_in_front_stays_until_the_photo_is_another_one_or_it_is_removed() {
+    let front = json!({ "path": "M0 0h1v1z", "viewBox": [0, 0, 200, 100] });
+    let doc = design(&json!({ "picture": { "file": "beach.jpg", "front": front } })).expect("applies");
+    let with = |doc: &Doc, picture: Value| {
+        let update = json!([{ "op": "update", "id": "photo", "props": { "picture": picture } }]);
+        apply(doc, update)
+    };
+    let lighter = with(&doc, json!({ "file": "beach.jpg", "brightness": 1.2 })).expect("applies");
+    assert_eq!(photo(&lighter)["front"], front);
+    assert_eq!(photo(&lighter)["brightness"], 1.2);
+
+    let other = json!({ "path": "M0 0h2v2z", "viewBox": [0, 0, 200, 100] });
+    let changed = with(&doc, json!({ "file": "beach.jpg", "front": other })).expect("applies");
+    assert_eq!(photo(&changed)["front"], other);
+    let removed = with(&doc, json!({ "file": "beach.jpg", "front": null })).expect("applies");
+    assert_eq!(photo(&removed).get("front"), None);
+    let forest = with(&doc, json!({ "file": "forest.jpg" })).expect("applies");
+    assert_eq!(photo(&forest).get("front"), None);
+    // Without a file it is still not a picture.
+    let error = with(&doc, json!({ "brightness": 1.2 })).expect_err("has no file");
+    assert!(error.contains("missing field `file`"), "{error}");
+}

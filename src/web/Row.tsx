@@ -152,7 +152,7 @@ function PictureRows({ children, ...control }: Control & { children?: ReactNode 
         {around && <button aria-label="Draw around the part in front" title="Draw around the part in front, such as a person" aria-pressed={around.on} onClick={(e) => { e.currentTarget.blur(); around.set(!around.on) }}>
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeDasharray="2 1.6" aria-hidden="true"><path d="M8 2.5c3 0 5.5 1.7 5.5 4.3S11 11.5 7.5 11.5 2.5 9.5 2.5 6.8 5 2.5 8 2.5z" /></svg>
         </button>}
-        {picture.front && <button aria-label="Nothing in front" title="Remove" onClick={() => { const { front: _, ...rest } = picture; void save(rest) }}>×</button>}
+        {picture.front && <button aria-label="Nothing in front" title="Remove" onClick={() => void save({ ...picture, front: null })}>×</button>}
       </div>
       {around?.on && <p>Drag on the photo, once around what should be in front. Escape stops.</p>}
     </>

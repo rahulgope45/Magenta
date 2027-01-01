@@ -371,7 +371,11 @@ fn update(doc: &mut Doc, op: &Update) -> Result<(), String> {
                 serde_json::to_value(accent::kept(&text.accents, &text.text, &lines)).map_err(|e| e.to_string())?;
             map.insert("accents".to_owned(), kept);
         }
+        let old = map.get("picture").cloned();
         merge(map, &op.props);
+        if let (Some(Value::Object(old)), Some(Value::Object(new))) = (old, map.get_mut("picture")) {
+            keep_front(old, new);
+        }
     }
     let node: Node = serde_json::from_value(json).map_err(|e| e.to_string())?;
     doc.nodes.insert(op.id.clone(), Arc::new(node));
@@ -386,6 +390,22 @@ fn merge(json: &mut Map<String, Value>, props: &Map<String, Value>) {
         } else {
             json.insert(key.clone(), value.clone());
         }
+    }
+}
+
+/// A new picture takes the place of the old one as a whole. But the part in front was drawn by hand, and is easily
+/// forgotten by whoever only makes the photo lighter. So of the same photo it stays, until it is null.
+fn keep_front(mut old: Map<String, Value>, new: &mut Map<String, Value>) {
+    match new.get("front") {
+        Some(Value::Null) => {
+            new.remove("front");
+        }
+        None if old.get("file") == new.get("file") => {
+            if let Some(front) = old.remove("front") {
+                new.insert("front".to_owned(), front);
+            }
+        }
+        Some(_) | None => {}
     }
 }
 
