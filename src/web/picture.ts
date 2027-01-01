@@ -93,18 +93,25 @@ export function onPhoto(picture: Picture, photo: Size, frame: Size, { x, y }: Po
   return { x: left + (x - on.x) / on.w * w, y: top + (y - on.y) / on.h * h }
 }
 
-/**
- * All of the photo but its part in front, as a path for `evenodd`. What can be seen through must not be there twice, or
- * soft hair is darker in that part. Null where that makes no difference: without such a part, and in a JPEG.
- */
-export function hole({ file, front }: Picture): string | null {
-  if (!front || file.endsWith('.jpg')) return null
-  const { path, viewBox: [x, y, w, h] } = front
-  // A small m at the start counts from 0 0, but here it would count from the corner of the box.
-  return `M${x - w} ${y - h}H${x + 2 * w}V${y + 2 * h}H${x - w}Z${/^\s*m/.test(path) ? 'M0 0' : ''}${path}`
-}
-/** The hole is where all of these overlap, so it is a pixel smaller on every side. Else a line would show where it meets the part in front. */
+/** Whether it has a part in front, and is of a kind that one may see through. Then clear.ts knows if that is so. */
+export const canBeClear = ({ file, front }: Picture): boolean => !!front && !file.endsWith('.jpg')
+
+/** The part that is left out is where all of these lie over each other, so it is smaller on every side. Else a line would show where it meets the part in front. */
 export const SHIFTS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const
+
+/**
+ * A picture as large as `size` to use as a mask, with a hole for what is in front. What can be seen through must not be
+ * there twice, or soft hair is darker in that part. `place` is the transform of the path, and `by` how much smaller the
+ * hole is than that. A picture, because WebKit takes no mask from the page itself, and a clip cannot leave out a path
+ * that crosses itself.
+ */
+export function hole(path: string, place: string, { w, h }: Size, by = 1): string {
+  // It was never checked. A browser draws a path up to the first thing that is none.
+  const d = path.replace(/[^\w \t\r\n.,+-].*$/s, ''), all = `d="M0 0H${w}V${h}H0Z"`
+  const [first, ...rest] = SHIFTS.map(([x, y]) => `<path d="${d}" transform="translate(${x * by} ${y * by}) ${place}"/>`)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${rest.map((one, i) => `<clipPath id="c${i}">${one}</clipPath>`).join('')}`
+    + `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><path fill="#fff" ${all}/>${rest.map((_, i) => `<g clip-path="url(#c${i})">`).join('')}${first}${'</g>'.repeat(rest.length)}</mask><path ${all} mask="url(#m)"/></svg>`
+}
 
 /** The smallest area that someone can mean to draw around, in pixels of the screen. */
 const SPECK = 16

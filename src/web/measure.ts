@@ -1,5 +1,6 @@
 import type { Drawn } from './generated/Drawn.ts'
 import type { Picture } from './generated/Picture.ts'
+import { alphaOf, isSolidAt } from './clear.ts'
 import { covered } from './covered.ts'
 import type { Box } from './drag.ts'
 import { bounds } from './group.ts'
@@ -27,11 +28,12 @@ function fronts(el: Element): ((x: number, y: number) => boolean)[] {
   for (let at = el.parentElement?.closest('[data-id]'); at; at = at.parentElement?.closest('[data-id]')) {
     const front = [...at.querySelectorAll<HTMLElement>('.front')].find((one) => one.closest('[data-id]') === at), img = front?.querySelector('img')
     if (!front || !img?.naturalWidth) continue
-    const picture = JSON.parse(front.dataset.front!) as Picture, path = new Path2D(picture.front!.path), { x: left, y: top, width: w, height: h } = front.getBoundingClientRect()
+    const picture = JSON.parse(front.dataset.front!) as Picture, path = new Path2D(picture.front!.path), box = picture.front!.viewBox, alpha = alphaOf(picture.file), { x: left, y: top, width: w, height: h } = front.getBoundingClientRect()
     found.push((x, y) => {
       if (x < left || y < top || x > left + w || y > top + h) return false
       const there = onPhoto(picture, { w: img.naturalWidth, h: img.naturalHeight }, { w, h }, { x: x - left, y: y - top })
-      return context.isPointInPath(path, there.x, there.y)
+      // Where one can see through the photo, the words can be read.
+      return context.isPointInPath(path, there.x, there.y) && isSolidAt(alpha, (there.x - box[0]) / box[2], (there.y - box[1]) / box[3])
     })
   }
   return found

@@ -7,7 +7,7 @@ import { pieces, type Look, type Writing } from './accents.ts'
 import { axis, css, even } from './gradient.ts'
 import type { New } from './draw.ts'
 import { TILE } from './grain.ts'
-import { adjusted, hole, SHIFTS } from './picture.ts'
+import { adjusted, canBeClear } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
 import { letters, padded, resolve, type Styles, type Tokens } from './token.ts'
 import { needsSize, outline, sized } from './sized.ts'
@@ -146,8 +146,7 @@ function Front({ id, picture, children }: { id: string; picture: Picture; childr
   useLayoutEffect(() => outline(own.current!), [file, front, x, y, zoom])
   return (
     <div ref={own} className="front" data-front={JSON.stringify({ file, front, x, y, zoom })} style={{ clipPath: `url(#front-${id})` }}>
-      <svg className="cut" aria-hidden="true"><clipPath id={`front-${id}`} clipPathUnits="userSpaceOnUse"><path d={front!.path} /></clipPath>
-        {hole(picture) && <clipPath id={`under-${id}`} clipPathUnits="userSpaceOnUse">{SHIFTS.map((_, i) => <path key={i} clipRule="evenodd" />)}</clipPath>}</svg>
+      <svg className="cut" aria-hidden="true"><clipPath id={`front-${id}`} clipPathUnits="userSpaceOnUse"><path d={front!.path} /></clipPath></svg>
       <Photo key={picture.file} picture={picture} />
       {children}
     </div>
@@ -237,7 +236,7 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
   const content = (
     <>
       {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
-      {node.picture && hole(node.picture) ? <div className="under" style={{ clipPath: `url(#under-${node.id})` }}>{under}</div> : under}
+      {node.picture && canBeClear(node.picture) ? <div className="under">{under}</div> : under}
       {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={c.node.free ? 'none' : node.layout} />)}
       {node.picture?.front && <Front id={node.id} picture={node.picture}>{stroke}<Grain node={node} /></Front>}
     </>

@@ -229,9 +229,13 @@ fn response(picture: Result<Vec<u8>, String>) -> Response<Vec<u8>> {
         Ok(bytes) => {
             let kind = kind(&bytes);
             let mut response = Response::new(bytes);
-            response
-                .headers_mut()
-                .insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
+            let headers = response.headers_mut();
+            headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
+            // The page reads where one can see through a photo. Only Magenta's own windows know this address.
+            headers.insert(
+                header::ACCESS_CONTROL_ALLOW_ORIGIN,
+                header::HeaderValue::from_static("*"),
+            );
             response
         }
         Err(error) => {
@@ -264,6 +268,12 @@ mod tests {
     use gdk_pixbuf::Colorspace;
     use serde_json::json;
     use std::{env, fs, path::PathBuf, process};
+
+    #[test]
+    fn the_page_may_look_at_the_pixels_of_a_picture() {
+        let found = response(Ok(b"\x89PNG".to_vec()));
+        assert_eq!(found.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
+    }
 
     /// A file of its own for one test, removed when the test ends.
     struct File(PathBuf);

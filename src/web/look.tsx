@@ -4,10 +4,13 @@ import { createRoot } from 'react-dom/client'
 import type { Crop } from './generated/Crop.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Drawn } from './generated/Drawn.ts'
+import type { Picture } from './generated/Picture.ts'
+import { alphaOf, isClear, lookAt } from './clear.ts'
 import { blurred, clear, grown, rounds, shrink } from './glass.ts'
 import grainy from './grain.png'
 import { measure } from './measure.ts'
 import { NodeView } from './NodeView.tsx'
+import { canBeClear } from './picture.ts'
 import { place } from './place.ts'
 import './fonts.css'
 import './styles.css'
@@ -101,7 +104,7 @@ async function photos(tree: Tree, world: HTMLElement): Promise<Record<string, Ph
   for (const { node } of tree.branches.values()) {
     const img = node.type === 'frame' && node.picture && shown.get(node.id)
     if (!img || !img.naturalWidth || found[node.picture!.file]) continue
-    found[node.picture!.file] = { data: await invoke<string>('look_photo', { file: node.picture!.file }), w: img.naturalWidth, h: img.naturalHeight }
+    found[node.picture!.file] = { data: await invoke<string>('look_photo', { file: node.picture!.file }), w: img.naturalWidth, h: img.naturalHeight, clear: isClear(alphaOf(node.picture!.file)) }
   }
   return found
 }
@@ -119,10 +122,12 @@ async function loaded(world: HTMLElement) {
   world.getBoundingClientRect()
   // One that is missing does not hold up the rest: it has a pattern in its place.
   const grain = world.querySelector('.grain') ? [grainy] : []
-  await Promise.all([document.fonts.ready, ...grain.map(ready), ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
+  const fronts = [...world.querySelectorAll<HTMLElement>('[data-front]')], files = new Set(fronts.map((el) => JSON.parse(el.dataset.front!) as Picture).filter(canBeClear).map(({ file }) => file))
+  await Promise.all([document.fonts.ready, ...Array.from(files, lookAt), ...grain.map(ready), ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
   // Other letters can have made them larger, and nothing says so in a hidden window.
   for (const el of world.querySelectorAll<HTMLElement>('[data-sized]')) size(el)
-  for (const el of world.querySelectorAll<HTMLElement>('[data-front]')) outline(el)
+  for (const el of fronts) outline(el)
+  await Promise.all(Array.from(world.querySelectorAll<HTMLElement>('.under'), (el) => /url\("(.*?)"\)/.exec(el.style.maskImage)?.[1]).flatMap((mask) => (mask ? [ready(mask)] : [])))
 }
 
 async function look() {

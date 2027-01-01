@@ -5,7 +5,7 @@ import { freeId } from './draw.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import { TILE } from './grain.ts'
-import { hole, laid, sheet, SHIFTS } from './picture.ts'
+import { laid, sheet, SHIFTS } from './picture.ts'
 import { axis, even } from './gradient.ts'
 import { bounds } from './group.ts'
 import { letters, resolve } from './token.ts'
@@ -22,7 +22,7 @@ export type Run = { x: number; y: number; words: string; look?: Look }
 /** Where a layer is in the one around it, before it is turned. `letters` is what a gradient of a text belongs to, `ink` is how far letters or lines reach outside the box, `seen` is around the letters themselves, and `reach` is how large a group is with what is in it, because its own size can be off. */
 export type Placed = Box & { runs?: Run[]; letters?: Box; ink?: Sides; seen?: Letters; reach?: { w: number; h: number } | null }
 /** A picture as a `data:` address, and how large it is. */
-export type Photo = { data: string; w: number; h: number }
+export type Photo = { data: string; w: number; h: number; /** One can see through it somewhere. */ clear?: boolean }
 
 type Of<Type extends Node['type']> = Extract<Node, { type: Type }>
 type Attributes = Record<string, string | number | undefined>
@@ -174,10 +174,13 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
     }
     const own = [...(picture ? photo(picture, w, h, radius) : []), ...stroke(), ...(node.grain ? [painted(shape(round, w, h, radius), { ...grainy(node.grainSize), opacity: node.grain })] : [])], found = picture?.front && photos[picture.file]
     if (!found) return { under, own: [...fill, ...own], front: [] }
-    const place = laid(picture.front!, sheet(picture, found, { w, h })), rest = hole(picture)
-    const cut = (name: string, paths: Element[]) => [make('g', { 'clip-path': refer(name, make('clipPath', {}, paths)) }, own)]
-    const below = rest ? cut('under', SHIFTS.map((by) => make('path', { d: rest, 'clip-rule': 'evenodd', transform: `translate(${by.join(' ')}) ${place}` }))) : own
-    return { under, own: [...fill, ...below], front: cut('front', [make('path', { d: picture.front!.path, transform: place })]) }
+    const place = laid(picture.front!, sheet(picture, found, { w, h })), path = (transform: string) => make('path', { d: picture.front!.path, transform })
+    const clip = (one: Element) => ({ 'clip-path': refer('front', make('clipPath', {}, [one])) }), front = [make('g', clip(path(place)), own)]
+    if (!found.clear) return { under, own: [...fill, ...own], front }
+    // As `hole` in picture.ts has it.
+    const [first, ...rest] = SHIFTS.map((by) => path(`translate(${by.join(' ')}) ${place}`))
+    const mask = make('mask', { maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: w, height: h }, [make('rect', { width: w, height: h, fill: '#FFFFFF' }), rest.reduce((inside, one) => make('g', clip(one), [inside]), first!)])
+    return { under, own: [...fill, make('g', { mask: refer('under', mask) }, own)], front }
   }
 
   const written = (node: Of<'text'>, { w, h, runs = [], letters: at }: Placed): Element[] => {

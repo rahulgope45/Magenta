@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { address, adjusted, cut, fit, hole, laid, onPhoto, panned, photoOps, sheet, traced, type Spot, zoomed } from './picture.ts'
+import { address, adjusted, canBeClear, cut, fit, hole, laid, onPhoto, panned, photoOps, sheet, traced, type Spot, zoomed } from './picture.ts'
 import { grow } from './tree.ts'
 import type { Node } from './node.ts'
 
@@ -144,15 +144,22 @@ test('an outline is as careful as the hand was, however large the canvas is show
   const steps = ring((angle) => 200 + (Math.round(angle * 100) % 2) * 2)
   assert.ok(numbers(traced(whole, size, size, steps, 0.2)!.path) < numbers(traced(whole, size, size, steps)!.path) / 2)
 })
-test('a photo that can be seen through has a hole under its part in front', () => {
-  const picture = { ...whole, file: 'person.png', front: { path: 'M1 1h2v2z', viewBox: [0, 0, 20, 10] as [number, number, number, number] } }
-  assert.equal(hole(picture), 'M-20 -10H40V20H-20ZM1 1h2v2z')
-  assert.ok(hole({ ...picture, file: 'person.webp' }))
-  // Nothing shines through a JPEG, so what lies twice there is the same.
-  assert.equal(hole({ ...picture, file: 'person.jpg' }), null)
-  assert.equal(hole({ ...picture, front: undefined }), null)
-  // A path may start with a small m, which would go on from the corner of the outer box.
-  assert.match(hole({ ...picture, front: { ...picture.front, path: ' m1 1h2v2z' } })!, /ZM0 0 m1 1/)
+test('only a photo of a kind that can be seen through is looked at for that', () => {
+  const front = { path: 'M1 1h2v2z', viewBox: [0, 0, 20, 10] as [number, number, number, number] }
+  assert.deepEqual(['a.png', 'a.webp', 'a.jpg'].map((file) => canBeClear({ ...whole, file, front })), [true, true, false])
+  assert.equal(canBeClear({ ...whole, file: 'a.png' }), false)
+})
+test('the hole under what is in front is the same part, a pixel smaller', () => {
+  const svg = hole('M1 1h2v2z', 'scale(5 5)', { w: 100, h: 50 })
+  assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="100" height="50" /)
+  assert.ok(hole('M1 1h2v2z', 'scale(5 5)', { w: 100, h: 50 }, 4).includes('translate(4 -4)'))
+  // Where all four lie over each other. Each is filled as the part in front is, also where its line crosses itself.
+  assert.deepEqual([...svg.matchAll(/<path d="M1 1h2v2z" transform="(translate\(\S+ \S+\)) scale\(5 5\)"/g)].map(([, by]) => by), ['translate(1 -1)', 'translate(-1 1)', 'translate(1 1)', 'translate(-1 -1)'])
+  assert.ok(!svg.includes('evenodd'))
+})
+test('what is no path ends the outline, as it does in a browser, and breaks nothing else', () => {
+  assert.ok(hole('M0 0h1"/><script>', 'scale(1)', { w: 1, h: 1 }).includes('d="M0 0h1"'))
+  assert.ok(hole('M0 0\u0001h1', 'scale(1)', { w: 1, h: 1 }).includes('d="M0 0"'))
 })
 test('a point of the frame is found again in the outline', () => {
   const front = { path: 'M0 0h1v1z', viewBox: [10, 0, 100, 50] as [number, number, number, number] }
