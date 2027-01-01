@@ -69,7 +69,7 @@ impl<'doc> Layers<'doc> {
     }
 
     /// The frames and groups a node is in, from the inside out.
-    fn around(&self, id: &Id) -> impl Iterator<Item = &'doc Node> {
+    pub(crate) fn around(&self, id: &Id) -> impl Iterator<Item = &'doc Node> {
         iter::successors(self.places[id].0, |holder| self.places[holder.id()].0)
     }
 

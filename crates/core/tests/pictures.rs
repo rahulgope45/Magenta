@@ -153,7 +153,7 @@ fn on_pixels(doc: &Doc, words: [f64; 4], share: usize, [first, second]: [[u8; 3]
     .expect("a drawing");
     let mut findings = doc.check(&[], &drawing).expect("checks");
     let hidden = findings.unclear();
-    doc.check_on_picture(&mut findings, &drawing, &hidden, |area| {
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |area, _| {
         assert_eq!((area.x, area.y, area.w), (x, y, w), "only what is behind the words");
         (0..100).map(|i| if i < share { first } else { second }).collect()
     });
@@ -225,7 +225,7 @@ fn a_picture_does_not_help_with_words_that_mix_or_are_not_in_it() {
     let mut findings = doc.check(&[], &drawing).expect("checks");
     let before = findings.clone();
     let hidden = findings.unclear();
-    doc.check_on_picture(&mut findings, &drawing, &hidden, |_| Vec::new());
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |_, _| Vec::new());
     assert_eq!(findings, before);
 }
 
@@ -252,4 +252,56 @@ fn the_part_in_front_stays_until_the_photo_is_another_one_or_it_is_removed() {
     // Without a file it is still not a picture.
     let error = with(&doc, json!({ "brightness": 1.2 })).expect_err("has no file");
     assert!(error.contains("missing field `file`"), "{error}");
+}
+
+/// A word in the frame of a photo, 200 x 40 px large, of which the part in front covers `covered`.
+fn behind_someone(covered: &Value, props: &Value) -> (Doc, Drawing) {
+    let front = json!({ "path": "M0 0h1v1z", "viewBox": [0, 0, 400, 300] });
+    let doc = design(&json!({ "picture": { "file": "beach.jpg", "front": front } })).expect("applies");
+    let inside = json!([
+        { "op": "move", "id": "t", "parent": "photo" },
+        { "op": "update", "id": "t", "props": { "size": 40, "lineHeight": 1 } },
+        { "op": "update", "id": "t", "props": props },
+    ]);
+    let drawing = json!({
+        "page": { "x": 0, "y": 0, "w": 800, "h": 600 }, "photo": { "x": 100, "y": 100, "w": 400, "h": 300 },
+        "t": { "x": 150, "y": 150, "w": 200, "h": 40, "text": { "x": 150, "w": 200, "lines": 1, "lastWordAlone": false, "covered": covered } },
+    });
+    let drawing = serde_json::from_value(drawing).expect("a drawing");
+    (apply(&doc, inside).expect("applies"), drawing)
+}
+
+#[test]
+fn what_covers_a_word_is_not_what_is_behind_it() {
+    let (doc, drawing) = behind_someone(&json!([[150, 150, 80, 40]]), &json!({}));
+    let mut findings = doc.check(&[], &drawing).expect("checks");
+    assert_eq!(findings.findings, [], "a word may run behind someone");
+    let hidden = findings.unclear();
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |area, without| {
+        assert_eq!((area.x, area.w), (150.0, 200.0));
+        let sides = without.iter().map(|area| (area.x, area.y, area.w, area.h));
+        assert_eq!(sides.collect::<Vec<_>>(), [(150.0, 150.0, 80.0, 40.0)]);
+        vec![DARK; 100]
+    });
+    assert_eq!((findings.findings.len(), findings.unclear().len()), (0, 0));
+}
+
+#[test]
+fn a_word_that_is_nearly_all_covered_is_found() {
+    let found = |covered: Value, props: Value| {
+        let (doc, drawing) = behind_someone(&covered, &props);
+        let findings = doc.check(&[], &drawing).expect("checks");
+        let messages: Vec<String> = findings.findings.iter().map(|f| f.message.clone()).collect();
+        (messages, findings.unclear().len(), findings.intended)
+    };
+    let message = |percent: u8| {
+        format!("The part of \"Photo\" (photo) that is in front covers {percent}% of the text \"Words\".")
+    };
+    // Its color is no question then.
+    let most = json!([[150, 150, 200, 20], [150, 170, 120, 20]]);
+    assert_eq!(found(most.clone(), json!({})), (vec![message(80)], 0, 0));
+    // Only where the letters are, and not what else is covered.
+    assert_eq!(found(json!([[0, 0, 900, 900]]), json!({})), (vec![message(100)], 0, 0));
+    assert_eq!(found(json!([[150, 150, 140, 40]]), json!({})), (vec![], 1, 0));
+    assert_eq!(found(most, json!({ "intended": ["overlap"] })), (vec![], 0, 1));
 }

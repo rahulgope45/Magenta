@@ -87,6 +87,12 @@ export function laid({ viewBox: [left, top, w, h] }: Shape, on: Box): string {
   return `translate(${n(on.x)} ${n(on.y)}) scale(${n(on.w / w)} ${n(on.h / h)}) translate(${n(-left)} ${n(-top)})`
 }
 
+/** Where a point of the frame is in the outline of what is in front. */
+export function onPhoto(picture: Picture, photo: Size, frame: Size, { x, y }: Point): Point {
+  const on = sheet(picture, photo, frame), [left, top, w, h] = picture.front!.viewBox
+  return { x: left + (x - on.x) / on.w * w, y: top + (y - on.y) / on.h * h }
+}
+
 /**
  * All of the photo but its part in front, as a path for `evenodd`. What can be seen through must not be there twice, or
  * soft hair is darker in that part. Null where that makes no difference: without such a part, and in a JPEG.

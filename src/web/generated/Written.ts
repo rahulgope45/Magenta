@@ -22,4 +22,9 @@ turned: boolean,
 /**
  * Only measured for an agent.
  */
-letters?: Letters, };
+letters?: Letters, 
+/**
+ * The boxes in which the part of a photo that is in front lies over it, as x, y, width and height. Left out when it is
+ * in no such photo.
+ */
+covered?: Array<[number, number, number, number]>, };

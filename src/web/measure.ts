@@ -1,7 +1,10 @@
 import type { Drawn } from './generated/Drawn.ts'
+import type { Picture } from './generated/Picture.ts'
+import { covered } from './covered.ts'
 import type { Box } from './drag.ts'
 import { bounds } from './group.ts'
 import { lines, type Word } from './lines.ts'
+import { onPhoto } from './picture.ts'
 
 /** Where everything in the page is. The page must show the design at its own size, from the top left corner. */
 export function measure(): Record<string, Drawn> {
@@ -9,8 +12,29 @@ export function measure(): Record<string, Drawn> {
   for (const el of document.querySelectorAll('[data-id]')) {
     const { x, y, w, h } = boxOf(el), nodes = el.hasAttribute('data-text') ? pieces(el) : []
     drawing[el.getAttribute('data-id')!] = { x, y, w, h, text: nodes.length ? written(el, nodes) : null }
+    const { text } = drawing[el.getAttribute('data-id')!]!, over = text && !text.turned ? fronts(el) : []
+    if (!text || !over.length) continue
+    // As tall as its lines, as `words` in drawing.rs has it.
+    const thick = text.lines * parseFloat(getComputedStyle(el).lineHeight)
+    text.covered = covered(el.hasAttribute('data-down') ? { x: x + w - thick, y: text.x, w: thick, h: text.w } : { x: text.x, y, w: text.w, h: thick }, (x, y) => over.some((covers) => covers(x, y)))
   }
   return drawing
+}
+
+/** For every part of a photo that lies over this layer, whether it is over a point of the page. */
+function fronts(el: Element): ((x: number, y: number) => boolean)[] {
+  const found: ((x: number, y: number) => boolean)[] = [], context = document.createElement('canvas').getContext('2d')!
+  for (let at = el.parentElement?.closest('[data-id]'); at; at = at.parentElement?.closest('[data-id]')) {
+    const front = [...at.querySelectorAll<HTMLElement>('.front')].find((one) => one.closest('[data-id]') === at), img = front?.querySelector('img')
+    if (!front || !img?.naturalWidth) continue
+    const picture = JSON.parse(front.dataset.front!) as Picture, path = new Path2D(picture.front!.path), { x: left, y: top, width: w, height: h } = front.getBoundingClientRect()
+    found.push((x, y) => {
+      if (x < left || y < top || x > left + w || y > top + h) return false
+      const there = onPhoto(picture, { w: img.naturalWidth, h: img.naturalHeight }, { w, h }, { x: x - left, y: y - top })
+      return context.isPointInPath(path, there.x, there.y)
+    })
+  }
+  return found
 }
 
 /** Of a group, the box around what is in it: the one it has can be off, because an agent does not know how large a text is. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { address, adjusted, cut, fit, hole, laid, panned, photoOps, sheet, traced, type Spot, zoomed } from './picture.ts'
+import { address, adjusted, cut, fit, hole, laid, onPhoto, panned, photoOps, sheet, traced, type Spot, zoomed } from './picture.ts'
 import { grow } from './tree.ts'
 import type { Node } from './node.ts'
 
@@ -153,4 +153,10 @@ test('a photo that can be seen through has a hole under its part in front', () =
   assert.equal(hole({ ...picture, front: undefined }), null)
   // A path may start with a small m, which would go on from the corner of the outer box.
   assert.match(hole({ ...picture, front: { ...picture.front, path: ' m1 1h2v2z' } })!, /ZM0 0 m1 1/)
+})
+test('a point of the frame is found again in the outline', () => {
+  const front = { path: 'M0 0h1v1z', viewBox: [10, 0, 100, 50] as [number, number, number, number] }
+  // The photo is 800 pixels wide here, and starts 400 to the left.
+  assert.deepEqual(onPhoto({ ...whole, x: 1, front }, wide, square, { x: 0, y: 0 }), { x: 60, y: 0 })
+  assert.deepEqual(onPhoto({ ...whole, x: 1, front }, wide, square, { x: 400, y: 200 }), { x: 110, y: 25 })
 })

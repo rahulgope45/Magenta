@@ -1454,7 +1454,7 @@ fn words_over_the_edge_of_a_photo_are_only_found_where_they_are_hard_to_read() {
         let mut findings = check(&doc, node, &drawing);
         let before = found(&findings);
         let hidden = findings.unclear();
-        doc.check_on_picture(&mut findings, &drawing, &hidden, |area| {
+        doc.check_on_picture(&mut findings, &drawing, &hidden, |area, _| {
             let on_photo = |x: f64| if x < 500.0 { [255; 3] } else { photo };
             (0..100)
                 .map(|i| on_photo(area.x + area.w * f64::from(i) / 100.0))
@@ -1576,10 +1576,10 @@ fn several_parts_are_checked_together_and_each_in_its_own_picture() {
     let of_b = doc.only_in(Some("b"), &findings.contrast_not_checked);
     assert_eq!(of_b.iter().map(|id| id.as_str()).collect::<Vec<_>>(), ["in-b"]);
     assert_eq!(doc.only_in(None, &findings.contrast_not_checked).len(), 2);
-    doc.check_on_picture(&mut findings, &drawing, &of_b, |_| vec![[255; 3]; 4]);
+    doc.check_on_picture(&mut findings, &drawing, &of_b, |_, _| vec![[255; 3]; 4]);
     assert_eq!((not_checked(&findings), found(&findings).len()), (json!(["in-a"]), 0));
     let of_a = doc.only_in(Some("a"), &findings.unclear());
-    doc.check_on_picture(&mut findings, &drawing, &of_a, |_| vec![[0; 3]; 4]);
+    doc.check_on_picture(&mut findings, &drawing, &of_a, |_, _| vec![[0; 3]; 4]);
     assert_eq!((not_checked(&findings), found(&findings).len()), (json!([]), 1));
 }
 
@@ -1598,7 +1598,7 @@ fn only_texts_that_are_hidden_in_a_picture_are_checked_in_it() {
     let drawing = drawn(boxes, json!({ "a": [10, 80, 1, false], "b": [10, 80, 1, false] }));
     let mut findings = check(&doc, None, &drawing);
     let only_b = doc.only_in(Some("b"), &findings.unclear());
-    doc.check_on_picture(&mut findings, &drawing, &only_b, |_| vec![[17; 3]; 4]);
+    doc.check_on_picture(&mut findings, &drawing, &only_b, |_, _| vec![[17; 3]; 4]);
     assert_eq!(not_checked(&findings), json!(["a"]));
     assert_eq!(found(&findings).len(), 1);
 }
@@ -1633,9 +1633,9 @@ fn words_over_a_photo_are_checked_there_also_when_their_contrast_is_intended() {
     let hidden = findings.unclear();
     assert_eq!(hidden.len(), 1, "the picture still has to leave it out");
     let mut dark = findings.clone();
-    doc.check_on_picture(&mut findings, &drawing, &hidden, |_| vec![[255; 3]; 4]);
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |_, _| vec![[255; 3]; 4]);
     assert_eq!(found(&findings), NOTHING);
-    doc.check_on_picture(&mut dark, &drawing, &hidden, |_| vec![[17; 3]; 4]);
+    doc.check_on_picture(&mut dark, &drawing, &hidden, |_, _| vec![[17; 3]; 4]);
     assert_eq!(found(&dark).len(), 1);
 }
 
@@ -1657,7 +1657,7 @@ fn words_that_can_be_read_on_a_photo_leave_room_for_the_real_findings() {
         "without a picture they count"
     );
     let hidden = findings.unclear();
-    doc.check_on_picture(&mut findings, &drawing, &hidden, |_| vec![[255; 3]; 4]);
+    doc.check_on_picture(&mut findings, &drawing, &hidden, |_, _| vec![[255; 3]; 4]);
     let left = found(&findings);
     assert!(left.len() == 1 && left[0].starts_with("contrast pale"), "{left:?}");
     assert_eq!(findings.settled().not_shown, 0);

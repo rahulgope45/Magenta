@@ -768,6 +768,11 @@ impl Node {
         matches!(self, Self::Frame(frame) if frame.picture.is_some())
     }
 
+    /// A part of its photo lies over what is in it.
+    pub(crate) fn has_front(&self) -> bool {
+        matches!(self, Self::Frame(frame) if frame.picture.as_ref().is_some_and(|picture| picture.front.is_some()))
+    }
+
     /// Ids of the nodes inside this one. Only frames and groups have any.
     pub fn children(&self) -> &[Id] {
         match self {

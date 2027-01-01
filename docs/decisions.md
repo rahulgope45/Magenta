@@ -418,6 +418,8 @@ A word that runs behind a person needed the photo twice, with the same crop, siz
 - **Not a mask on the word.** That would belong to the place of the word, so moving the word would move the hole too. And every layer behind the person would need its own.
 - **It covers all that is in the frame.** Which layers are behind is said by where they are, as everywhere, and not by a property of each.
 - **The window draws the photo a second time,** cut to the outline, with the grain and the stroke of the frame. WebKit keeps one copy of the pixels. The outline is placed when the photo has loaded and when the size changes, with the observer that gradients between points use.
+- **A photo that can be seen through is there only once.** Else its soft hair would be darker inside the outline. So the lower one has a hole there, in a PNG or WebP. The hole is a pixel smaller than the part in front, or a line would show between them. Where the outline goes through something half clear, that pixel is a little darker. WebKit has no SVG mask for what is in a page, so the hole is a clip of four shapes.
+- **The checks know what is covered.** The page measures which parts of a text lie under the part in front (`covered.ts`). They do not count for its contrast, and a text of which more than three quarters are covered is reported as `overlap`.
 - **An agent cannot lose it by accident.** A picture is replaced as a whole, but `front` stays while the file is the same, until it is null. It was drawn by hand, and nobody who makes a photo lighter thinks of it.
 - **By hand** someone drags around the part once. A mask that fades, and finding the person by itself, are left for later.
 - The description of the operations may be 17,500 characters long now, where it was 16,800.

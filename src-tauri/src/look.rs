@@ -512,8 +512,9 @@ pub fn look_words(window: WebviewWindow, look: Managed<'_, Look>, shrink: u8) ->
         let hidden = &measured.parts[at].unclear;
         let Checked { findings, drawing, .. } =
             measured.checked.as_mut().ok_or("Nothing is checked in this picture")?;
-        job.doc
-            .check_on_picture(findings, drawing, hidden, |area| pixels.of(area, crop));
+        job.doc.check_on_picture(findings, drawing, hidden, |area, without| {
+            pixels.of(area, without, crop)
+        });
         Ok(())
     })
 }
@@ -652,8 +653,9 @@ impl Pixels {
         })
     }
 
-    /// The colors in a part of the design, of which this picture shows `crop`. Of a large part only some, which is as good.
-    fn of(&self, area: Area, crop: Crop) -> Vec<[u8; 3]> {
+    /// The colors in a part of the design, of which this picture shows `crop`, but not those in the boxes `without`. Of a
+    /// large part only some, which is as good.
+    fn of(&self, area: Area, without: &[Area], crop: Crop) -> Vec<[u8; 3]> {
         let (width, height) = (f64::from(self.width), f64::from(self.height));
         let (across, down) = (width / crop.w, height / crop.h);
         // Whole pixels, and at least one.
@@ -672,6 +674,12 @@ impl Pixels {
         let places = rows
             .step_by(step)
             .flat_map(|y| columns.clone().step_by(step).map(move |x| (x, y)));
+        let is_left_out = |&(x, y): &(usize, usize)| {
+            let (x, y) = (crop.x + (x as f64 + 0.5) / across, crop.y + (y as f64 + 0.5) / down);
+            let holds = |area: &Area| (area.x..area.x + area.w).contains(&x) && (area.y..area.y + area.h).contains(&y);
+            without.iter().any(holds)
+        };
+        let places = places.filter(|place| !is_left_out(place));
         places.filter_map(|(x, y)| pixel(x, y)).collect()
     }
 
@@ -918,13 +926,24 @@ mod tests {
             scale: 0.5,
         };
         let pixels = Pixels::cut(Surface::clone(&page), crop, Layer::Solid).expect("cuts");
-        let colors = |x: f64, w: f64| pixels.of(Area { x, y: 60.0, w, h: 20.0 }, crop);
+        let colors = |x: f64, w: f64| pixels.of(Area { x, y: 60.0, w, h: 20.0 }, &[], crop);
         assert_eq!(colors(0.0, 40.0), vec![[255, 0, 0]; 20 * 10]);
         assert_eq!(colors(400.0, 1.0), vec![[0, 0, 255]; 10]);
         assert_eq!(colors(2_000.0, 40.0), Vec::<[u8; 3]>::new(), "not in the picture");
         let all = colors(-100.0, 1_000.0);
         assert!((1_000..=2 * MAX_PIXELS).contains(&all.len()), "{}", all.len());
         assert_eq!(all.iter().filter(|color| **color == [255, 0, 0]).count() * 2, all.len());
+        // From 400 on it is blue.
+        let box_at = |x: f64, w: f64| Area {
+            x,
+            y: 50.0,
+            w,
+            h: 200.0,
+        };
+        let left = pixels.of(box_at(380.0, 40.0), &[box_at(300.0, 100.0)], crop);
+        assert_eq!(left, vec![[0, 0, 255]; 10 * 100]);
+        let both = [box_at(300.0, 100.0), box_at(400.0, 100.0)];
+        assert_eq!(pixels.of(box_at(380.0, 40.0), &both, crop), Vec::<[u8; 3]>::new());
     }
 
     #[test]

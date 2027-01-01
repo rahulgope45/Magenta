@@ -261,7 +261,7 @@ fn words_on_a_photo_are_compared_with_its_pixels() {
         .expect("a drawing");
         let mut findings = doc.check(&[], &drawing).expect("checks");
         let hidden = findings.unclear();
-        doc.check_on_picture(&mut findings, &drawing, &hidden, |_| vec![[255, 255, 255]; 4]);
+        doc.check_on_picture(&mut findings, &drawing, &hidden, |_, _| vec![[255, 255, 255]; 4]);
         serde_json::to_string(&findings).expect("serializes")
     };
     let pale = on_white("#EEEEEE");
