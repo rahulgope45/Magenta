@@ -38,10 +38,12 @@ function show(picture: HTMLElement, { x, y, w, h, scale }: Crop, smaller = 1) {
 
 /** Puts a blurred picture of what is behind it under every layer of glass, because WebKit leaves `backdrop-filter` out of pictures. */
 async function frost(tree: Tree, drawing: Record<string, Drawn>, picture: HTMLElement, crop: Crop) {
-  const layers = [...picture.querySelectorAll<HTMLElement>('[data-id]')]
+  // In the order of painting. What is in front of a photo comes after all that is in its frame, so glass in there does not see it.
+  const layers = [...picture.querySelectorAll<HTMLElement>('[data-id], .front')]
   // Glass that blends, or is in something that does, sees nothing through it on the canvas either.
   const all = rounds(layers.map((el) => {
-    const id = el.dataset.id!
+    const id = el.dataset.id
+    if (!id) return { box: drawing[el.closest<HTMLElement>('[data-id]')!.dataset.id!]!, glass: 0 }
     return { box: grown(drawing[id]!, spread(tree, id)), glass: blends(tree, id) ? 0 : Number(el.dataset.glass ?? 0) }
   }), crop)
   for (const { glass, hide } of all) {

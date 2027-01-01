@@ -55,6 +55,7 @@ Hints for the agent. Nothing is ever refused because of them: some overlaps are 
 - A look waits at most 15 s for the ones before it and draws for at most 10 s, because `magenta-mcp` gives up after 30 s.
 - The picture has to be tried at a display scale of 200% too: `GDK_SCALE=2 GDK_BACKEND=x11`. WebKit captures in the pixels of the screen, so the page divides by `devicePixelRatio`.
 - Sizes and line breaks are not in the document; only WebKit knows them. So a hidden second window (decisions 13 and 21) draws and measures everything, also for a look at one node, and `crates/core` applies the rules above. The app must be running.
+- **Glass in the frame of a photo** does not see the part of the photo in front, which is painted after it.
 - **Glass:** WebKit leaves `backdrop-filter` out of pictures. So the page first takes a small picture without the glass and what is over it (`look_behind`), blurs it itself, and puts it under each glass frame, in a box around it. `glass.ts` decides which frames can share one. Not with a CSS blur on each frame: with about 40 of them WebKit never finished the picture.
 - **Letters:** WebKit only says roughly where the ink of a letter is, and nothing of the empty strip beside it. So from 40 px on, `place.ts` draws each letter once and looks for its edges. Within 2 px of the picture at 300 px, tried with three fonts. In lines that go from right to left it is WebKit's own answer.
 - `src-tauri/src/look.rs` opens the window, `src/web/look.tsx` is its page. It draws with the same `NodeView` as the canvas.
