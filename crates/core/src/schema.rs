@@ -257,6 +257,14 @@ mod tests {
         }
     }
 
+    /// A phone keeps most photos on their side, and Magenta turns them upright before anything is drawn on them.
+    #[test]
+    fn says_that_an_outline_is_on_the_upright_photo() {
+        let schema = schema();
+        let front = &schema["$defs"]["picture"]["properties"]["front"]["description"];
+        assert!(front.as_str().expect("is described").contains("upright"), "{front}");
+    }
+
     /// The agent pays for it in every session that uses Magenta.
     #[test]
     fn is_short() {

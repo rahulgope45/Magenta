@@ -171,7 +171,7 @@
         "grayscale": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
         "front": {
           "type": "object",
-          "description": "The part of the photo that covers the children, such as a person with a large word behind them: the photo's frame holds the word. An outline on the whole photo, which viewBox is: [0, 0, width, height] of the file. It follows x, y and zoom. While file is the same, an update without front keeps it, and null removes it. What belongs in front of the person goes beside this frame, not in it.",
+          "description": "The part of the photo that covers the children, such as a person with a large word behind them: the photo's frame holds the word. An outline on the whole photo, which viewBox is: [0, 0, width, height] of the file, once it is turned upright. It follows x, y and zoom. While file is the same, an update without front keeps it, and null removes it. What belongs in front of the person goes beside this frame, not in it.",
           "properties": {
             "path": { "type": "string", "description": "SVG path data." },
             "viewBox": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
