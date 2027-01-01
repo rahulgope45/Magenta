@@ -25,6 +25,9 @@ const MAX_PENDING: usize = 500;
 /// What lies behind a fainter fill can still be seen through it, such as the edge of a button behind a label.
 const CARD_ALPHA: f64 = 0.5;
 
+/// A word that runs behind someone is half covered on purpose. Of one that is covered more than this, little can be read.
+const MOST_COVERED: f64 = 0.75;
+
 /// What to look at again. Hints only: a design can break every rule on purpose.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -251,7 +254,10 @@ impl Doc {
         }
         self.overlaps(&seen, drawing, &mut findings);
         for Seen { node, .. } in asked_for() {
-            self.low_contrast(node, &layers, drawing, &mut findings);
+            // Its color makes no difference where nobody sees it.
+            if !self.is_covered(node, &layers, drawing, &mut findings) {
+                self.low_contrast(node, &layers, drawing, &mut findings);
+            }
         }
         for Seen { node, .. } in asked_for() {
             let written = drawing.get(node.id().as_str()).and_then(|drawn| drawn.text.as_ref());
@@ -270,24 +276,29 @@ impl Doc {
     }
 
     /// Checks the contrast of texts that [`Self::check`] could not, such as those on a photo. `pixels` gives the colors in
-    /// a part of a picture of the design, or none for a part it does not show. `hidden` are the texts that the picture leaves
+    /// a part of a picture of the design, without those in some boxes, or none for a part it does not show. `hidden` are the texts that the picture leaves
     /// out, of those in [`Findings::unclear`]. Only they are checked, because the others lie over what is behind them.
     pub fn check_on_picture(
         &self,
         findings: &mut Findings,
         drawing: &Drawing,
         hidden: &[Id],
-        pixels: impl Fn(Area) -> Vec<[u8; 3]>,
+        pixels: impl Fn(Area, &[Area]) -> Vec<[u8; 3]>,
     ) {
         let hidden: HashSet<&Id> = hidden.iter().collect();
         let layers = Layers::new(self, drawing);
+        // No letters can be seen where a part of a photo is in front of them.
+        let behind = |id: &Id, words: Rect| {
+            let covered: Vec<Area> = self.covered(id, drawing).into_iter().map(Area::from).collect();
+            pixels(words.into(), &covered)
+        };
         let is_easy = |(id, area): &(Id, Rect)| {
             let Node::Text(text) = &*self.nodes[id] else {
                 return false;
             };
             hidden.contains(id)
                 && matches!(
-                    contrast_on_picture(self, text, &layers, &pixels((*area).into())),
+                    contrast_on_picture(self, text, &layers, &behind(id, *area)),
                     OnPicture::Fine
                 )
         };
@@ -304,7 +315,7 @@ impl Doc {
             let (Node::Text(text), Some(words)) = (node, self.words(node, drawing)) else {
                 return true;
             };
-            match contrast_on_picture(self, text, &layers, &pixels(words.into())) {
+            match contrast_on_picture(self, text, &layers, &behind(id, words)) {
                 OnPicture::Fine => false,
                 OnPicture::Unclear => true,
                 OnPicture::Hard { of, share, needs, text: color, such_as } => {
@@ -706,6 +717,30 @@ impl Doc {
                 format!("\"{name}\" has the letters of the text style {names}. Use the style if it means the same.")
             });
         }
+    }
+
+    /// Whether the part of a photo that is in front leaves too little of a text to read, which is a mistake.
+    fn is_covered(&self, node: &Node, layers: &Layers<'_>, drawing: &Drawing, findings: &mut Findings) -> bool {
+        let Node::Text(text) = node else { return false };
+        let Some(letters) = self.inked(node, drawing) else {
+            return false;
+        };
+        let covered = self.covered(&text.id, drawing).into_iter();
+        let covered: f64 = covered
+            .filter_map(|area| area.intersection(letters))
+            .map(Rect::size)
+            .sum();
+        let share = covered / letters.size();
+        let photo = layers.around(&text.id).find(|holder| holder.has_front());
+        let Some(photo) = photo.filter(|_| share > MOST_COVERED) else {
+            return false;
+        };
+        findings.add(Check::Overlap, node, || {
+            let (name, percent) = (shown(photo.name()), (share * 100.0).round());
+            let (id, text) = (photo.id(), shown(&text.name));
+            format!("The part of \"{name}\" ({id}) that is in front covers {percent}% of the text \"{text}\".")
+        });
+        true
     }
 
     fn low_contrast<'doc>(

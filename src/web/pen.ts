@@ -118,6 +118,8 @@ function writer(digits: number) {
     /** Half a circle, clockwise. */
     half: (r: number, end: Point) => { const to = pair(end); build.push((l, t) => `A${round(r)} ${round(r)} 0 0 1 ${to(l, t)}`); pen = end },
     add: (text: string) => { build.push(() => text) },
+    /** The path where it was drawn. */
+    path: () => build.map((part) => part(0, 0)).join(''),
     /** The box around it in whole pixels, with `more` on each side, and the path as it is from its corner. */
     done: (more: number) => {
       const xs = seen.map(({ x }) => x), ys = seen.map(({ y }) => y), low = (all: number[]) => all.reduce((a, b) => Math.min(a, b)), high = (all: number[]) => all.reduce((a, b) => Math.max(a, b))
@@ -151,6 +153,16 @@ function outline(to: ReturnType<typeof writer>, knots: Knot[]) {
     to.add('Z')
     from = end
   }
+}
+
+/** What the hand went around, as a path that ends where it began. No further than `close` from where the hand went. */
+export function closed(points: readonly Point[], close: number): string {
+  const [first] = points, to = writer(close < 0.25 ? 100 : 10)
+  const knots = simplified(calm([...points, first!].map(({ x, y }) => ({ x, y, r: 0 }))), close).filter((at, i, all) => !i || apart(all[i - 1]!, at) > 0), all = ways(knots)
+  to.start(knots[0]!)
+  for (let i = 1; i < knots.length; i++) to.curve(all[i - 1]!.out, all[i]!.into, knots[i]!)
+  to.add('Z')
+  return to.path()
 }
 
 /** What the hand has drawn, as a layer. `zoom` is how large the canvas is shown, because the hand is as steady and as fast on any. */

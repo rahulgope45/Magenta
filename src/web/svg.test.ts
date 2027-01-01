@@ -12,13 +12,13 @@ const text = (id: string, more: object = {}) => ({ ...EVERY, id, name: id, type:
 /** The drawing without the first line, which has its size. Places are those of the layers, unless others are given. */
 const draw = (nodes: { id: string; x: number; y: number; w: unknown; h?: unknown; children?: string[]; [more: string]: unknown }[], places: Record<string, Partial<Placed>> = {}, photos = {}, tile = '') => {
   const inside = new Set(nodes.flatMap(({ children }) => children ?? []))
-  const tree = grow({ version: 14, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
+  const tree = grow({ version: 15, name: 'T', tokens: { brand: '#D6006C', thick: 4 }, textStyles: { title: { font: 'Lora', size: 40, weight: 600, lineHeight: 1.2, letterSpacing: 0.1, italic: true } }, pages: [{ id: 'canvas', name: 'Page 1', roots: nodes.filter(({ id }) => !inside.has(id)).map(({ id }) => id) }], nodes: Object.fromEntries(nodes.map((node) => [node.id, node])) } as unknown as Doc)
   const placed = Object.fromEntries(nodes.map(({ id, x, y, w, h }) => [id, { x, y, w: Number(w) || 0, h: Number(h) || 0, ...places[id] }]))
   return svg(tree, { x: -10, y: 5, w: 200, h: 100.5 }, placed, photos, tile).split('\n').slice(1, -2).map((line) => line.trim())
 }
 
 test('the file is as large as what is exported', () => {
-  const file = svg(grow({ version: 14, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
+  const file = svg(grow({ version: 15, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: [] }], nodes: {} } as unknown as Doc), { x: -10, y: 5, w: 200, h: 100.5 }, {}, {})
   assert.equal(file, '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100.5" viewBox="-10 5 200 100.5">\n</svg>\n')
 })
 test('a shape is one element that can be edited, in its place', () => {
@@ -167,4 +167,28 @@ test('a text is where it is, in every direction', () => {
     const lines = draw([text('t', { direction })], { t: { x: 30, y: 40, w: 28, h: 90, runs: [{ x: 0, y: 19, words: 'Hi' }] } }).join('')
     assert.match(lines, /transform="translate\(30 40\)"/, direction)
   }
+})
+
+test('the part of a photo in front is drawn again over what is in the frame', () => {
+  const photos = { 'a.jpg': { data: 'data:a', w: 200, h: 100 } }, picture = { file: 'a.jpg', x: 0.5, y: 0.5, zoom: 1, brightness: 1, contrast: 1, grayscale: 0, front: { path: 'M0 0h1v1z', viewBox: [0, 0, 20, 10] } }
+  const lines = draw([frame('p', ['t'], { picture }), box('t', { fill: '#D6006C' })], {}, photos), word = lines.findIndex((line) => line.includes('id="t"'))
+  assert.ok(lines.includes('<path d="M0 0h1v1z" transform="translate(0 0) scale(5 5) translate(0 0)"/>'), lines.join('\n'))
+  assert.equal(lines.filter((line) => line.includes('data:a')).length, 1)
+  const over = lines.findIndex((line, i) => i > word && line.includes('clip-path'))
+  assert.ok(word > 0 && over > word && lines.slice(word).some((line) => line.startsWith('<use href="#photo"')), lines.join('\n'))
+  // Without the photo there is nothing to put in front.
+  assert.ok(!draw([frame('p', [], { picture })], {}, {}).join('').includes('clipPath'))
+})
+test('a photo that can be seen through is not drawn twice in the same place', () => {
+  const front = { path: 'M0 0h1v1z', viewBox: [0, 0, 20, 10] }, picture = { file: 'a.png', x: 0.5, y: 0.5, zoom: 1, brightness: 1, contrast: 1, grayscale: 0, front }
+  const of = (...clear: string[]) => draw([frame('p', ['t'], { fill: '#FFFFFF', picture }), box('t', { fill: '#D6006C' })], {}, { 'a.png': { data: 'data:a', w: 200, h: 100, clear: new Set(clear) } })
+  const lines = of('p'), fill = lines.findIndex((line) => line.includes('#FFFFFF') && line.includes('width="100"') && !line.includes('mask')), under = lines.indexOf('<g mask="url(#under)">')
+  // Under the hole is the fill of the frame, which is there once.
+  assert.ok(fill > 0 && under > fill, lines.join('\n'))
+  // A little smaller on every side than the part in front, or the line between them could be seen.
+  const shifts = lines.flatMap((line) => /transform="(translate\(-?1 -?1\)) /.exec(line)?.[1] ?? [])
+  assert.deepEqual(shifts.toSorted(), ['translate(-1 -1)', 'translate(-1 1)', 'translate(1 -1)', 'translate(1 1)'])
+  assert.ok(!lines.join().includes('evenodd'))
+  assert.ok(!of().join().includes('mask'), 'what lies twice there is the same')
+  assert.ok(!of('q').join().includes('mask'), 'another frame can have a part of the same photo in front that is clear')
 })

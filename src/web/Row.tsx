@@ -29,6 +29,8 @@ type Control = {
   usual?: string | number | boolean | undefined
   /** For the words of a text. */
   writing?: Writing | undefined
+  /** For a photo: whether the user is drawing around a part of it, and what starts or stops that. */
+  around?: { on: boolean; set: (on: boolean) => void } | undefined
 }
 
 const NEW_SHADOW: Shadow = { x: 0, y: 4, blur: 16, spread: 0, color: '#00000033' }
@@ -131,7 +133,7 @@ function Shadows({ value, tokens, styles, save, show }: Control) {
 
 /** The photo, and what is changed about it. */
 function PictureRows({ children, ...control }: Control & { children?: ReactNode }) {
-  const { field, label, tokens, styles, save, show } = control, picture = control.value as Picture
+  const { field, label, tokens, styles, save, show, around } = control, picture = control.value as Picture
   return (
     <>
       <div className="field">
@@ -144,6 +146,15 @@ function PictureRows({ children, ...control }: Control & { children?: ReactNode 
         const adjust = ADJUST[key], put = (next: unknown) => ({ ...picture, [key]: next ?? adjust.usual })
         return <Row key={key} field={adjust} label={`${label} ${adjust.label.toLowerCase()}`} value={picture[key]} tokens={tokens} styles={styles} save={(next) => save(put(next))} show={(next) => show(next === null ? null : put(next))} />
       })}
+      <div className="field">
+        <span aria-hidden="true" title="In front">In front</span>
+        <input aria-label={`${label}: in front`} readOnly title="The part of the photo that covers what is in the frame" value={picture.front ? 'a part of it' : 'nothing'} />
+        {around && <button aria-label="Draw around the part in front" title="Draw around the part in front, such as a person" aria-pressed={around.on} onClick={(e) => { e.currentTarget.blur(); around.set(!around.on) }}>
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeDasharray="2 1.6" aria-hidden="true"><path d="M8 2.5c3 0 5.5 1.7 5.5 4.3S11 11.5 7.5 11.5 2.5 9.5 2.5 6.8 5 2.5 8 2.5z" /></svg>
+        </button>}
+        {picture.front && <button aria-label="Nothing in front" title="Remove" onClick={() => void save({ ...picture, front: null })}>×</button>}
+      </div>
+      {around?.on && <p>Drag on the photo, once around what should be in front. Escape stops.</p>}
     </>
   )
 }

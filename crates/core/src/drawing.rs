@@ -70,6 +70,11 @@ pub struct Written {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub letters: Option<Letters>,
+    /// The boxes in which the part of a photo that is in front lies over it, as x, y, width and height. Left out when it is
+    /// in no such photo.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub covered: Option<Vec<[f64; 4]>>,
 }
 
 /// Around the letters that can be seen, from the top left of the text before it is turned. The box of a text is higher,
@@ -201,6 +206,11 @@ impl Rect {
             right: self.right.max(other.right),
             bottom: self.bottom.max(other.bottom),
         }
+    }
+
+    /// How many pixels it has.
+    pub(crate) fn size(self) -> f64 {
+        (self.right - self.left) * (self.bottom - self.top)
     }
 
     /// What both have in common, or `None` when they do not touch.
@@ -390,6 +400,16 @@ impl Doc {
             Some(Rect::new(drawn.x + x, drawn.y + y, w, h))
         };
         Some(letters().unwrap_or(painted))
+    }
+
+    /// Where the part of a photo that is in front lies over a text. The boxes do not overlap.
+    pub(crate) fn covered(&self, text: &Id, drawing: &Drawing) -> Vec<Rect> {
+        let written = drawing.get(text.as_str()).and_then(|drawn| drawn.text.as_ref());
+        let boxes = written
+            .and_then(|written| written.covered.as_ref())
+            .into_iter()
+            .flatten();
+        boxes.map(|&[x, y, w, h]| Rect::new(x, y, w, h)).collect()
     }
 
     /// What to show of the design on a small card: everything, but only the top of what is high.

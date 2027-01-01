@@ -1,6 +1,9 @@
 import { freeId } from './draw.ts'
 import type { Op } from './generated/Op.ts'
 import type { Picture } from './generated/Picture.ts'
+import type { Shape } from './generated/Shape.ts'
+import type { Box, Point } from './drag.ts'
+import { closed } from './pen.ts'
 import type { Tree } from './tree.ts'
 
 /** Where the window gets a picture from, at most 2,000 px large. src-tauri/src/pictures.rs answers it. */
@@ -70,6 +73,63 @@ export function photoOps(tree: Tree, spot: Spot, photos: Photo[]): { ops: Op[]; 
     return { op: 'create', parent, ...(flows && { index: index + i }), node } as unknown as Op
   })
   return { ops, id }
+}
+
+/** Where the whole photo is in its frame, which shows a part of it. */
+export function sheet({ x, y, zoom }: Picture, photo: Size, frame: Size): Box {
+  const over = beyond(zoom, photo, frame)
+  return { x: -x * over.w + 0, y: -y * over.h + 0, w: frame.w + over.w, h: frame.h + over.h }
+}
+
+/** What puts an outline on the photo, as the `transform` of its path. */
+export function laid({ viewBox: [left, top, w, h] }: Shape, on: Box): string {
+  const n = (value: number) => String(Number(value.toPrecision(8)) + 0)
+  return `translate(${n(on.x)} ${n(on.y)}) scale(${n(on.w / w)} ${n(on.h / h)}) translate(${n(-left)} ${n(-top)})`
+}
+
+/** Where a point of the frame is in the outline of what is in front. */
+export function onPhoto(picture: Picture, photo: Size, frame: Size, { x, y }: Point): Point {
+  const on = sheet(picture, photo, frame), [left, top, w, h] = picture.front!.viewBox
+  return { x: left + (x - on.x) / on.w * w, y: top + (y - on.y) / on.h * h }
+}
+
+/** Whether it has a part in front, and is of a kind that one may see through. Then clear.ts knows if that is so. */
+export const canBeClear = ({ file, front }: Picture): boolean => !!front && !file.endsWith('.jpg')
+
+/** The part that is left out is where all of these lie over each other, so it is smaller on every side. Else a line would show where it meets the part in front. */
+export const SHIFTS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const
+
+/**
+ * A picture as large as `size` to use as a mask, with a hole for what is in front. What can be seen through must not be
+ * there twice, or soft hair is darker in that part. `place` is the transform of the path, and `by` how much smaller the
+ * hole is than that. A picture, because WebKit takes no mask from the page itself, and a clip cannot leave out a path
+ * that crosses itself.
+ */
+export function hole(path: string, place: string, { w, h }: Size, by = 1): string {
+  // It was never checked. A browser draws a path up to the first thing that is none.
+  const d = path.replace(/[^\w \t\r\n.,+-].*$/s, ''), all = `d="M0 0H${w}V${h}H0Z"`
+  const [first, ...rest] = SHIFTS.map(([x, y]) => `<path d="${d}" transform="translate(${x * by} ${y * by}) ${place}"/>`)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${rest.map((one, i) => `<clipPath id="c${i}">${one}</clipPath>`).join('')}`
+    + `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><path fill="#fff" ${all}/>${rest.map((_, i) => `<g clip-path="url(#c${i})">`).join('')}${first}${'</g>'.repeat(rest.length)}</mask><path ${all} mask="url(#m)"/></svg>`
+}
+
+/** A photo in the design, and where it is on the canvas. */
+export type Seen = { id: string; picture: Picture; at: Box & { angle: number } }
+/** Whether an outline that was begun on one still fits. An agent can change the photo while someone draws around it. */
+export function isSame(before: Seen, now: Seen | null): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5
+  return now !== null && before.id === now.id && (['file', 'x', 'y', 'zoom'] as const).every((key) => before.picture[key] === now.picture[key])
+    && (['x', 'y', 'w', 'h', 'angle'] as const).every((key) => near(before.at[key], now.at[key]))
+}
+
+/** The smallest area that someone can mean to draw around, in pixels of the screen. */
+const SPECK = 16
+/** The outline on the photo of what the hand went around on its frame. Null if there is nothing in it. `zoom` is how large the canvas is shown, because the hand is as steady on any. */
+export function traced(picture: Picture, photo: Size, frame: Size, dots: readonly Point[], zoom = 1): Shape | null {
+  const area = dots.reduce((all, a, i) => { const b = dots[(i + 1) % dots.length]!; return all + a.x * b.y - b.x * a.y }, 0) / 2
+  if (Math.abs(area) * zoom ** 2 < SPECK) return null
+  const on = sheet(picture, photo, frame), scale = photo.w / on.w
+  return { path: closed(dots.map(({ x, y }) => ({ x: (x - on.x) * scale, y: (y - on.y) * scale })), scale / 2 / zoom), viewBox: [0, 0, photo.w, photo.h] }
 }
 
 const MOST_ZOOM = 10

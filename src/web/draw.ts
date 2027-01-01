@@ -7,7 +7,9 @@ export type Drawable = 'frame' | 'rectangle' | 'ellipse' | 'line' | 'arrow'
 /** What is drawn by hand. */
 export type Pen = 'pencil' | 'brush'
 /** What a press on the canvas does. */
-export type Tool = 'select' | 'scale' | Drawable | Pen | 'text'
+export type Tool = 'select' | 'scale' | Drawable | Pen | 'text' | Around
+/** Draws around the part of the selected photo that comes in front of what is in its frame. */
+type Around = 'around'
 /** The frame a new layer goes into, or null for the canvas. In a row or column it also has a place in the order. */
 export type Place = { parent: string | null; index?: number }
 /** A layer that is not in the design yet. */
@@ -44,6 +46,11 @@ export function toolFor({ key, ctrlKey, metaKey, altKey, repeat }: Key): Tool | 
 export const picks = (tool: Tool): tool is 'select' | 'scale' => tool === 'select' || tool === 'scale'
 /** Whether it draws by hand. These stay on for the next line. */
 export const isPen = (tool: Tool): tool is Pen => tool === 'pencil' || tool === 'brush'
+
+/** The tools in the bar. The one that draws around a part of a photo is in the side panel. */
+export type Shown = Exclude<Tool, Around> | 'image'
+/** Whether a drag is followed point by point. */
+export const byHand = (tool: Tool): tool is Pen | Around => isPen(tool) || tool === 'around'
 
 const whole = ({ x, y }: Point): Point => ({ x: Math.round(x) + 0, y: Math.round(y) + 0 })
 

@@ -410,6 +410,21 @@ A petal turned by 36 degrees needed a script to work out the angle and stops of 
 
 Measured with a debug build: 500 plain layers take 328 MB, and 324 before this change. With 250 gradients between points and 250 upright texts in their place it is 373 MB, and zooming still draws 60 frames a second, with the slowest at 31 ms. One run of each.
 
+## 47. A part of a photo in front (2026-12-29)
+A word that runs behind a person needed the photo twice, with the same crop, size and place (issue [29](https://github.com/rahulgope45/Magenta/issues/29)).
+
+- **Version 15 of the format.** Older designs open and look the same.
+- **`picture.front` is an outline on the photo.** What is in the frame runs behind that part. Its `viewBox` is the whole photo, however it is cropped, so nothing has to be worked out again when the crop, the size or the place changes.
+- **Not a mask on the word.** That would belong to the place of the word, so moving the word would move the hole too. And every layer behind the person would need its own.
+- **It covers all that is in the frame.** Which layers are behind is said by where they are, as everywhere, and not by a property of each.
+- **The window draws the photo a second time,** cut to the outline, with the grain and the stroke of the frame. WebKit keeps one copy of the pixels. The outline is placed when the photo has loaded and when the size changes, with the observer that gradients between points use.
+- **A photo that can be seen through is there only once.** Else its soft hair would be darker inside the outline. So the lower one has a hole there, about a pixel smaller than the part in front, or a line would show between them. Where the outline goes through something half clear, that pixel is a little darker. There is no hole where the part in front is solid, because glass next to it would show what is under the photo. Clear places elsewhere in the photo, such as round corners, do not count. `clear.ts` finds out from a copy of 200 pixels; photos are sent with a header that lets the page read them.
+- **The hole is a mask from a `data:` picture.** WebKit takes no SVG mask from the page itself, and a clip cannot leave out a path that crosses itself, as a hand often draws it. So the content policy allows `data:` for pictures, and only for those. Nothing in such a picture can run or load anything.
+- **The checks know what is covered.** The page measures which parts of a text lie under the part in front (`covered.ts`), where the photo is not clear. They do not count for its contrast, and a text of which more than three quarters are covered is reported as `overlap`.
+- **An agent cannot lose it by accident.** A picture is replaced as a whole, but `front` stays while the file is the same, until it is null. It was drawn by hand, and nobody who makes a photo lighter thinks of it.
+- **By hand** someone drags around the part once. A mask that fades, and finding the person by itself, are left for later.
+- The description of the operations may be 17,500 characters long now, where it was 16,800.
+
 ## Stage 8A results (2026-12-24)
 Measured with the finished app, on the same laptop, in turn with the version before.
 

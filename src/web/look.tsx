@@ -4,14 +4,17 @@ import { createRoot } from 'react-dom/client'
 import type { Crop } from './generated/Crop.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Drawn } from './generated/Drawn.ts'
+import type { Picture } from './generated/Picture.ts'
+import { isFrontClear, lookAt } from './clear.ts'
 import { blurred, clear, grown, rounds, shrink } from './glass.ts'
 import grainy from './grain.png'
 import { measure } from './measure.ts'
 import { NodeView } from './NodeView.tsx'
+import { canBeClear } from './picture.ts'
 import { place } from './place.ts'
 import './fonts.css'
 import './styles.css'
-import { size } from './sized.ts'
+import { outline, size } from './sized.ts'
 import { svg, type Photo } from './svg.ts'
 import { alone, beyond, blends, grow, softness, type Tree } from './tree.ts'
 
@@ -38,10 +41,12 @@ function show(picture: HTMLElement, { x, y, w, h, scale }: Crop, smaller = 1) {
 
 /** Puts a blurred picture of what is behind it under every layer of glass, because WebKit leaves `backdrop-filter` out of pictures. */
 async function frost(tree: Tree, drawing: Record<string, Drawn>, picture: HTMLElement, crop: Crop) {
-  const layers = [...picture.querySelectorAll<HTMLElement>('[data-id]')]
+  // In the order of painting. What is in front of a photo comes after all that is in its frame, so glass in there does not see it.
+  const layers = [...picture.querySelectorAll<HTMLElement>('[data-id], .front')]
   // Glass that blends, or is in something that does, sees nothing through it on the canvas either.
   const all = rounds(layers.map((el) => {
-    const id = el.dataset.id!
+    const id = el.dataset.id
+    if (!id) return { box: drawing[el.closest<HTMLElement>('[data-id]')!.dataset.id!]!, glass: 0 }
     return { box: grown(drawing[id]!, spread(tree, id)), glass: blends(tree, id) ? 0 : Number(el.dataset.glass ?? 0) }
   }), crop)
   for (const { glass, hide } of all) {
@@ -96,10 +101,12 @@ function pane(el: HTMLElement, pixels: ImageData, picture: HTMLElement): HTMLEle
 /** The photos in the design, with all that is in them. One that is missing is left out. */
 async function photos(tree: Tree, world: HTMLElement): Promise<Record<string, Photo>> {
   const found: Record<string, Photo> = {}, shown = new Map(Array.from(world.querySelectorAll<HTMLImageElement>('.photo img'), (img) => [img.closest<HTMLElement>('[data-id]')!.dataset.id!, img]))
+  const clear = new Set<string>()
   for (const { node } of tree.branches.values()) {
     const img = node.type === 'frame' && node.picture && shown.get(node.id)
-    if (!img || !img.naturalWidth || found[node.picture!.file]) continue
-    found[node.picture!.file] = { data: await invoke<string>('look_photo', { file: node.picture!.file }), w: img.naturalWidth, h: img.naturalHeight }
+    if (!img || !img.naturalWidth) continue
+    if (isFrontClear(node.picture!)) clear.add(node.id)
+    found[node.picture!.file] ??= { data: await invoke<string>('look_photo', { file: node.picture!.file }), w: img.naturalWidth, h: img.naturalHeight, clear }
   }
   return found
 }
@@ -117,9 +124,12 @@ async function loaded(world: HTMLElement) {
   world.getBoundingClientRect()
   // One that is missing does not hold up the rest: it has a pattern in its place.
   const grain = world.querySelector('.grain') ? [grainy] : []
-  await Promise.all([document.fonts.ready, ...grain.map(ready), ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
+  const fronts = [...world.querySelectorAll<HTMLElement>('[data-front]')], files = new Set(fronts.map((el) => JSON.parse(el.dataset.front!) as Picture).filter(canBeClear).map(({ file }) => file))
+  await Promise.all([document.fonts.ready, ...Array.from(files, lookAt), ...grain.map(ready), ...Array.from(world.querySelectorAll('img'), (photo) => photo.decode().catch(() => {}))])
   // Other letters can have made them larger, and nothing says so in a hidden window.
   for (const el of world.querySelectorAll<HTMLElement>('[data-sized]')) size(el)
+  for (const el of fronts) outline(el)
+  await Promise.all(Array.from(world.querySelectorAll<HTMLElement>('.under'), (el) => /url\("(.*?)"\)/.exec(el.style.maskImage)?.[1]).flatMap((mask) => (mask ? [ready(mask)] : [])))
 }
 
 async function look() {

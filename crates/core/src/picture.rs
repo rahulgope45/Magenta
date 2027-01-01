@@ -1,10 +1,13 @@
 //! The picture a frame shows. The file itself is kept beside the designs; only its name is in the format.
 
 use crate::{
+    clip::Shape,
+    json::located,
     node::number_where,
     value::{Number, shown},
 };
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde_json::Value;
 
 /// Fills the frame. What does not fit is cut off.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,6 +35,10 @@ pub struct Picture {
     /// 1 has no color left.
     #[serde(default, deserialize_with = "part")]
     pub(crate) grayscale: Number,
+    /// The part of the photo that lies over what is in the frame. The view box is the whole photo, however it is cropped.
+    #[serde(default, deserialize_with = "front", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub(crate) front: Option<Shape>,
 }
 
 fn middle() -> Number {
@@ -48,6 +55,16 @@ fn zoom<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> 
 }
 fn times<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Number, D::Error> {
     number_where(deserializer, "from 0 to 4", |n| (0.0..=4.0).contains(&n))
+}
+
+fn front<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Shape>, D::Error> {
+    match Value::deserialize(deserializer)? {
+        shape @ Value::Object(_) => located(shape).map(Some),
+        other => Err(D::Error::custom(format!(
+            "{} is not a part of a photo; use an outline with path and viewBox, or leave it out",
+            shown(&other)
+        ))),
+    }
 }
 
 fn file<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {

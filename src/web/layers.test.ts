@@ -8,7 +8,7 @@ import type { Node } from './node.ts'
 const frame = (id: string, layout: string, children: string[]) => ({ id, name: id, type: 'frame', layout, children })
 const text = (id: string) => ({ id, name: id, type: 'text' })
 const tree = grow({
-  version: 14, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['home', 'about'] }],
+  version: 15, name: 'T', tokens: {}, textStyles: {}, pages: [{ id: 'canvas', name: 'Page 1', roots: ['home', 'about'] }],
   nodes: {
     home: frame('home', 'none', ['photo', 'card']), photo: frame('photo', 'none', []), card: frame('card', 'column', ['title', 'price']),
     title: text('title'), price: text('price'), about: frame('about', 'row', ['icon']), icon: { id: 'icon', name: 'icon', type: 'vector' },

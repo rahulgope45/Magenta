@@ -4,7 +4,7 @@ import type { Writing } from './accents.ts'
 import { CropBar } from './CropBar.tsx'
 import { around, between, dropIndex, dropLine, far, moved, resized, tips, together, turned, type Box, type Handle, type Point } from './drag.ts'
 import { dropped, holder, taker, under as frameOf, type Goal } from './drop.ts'
-import { draw, freeId, isPen, picks, text as blank, UNSAVED, words, type Drawable, type New, type Pen, type Place, type Tool } from './draw.ts'
+import { byHand, draw, freeId, isPen, picks, text as blank, UNSAVED, words, type Drawable, type New, type Pen, type Place, type Tool } from './draw.ts'
 import type { Change, ChangeAll, Create, Save } from './Editor.tsx'
 import type { Gradient } from './generated/Gradient.ts'
 import type { Layout } from './generated/Layout.ts'
@@ -20,7 +20,7 @@ import { gatheredInLine, isEmpty, joined, outermost, toggled, touched } from './
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
 import { drawn, LOOKS, usable, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
-import { cut, panned, zoomed, type Spot } from './picture.ts'
+import { cut, isSame, panned, traced, type Seen, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
 import { ids as taken, inOrder, isSlow, layoutAround, overlay, placeAmong, turn, type Preview, type Tree } from './tree.ts'
 import { fitting, next as nextSize, TOOLS, zoomedTo, type Lens, type Zoom } from './zoom.ts'
@@ -75,7 +75,7 @@ type Press = {
   /** Whether Shift was down at the start, which adds to the selection. */
   more: boolean
   /** What is drawn: where it goes, and the point there where the drag began. */
-  fresh: { tool: Drawable | Pen | 'text'; place: Place; from: Point; /** The same, level with what is near it. */ start: Point | null; /** How far the frame there is turned. */ outside: number; /** Where the hand went, on the canvas, for a pencil or brush. */ dots: Dot[]; /** The color and size of that line, whatever is chosen before it ends. */ look: Look | null } | null
+  fresh: { tool: Exclude<Tool, 'select' | 'scale'>; place: Place; from: Point; /** The same, level with what is near it. */ start: Point | null; /** How far the frame there is turned. */ outside: number; /** Where the hand went, on the canvas, for a pencil or brush. */ dots: Dot[]; /** The color and size of that line, whatever is chosen before it ends. */ look: Look | null; /** The photo that is drawn around, as it was then. */ on: Seen | null } | null
   dragging: boolean
   /** Whether Shift is down, which keeps things straight or square. */
   even: boolean
@@ -100,6 +100,8 @@ const HANDLES = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [
 const jointly = (all: (Box & { angle: number })[]) => bounds(all.map((at) => ({ ...at, rotation: at.angle, middle: middle(at) })))
 const middle = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 })
 const ZERO = { x: 0, y: 0 }
+/** The line around the part of a photo that comes in front, while it is drawn. */
+const AROUND = '#0A84FF'
 /** From how near something sticks, on the screen. */
 const REACH = 6
 const gradientOf = (node: Node | undefined, painted: Painted | null): Gradient | null => {
@@ -326,9 +328,10 @@ export function Canvas(props: Props) {
   /** What is drawn so far. */
   const drawing = (p: Press, { tool, place, from, start, outside, dots, look }: NonNullable<Press['fresh']>, id = UNSAVED): Node => {
     if (tool === 'text') return blank(id, from)
-    if (isPen(tool)) {
+    if (byHand(tool)) {
       const first = dots[0]!
       const there = dots.map((dot) => { const by = around({ x: dot.x - first.x, y: dot.y - first.y }, ZERO, -outside); return { x: from.x + by.x, y: from.y + by.y, t: dot.t } })
+      if (tool === 'around') return drawn('pencil', id, there, { color: AROUND, size: 2 / view.current.zoom }, view.current.zoom)
       return drawn(tool, id, there, usable(tool, look ?? LOOKS[tool], now.current.tree.tokens), view.current.zoom)
     }
     const by = around(went(p), ZERO, -outside)
@@ -439,7 +442,7 @@ export function Canvas(props: Props) {
   const unstick = (p: Press) => { p.pull = ZERO; guide([]) }
   /** The same for what is drawn: first where it begins, then where it ends. */
   const stickFresh = (p: Press, fresh: NonNullable<Press['fresh']>) => {
-    if (isPen(fresh.tool)) return
+    if (byHand(fresh.tool)) return
     const { place: { parent }, outside, from } = fresh
     if (p.loose || outside % 360) return unstick(p)
     const box = canvas.current!.getBoundingClientRect(), at = { x: (p.from.x - box.x - p.view.x) / p.view.zoom, y: (p.from.y - box.y - p.view.y) / p.view.zoom, w: 0, h: 0 }
@@ -664,12 +667,13 @@ export function Canvas(props: Props) {
       return canvas.current!.setPointerCapture(e.pointerId)
     }
     if (!picks(tool)) {
-      const frame = holder(shown, under), { place, at } = placeAt(frame, start.from)
+      const frame = tool === 'around' ? null : holder(shown, under), { place, at } = placeAt(frame, start.from)
       press.current = { ...start,
-        fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0, dots: isPen(tool) ? [dotOf(e)] : [], look: now.current.look },
+        fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0, dots: byHand(tool) ? [dotOf(e)] : [], look: now.current.look, on: tool === 'around' ? photographed() : null },
         // There a press draws at once.
-        dragging: isPen(tool) }
-      if (isPen(tool)) { props.select([]); soon() }
+        dragging: byHand(tool) }
+      if (isPen(tool)) props.select([])
+      if (byHand(tool)) soon()
       return canvas.current!.setPointerCapture(e.pointerId)
     }
     if (!held && !cropping) {
@@ -718,6 +722,21 @@ export function Canvas(props: Props) {
     press.current = { ...start, under: held ? selected : under, drag: dragged, more: e.shiftKey && !held }
     canvas.current!.setPointerCapture(e.pointerId)
   }
+  /** The selected photo, as it is saved. */
+  const photographed = (): Seen | null => {
+    const { selected, tree } = now.current, { node } = tree.branches.get(selected ?? '') ?? {}
+    return selected && node?.type === 'frame' && node.picture && element(selected) ? { id: selected, picture: node.picture, at: where(selected) } : null
+  }
+  /** Puts what the hand went around in front of what is in the frame of the selected photo, which was `on` when that began. */
+  const bring = (dots: Dot[], on: Seen | null) => {
+    const { selected, tree } = now.current, found = selected && cropped(selected), { node } = tree.branches.get(selected ?? '') ?? {}, saved = node?.type === 'frame' && node.picture
+    now.current.setPreview(null)
+    if (!found || !saved) return now.current.fail('Select a photo first, then draw around the part of it that should be in front.')
+    if (on && !isSame(on, photographed())) return now.current.fail('This photo was changed while you drew around it. Draw around it once more.')
+    const at = where(selected), front = traced(found.picture, found.photo, found.frame, dots.map((dot) => { const { x, y } = around(dot, middle(at), -at.angle); return { x: x - at.x, y: y - at.y } }), view.current.zoom)
+    if (!front) return now.current.fail('Draw once around the part of the photo that should be in front.')
+    void now.current.change(selected, { picture: { ...saved, front } })
+  }
   const go = (e: PointerEvent) => {
     if (pan.current?.pointer === e.pointerId) {
       const { bit, at } = pan.current, { x, y, zoom } = view.current
@@ -734,7 +753,7 @@ export function Canvas(props: Props) {
     p.even = e.shiftKey
     p.loose = e.ctrlKey
     copying(p, e.altKey)
-    if (p.fresh && isPen(p.fresh.tool)) {
+    if (p.fresh && byHand(p.fresh.tool)) {
       // The mouse can report more often than the window hears it.
       const all = e.nativeEvent.getCoalescedEvents?.() ?? []
       p.fresh.dots.push(...(all.length ? all : [e]).map(dotOf))
@@ -754,7 +773,13 @@ export function Canvas(props: Props) {
       p.dragging ||= far(p.from, p.at)
       if (p.dragging && fresh.tool !== 'text') stickFresh(p, fresh)
       // Its id is only chosen now, because an agent can take one while something is drawn.
-      const { tool, place } = fresh, node = drawing(p, fresh, tool === 'text' ? UNSAVED : freeId(taken(now.current.shown), tool))
+      const { tool, place } = fresh
+      if (tool === 'around') {
+        release()
+        props.done()
+        return bring(fresh.dots, fresh.on)
+      }
+      const node = drawing(p, fresh, tool === 'text' ? UNSAVED : freeId(taken(now.current.shown), tool))
       release()
       // For the next line. It is not selected, or its frame would be in the way.
       if (isPen(tool)) return void props.create({ node, place }, false)
