@@ -5,7 +5,7 @@ import type { Crop } from './generated/Crop.ts'
 import type { Doc } from './generated/Doc.ts'
 import type { Drawn } from './generated/Drawn.ts'
 import type { Picture } from './generated/Picture.ts'
-import { alphaOf, isClear, lookAt } from './clear.ts'
+import { isFrontClear, lookAt } from './clear.ts'
 import { blurred, clear, grown, rounds, shrink } from './glass.ts'
 import grainy from './grain.png'
 import { measure } from './measure.ts'
@@ -101,10 +101,12 @@ function pane(el: HTMLElement, pixels: ImageData, picture: HTMLElement): HTMLEle
 /** The photos in the design, with all that is in them. One that is missing is left out. */
 async function photos(tree: Tree, world: HTMLElement): Promise<Record<string, Photo>> {
   const found: Record<string, Photo> = {}, shown = new Map(Array.from(world.querySelectorAll<HTMLImageElement>('.photo img'), (img) => [img.closest<HTMLElement>('[data-id]')!.dataset.id!, img]))
+  const clear = new Set<string>()
   for (const { node } of tree.branches.values()) {
     const img = node.type === 'frame' && node.picture && shown.get(node.id)
-    if (!img || !img.naturalWidth || found[node.picture!.file]) continue
-    found[node.picture!.file] = { data: await invoke<string>('look_photo', { file: node.picture!.file }), w: img.naturalWidth, h: img.naturalHeight, clear: isClear(alphaOf(node.picture!.file)) }
+    if (!img || !img.naturalWidth) continue
+    if (isFrontClear(node.picture!)) clear.add(node.id)
+    found[node.picture!.file] ??= { data: await invoke<string>('look_photo', { file: node.picture!.file }), w: img.naturalWidth, h: img.naturalHeight, clear }
   }
   return found
 }

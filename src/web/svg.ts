@@ -22,7 +22,7 @@ export type Run = { x: number; y: number; words: string; look?: Look }
 /** Where a layer is in the one around it, before it is turned. `letters` is what a gradient of a text belongs to, `ink` is how far letters or lines reach outside the box, `seen` is around the letters themselves, and `reach` is how large a group is with what is in it, because its own size can be off. */
 export type Placed = Box & { runs?: Run[]; letters?: Box; ink?: Sides; seen?: Letters; reach?: { w: number; h: number } | null }
 /** A picture as a `data:` address, and how large it is. */
-export type Photo = { data: string; w: number; h: number; /** One can see through it somewhere. */ clear?: boolean }
+export type Photo = { data: string; w: number; h: number; /** The frames in which one can see through the part of it that is in front. */ clear?: ReadonlySet<string> }
 
 type Of<Type extends Node['type']> = Extract<Node, { type: Type }>
 type Attributes = Record<string, string | number | undefined>
@@ -176,7 +176,7 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
     if (!found) return { under, own: [...fill, ...own], front: [] }
     const place = laid(picture.front!, sheet(picture, found, { w, h })), path = (transform: string) => make('path', { d: picture.front!.path, transform })
     const clip = (one: Element) => ({ 'clip-path': refer('front', make('clipPath', {}, [one])) }), front = [make('g', clip(path(place)), own)]
-    if (!found.clear) return { under, own: [...fill, ...own], front }
+    if (!found.clear?.has(node.id)) return { under, own: [...fill, ...own], front }
     // As `hole` in picture.ts has it.
     const [first, ...rest] = SHIFTS.map((by) => path(`translate(${by.join(' ')}) ${place}`))
     const mask = make('mask', { maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: w, height: h }, [make('rect', { width: w, height: h, fill: '#FFFFFF' }), rest.reduce((inside, one) => make('g', clip(one), [inside]), first!)])
