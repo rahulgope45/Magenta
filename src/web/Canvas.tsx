@@ -20,7 +20,7 @@ import { gatheredInLine, isEmpty, joined, outermost, toggled, touched } from './
 import { ALL, pulled, sticks, type Sides, type Sticks } from './snap.ts'
 import { drawn, LOOKS, usable, type Dot, type Look } from './pen.ts'
 import { leaveField } from './typing.ts'
-import { cut, panned, traced, zoomed, type Spot } from './picture.ts'
+import { cut, isSame, panned, traced, type Seen, zoomed, type Spot } from './picture.ts'
 import { clipOf, landed } from './copy.ts'
 import { ids as taken, inOrder, isSlow, layoutAround, overlay, placeAmong, turn, type Preview, type Tree } from './tree.ts'
 import { fitting, next as nextSize, TOOLS, zoomedTo, type Lens, type Zoom } from './zoom.ts'
@@ -75,7 +75,7 @@ type Press = {
   /** Whether Shift was down at the start, which adds to the selection. */
   more: boolean
   /** What is drawn: where it goes, and the point there where the drag began. */
-  fresh: { tool: Exclude<Tool, 'select' | 'scale'>; place: Place; from: Point; /** The same, level with what is near it. */ start: Point | null; /** How far the frame there is turned. */ outside: number; /** Where the hand went, on the canvas, for a pencil or brush. */ dots: Dot[]; /** The color and size of that line, whatever is chosen before it ends. */ look: Look | null } | null
+  fresh: { tool: Exclude<Tool, 'select' | 'scale'>; place: Place; from: Point; /** The same, level with what is near it. */ start: Point | null; /** How far the frame there is turned. */ outside: number; /** Where the hand went, on the canvas, for a pencil or brush. */ dots: Dot[]; /** The color and size of that line, whatever is chosen before it ends. */ look: Look | null; /** The photo that is drawn around, as it was then. */ on: Seen | null } | null
   dragging: boolean
   /** Whether Shift is down, which keeps things straight or square. */
   even: boolean
@@ -669,7 +669,7 @@ export function Canvas(props: Props) {
     if (!picks(tool)) {
       const frame = tool === 'around' ? null : holder(shown, under), { place, at } = placeAt(frame, start.from)
       press.current = { ...start,
-        fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0, dots: byHand(tool) ? [dotOf(e)] : [], look: now.current.look },
+        fresh: { tool, place, from: at, start: null, outside: frame ? turn(shown, frame) : 0, dots: byHand(tool) ? [dotOf(e)] : [], look: now.current.look, on: tool === 'around' ? photographed() : null },
         // There a press draws at once.
         dragging: byHand(tool) }
       if (isPen(tool)) props.select([])
@@ -722,11 +722,17 @@ export function Canvas(props: Props) {
     press.current = { ...start, under: held ? selected : under, drag: dragged, more: e.shiftKey && !held }
     canvas.current!.setPointerCapture(e.pointerId)
   }
-  /** Puts what the hand went around in front of what is in the frame of the selected photo. */
-  const bring = (dots: Dot[]) => {
+  /** The selected photo, as it is saved. */
+  const photographed = (): Seen | null => {
+    const { selected, tree } = now.current, { node } = tree.branches.get(selected ?? '') ?? {}
+    return selected && node?.type === 'frame' && node.picture && element(selected) ? { id: selected, picture: node.picture, at: where(selected) } : null
+  }
+  /** Puts what the hand went around in front of what is in the frame of the selected photo, which was `on` when that began. */
+  const bring = (dots: Dot[], on: Seen | null) => {
     const { selected, tree } = now.current, found = selected && cropped(selected), { node } = tree.branches.get(selected ?? '') ?? {}, saved = node?.type === 'frame' && node.picture
     now.current.setPreview(null)
     if (!found || !saved) return now.current.fail('Select a photo first, then draw around the part of it that should be in front.')
+    if (on && !isSame(on, photographed())) return now.current.fail('This photo was changed while you drew around it. Draw around it once more.')
     const at = where(selected), front = traced(found.picture, found.photo, found.frame, dots.map((dot) => { const { x, y } = around(dot, middle(at), -at.angle); return { x: x - at.x, y: y - at.y } }), view.current.zoom)
     if (!front) return now.current.fail('Draw once around the part of the photo that should be in front.')
     void now.current.change(selected, { picture: { ...saved, front } })
@@ -771,7 +777,7 @@ export function Canvas(props: Props) {
       if (tool === 'around') {
         release()
         props.done()
-        return bring(fresh.dots)
+        return bring(fresh.dots, fresh.on)
       }
       const node = drawing(p, fresh, tool === 'text' ? UNSAVED : freeId(taken(now.current.shown), tool))
       release()

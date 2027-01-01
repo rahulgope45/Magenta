@@ -113,6 +113,15 @@ export function hole(path: string, place: string, { w, h }: Size, by = 1): strin
     + `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><path fill="#fff" ${all}/>${rest.map((_, i) => `<g clip-path="url(#c${i})">`).join('')}${first}${'</g>'.repeat(rest.length)}</mask><path ${all} mask="url(#m)"/></svg>`
 }
 
+/** A photo in the design, and where it is on the canvas. */
+export type Seen = { id: string; picture: Picture; at: Box & { angle: number } }
+/** Whether an outline that was begun on one still fits. An agent can change the photo while someone draws around it. */
+export function isSame(before: Seen, now: Seen | null): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5
+  return now !== null && before.id === now.id && (['file', 'x', 'y', 'zoom'] as const).every((key) => before.picture[key] === now.picture[key])
+    && (['x', 'y', 'w', 'h', 'angle'] as const).every((key) => near(before.at[key], now.at[key]))
+}
+
 /** The smallest area that someone can mean to draw around, in pixels of the screen. */
 const SPECK = 16
 /** The outline on the photo of what the hand went around on its frame. Null if there is nothing in it. `zoom` is how large the canvas is shown, because the hand is as steady on any. */

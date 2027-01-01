@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { address, adjusted, canBeClear, cut, fit, hole, laid, onPhoto, panned, photoOps, sheet, traced, type Spot, zoomed } from './picture.ts'
+import { address, adjusted, canBeClear, cut, fit, hole, isSame, laid, onPhoto, panned, photoOps, sheet, traced, type Spot, zoomed } from './picture.ts'
 import { grow } from './tree.ts'
 import type { Node } from './node.ts'
 
@@ -160,6 +160,13 @@ test('the hole under what is in front is the same part, a pixel smaller', () => 
 test('what is no path ends the outline, as it does in a browser, and breaks nothing else', () => {
   assert.ok(hole('M0 0h1"/><script>', 'scale(1)', { w: 1, h: 1 }).includes('d="M0 0h1"'))
   assert.ok(hole('M0 0\u0001h1', 'scale(1)', { w: 1, h: 1 }).includes('d="M0 0"'))
+})
+test('an outline only fits the photo that it was drawn on', () => {
+  const at = { x: 0, y: 0, w: 400, h: 400, angle: 0 }, before = { id: 'p', picture: whole, at }
+  assert.ok(isSame(before, { id: 'p', picture: { ...whole }, at: { ...at } }))
+  // Its light says nothing about where things are in it.
+  assert.ok(isSame(before, { ...before, picture: { ...whole, brightness: 1.2, front: { path: 'M0 0', viewBox: [0, 0, 1, 1] } } }))
+  for (const now of [{ ...before, id: 'q' }, { ...before, picture: { ...whole, file: 'b.jpg' } }, { ...before, picture: { ...whole, x: 0.6 } }, { ...before, picture: { ...whole, zoom: 2 } }, { ...before, at: { ...at, y: 30 } }, { ...before, at: { ...at, angle: 5 } }, null]) assert.ok(!isSame(before, now), JSON.stringify(now))
 })
 test('a point of the frame is found again in the outline', () => {
   const front = { path: 'M0 0h1v1z', viewBox: [10, 0, 100, 50] as [number, number, number, number] }
