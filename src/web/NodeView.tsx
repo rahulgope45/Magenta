@@ -7,7 +7,7 @@ import { pieces, type Look, type Writing } from './accents.ts'
 import { axis, css, even } from './gradient.ts'
 import type { New } from './draw.ts'
 import { TILE } from './grain.ts'
-import { adjusted } from './picture.ts'
+import { adjusted, hole, SHIFTS } from './picture.ts'
 import { boxShadow, needsBox } from './shadow.ts'
 import { letters, padded, resolve, type Styles, type Tokens } from './token.ts'
 import { needsSize, outline, sized } from './sized.ts'
@@ -135,7 +135,7 @@ function Photo({ picture }: { picture: Picture }) {
 
 /** The part of a photo that lies over what is in the frame, with all that the frame has over its photo. */
 function Front({ id, picture, children }: { id: string; picture: Picture; children: ReactNode }) {
-  const own = useRef<HTMLDivElement>(null), { front, x, y, zoom } = picture
+  const own = useRef<HTMLDivElement>(null), { file, front, x, y, zoom } = picture
   useLayoutEffect(() => {
     const el = own.current!, place = () => outline(el)
     // It does not go up to what is around it, but it comes down from there.
@@ -143,10 +143,11 @@ function Front({ id, picture, children }: { id: string; picture: Picture; childr
     const stop = sized(el)
     return () => { stop?.(); el.removeEventListener('load', place, true) }
   }, [])
-  useLayoutEffect(() => outline(own.current!), [front, x, y, zoom])
+  useLayoutEffect(() => outline(own.current!), [file, front, x, y, zoom])
   return (
-    <div ref={own} className="front" data-front={JSON.stringify({ front, x, y, zoom })} style={{ clipPath: `url(#front-${id})` }}>
-      <svg className="cut" aria-hidden="true"><clipPath id={`front-${id}`} clipPathUnits="userSpaceOnUse"><path d={front!.path} /></clipPath></svg>
+    <div ref={own} className="front" data-front={JSON.stringify({ file, front, x, y, zoom })} style={{ clipPath: `url(#front-${id})` }}>
+      <svg className="cut" aria-hidden="true"><clipPath id={`front-${id}`} clipPathUnits="userSpaceOnUse"><path d={front!.path} /></clipPath>
+        {hole(picture) && <clipPath id={`under-${id}`} clipPathUnits="userSpaceOnUse">{SHIFTS.map((_, i) => <path key={i} clipRule="evenodd" />)}</clipPath>}</svg>
       <Photo key={picture.file} picture={picture} />
       {children}
     </div>
@@ -226,12 +227,17 @@ export const NodeView = memo(function NodeView({ branch, tokens, styles, parent 
       alignItems: FLEX[node.align], justifyContent: FLEX[node.justify],
     }),
   }
-  const content = (
+  const under = (
     <>
-      {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
       {node.picture && <Photo key={node.picture.file} picture={node.picture} />}
       {stroke}
       <Grain node={node} />
+    </>
+  )
+  const content = (
+    <>
+      {shape && <ClipShape id={`clip-${node.id}`} shape={shape} />}
+      {node.picture && hole(node.picture) ? <div className="under" style={{ clipPath: `url(#under-${node.id})` }}>{under}</div> : under}
       {children.map((c) => <NodeView key={c.node.id} branch={c} tokens={tokens} styles={styles} parent={c.node.free ? 'none' : node.layout} />)}
       {node.picture?.front && <Front id={node.id} picture={node.picture}>{stroke}<Grain node={node} /></Front>}
     </>

@@ -179,3 +179,14 @@ test('the part of a photo in front is drawn again over what is in the frame', ()
   // Without the photo there is nothing to put in front.
   assert.ok(!draw([frame('p', [], { picture })], {}, {}).join('').includes('clipPath'))
 })
+test('a photo that can be seen through is not drawn twice in the same place', () => {
+  const front = { path: 'M0 0h1v1z', viewBox: [0, 0, 20, 10] }, picture = { file: 'a.png', x: 0.5, y: 0.5, zoom: 1, brightness: 1, contrast: 1, grayscale: 0, front }
+  const of = (file: string) => draw([frame('p', ['t'], { fill: '#FFFFFF', picture: { ...picture, file } }), box('t', { fill: '#D6006C' })], {}, { [file]: { data: 'data:a', w: 200, h: 100 } })
+  const lines = of('a.png'), fill = lines.findIndex((line) => line.includes('#FFFFFF')), under = lines.indexOf('<g clip-path="url(#under)">')
+  // Under the hole is the fill of the frame, which is there once.
+  assert.ok(fill > 0 && under === fill + 1, lines.join('\n'))
+  // A little smaller on every side than the part in front, or the line between them could be seen.
+  const holes = lines.filter((line) => line.includes('clip-rule="evenodd"'))
+  assert.deepEqual(holes.map((line) => /transform="(translate\(\S+ \S+\)) /.exec(line)![1]), ['translate(-1 -1)', 'translate(1 -1)', 'translate(-1 1)', 'translate(1 1)'])
+  assert.ok(!of('a.jpg').join().includes('evenodd'))
+})

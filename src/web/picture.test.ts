@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Doc } from './generated/Doc.ts'
-import { address, adjusted, cut, fit, laid, panned, photoOps, sheet, traced, type Spot, zoomed } from './picture.ts'
+import { address, adjusted, cut, fit, hole, laid, panned, photoOps, sheet, traced, type Spot, zoomed } from './picture.ts'
 import { grow } from './tree.ts'
 import type { Node } from './node.ts'
 
@@ -143,4 +143,14 @@ test('an outline is as careful as the hand was, however large the canvas is show
   // From far away, the steps of the mouse are no detail.
   const steps = ring((angle) => 200 + (Math.round(angle * 100) % 2) * 2)
   assert.ok(numbers(traced(whole, size, size, steps, 0.2)!.path) < numbers(traced(whole, size, size, steps)!.path) / 2)
+})
+test('a photo that can be seen through has a hole under its part in front', () => {
+  const picture = { ...whole, file: 'person.png', front: { path: 'M1 1h2v2z', viewBox: [0, 0, 20, 10] as [number, number, number, number] } }
+  assert.equal(hole(picture), 'M-20 -10H40V20H-20ZM1 1h2v2z')
+  assert.ok(hole({ ...picture, file: 'person.webp' }))
+  // Nothing shines through a JPEG, so what lies twice there is the same.
+  assert.equal(hole({ ...picture, file: 'person.jpg' }), null)
+  assert.equal(hole({ ...picture, front: undefined }), null)
+  // A path may start with a small m, which would go on from the corner of the outer box.
+  assert.match(hole({ ...picture, front: { ...picture.front, path: ' m1 1h2v2z' } })!, /ZM0 0 m1 1/)
 })

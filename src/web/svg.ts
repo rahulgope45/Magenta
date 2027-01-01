@@ -5,7 +5,7 @@ import { freeId } from './draw.ts'
 import type { Fill } from './generated/Fill.ts'
 import type { Picture } from './generated/Picture.ts'
 import { TILE } from './grain.ts'
-import { laid, sheet } from './picture.ts'
+import { hole, laid, sheet, SHIFTS } from './picture.ts'
 import { axis, even } from './gradient.ts'
 import { bounds } from './group.ts'
 import { letters, resolve } from './token.ts'
@@ -173,8 +173,11 @@ export function svg(tree: Tree, area: Box, placed: Record<string, Placed>, photo
       return [painted(shape(round, w, h, radius, thick / 2), { fill: 'none', ...paint('stroke', node.stroke, box), 'stroke-width': thick })]
     }
     const own = [...(picture ? photo(picture, w, h, radius) : []), ...stroke(), ...(node.grain ? [painted(shape(round, w, h, radius), { ...grainy(node.grainSize), opacity: node.grain })] : [])], found = picture?.front && photos[picture.file]
-    const front = found ? [make('g', { 'clip-path': refer('front', make('clipPath', {}, [make('path', { d: picture.front!.path, transform: laid(picture.front!, sheet(picture, found, { w, h })) })])) }, own)] : []
-    return { under, own: [...fill, ...own], front }
+    if (!found) return { under, own: [...fill, ...own], front: [] }
+    const place = laid(picture.front!, sheet(picture, found, { w, h })), rest = hole(picture)
+    const cut = (name: string, paths: Element[]) => [make('g', { 'clip-path': refer(name, make('clipPath', {}, paths)) }, own)]
+    const below = rest ? cut('under', SHIFTS.map((by) => make('path', { d: rest, 'clip-rule': 'evenodd', transform: `translate(${by.join(' ')}) ${place}` }))) : own
+    return { under, own: [...fill, ...below], front: cut('front', [make('path', { d: picture.front!.path, transform: place })]) }
   }
 
   const written = (node: Of<'text'>, { w, h, runs = [], letters: at }: Placed): Element[] => {
